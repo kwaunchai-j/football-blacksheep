@@ -7,6 +7,7 @@ const INITIAL_CLUE_ROUNDS = 5;
 const EXTRA_CLUE_ROUNDS_ON_INCONCLUSIVE = 2;
 const CLUE_TURN_TIMEOUT_MS = 30000;
 const READY_TIMEOUT_MS = 30000;
+const RECONNECT_GRACE_MS = 20000;
 
 const genCode = customAlphabet('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 5);
 
@@ -19,12 +20,17 @@ function shuffle(arr) {
   return a;
 }
 
+// หมายเหตุ: ทุก id ในไฟล์นี้คือ "pid" (persistent player id ที่ client สุ่มเก็บไว้ใน localStorage)
+// ไม่ใช่ socket.id ของ connection ปัจจุบัน เพื่อให้ผู้เล่นกลับเข้าห้องเดิมได้หลังเน็ตหลุด/รีเฟรช
+// (ดู room.connections สำหรับ mapping pid -> socket.id ที่ต่ออยู่ตอนนี้)
 class Room {
-  constructor(code, hostId, hostNickname) {
+  constructor(code, hostId, hostNickname, hostSocketId) {
     this.code = code;
     this.hostId = hostId;
-    this.players = new Map(); // socketId -> { nickname }
+    this.players = new Map(); // pid -> { nickname }
     this.players.set(hostId, { nickname: hostNickname });
+    this.connections = new Map(); // pid -> socket.id ที่ต่ออยู่ตอนนี้ (ไม่มี key = หลุดการเชื่อมต่อ)
+    this.connections.set(hostId, hostSocketId);
     this.status = 'lobby'; // lobby | clue | voting | reveal
     this.entityPair = null;
     this.entityPairId = null;
@@ -37,8 +43,9 @@ class Room {
     this.votes = new Map();
     this.roundNumber = 0;
     this.gameId = null;
-    this.scores = new Map(); // socketId -> คะแนนสะสมในห้องนี้ (คนละส่วนกับ leaderboard รวม)
-    this.readyPlayers = new Set(); // socketId ที่กดพร้อมเล่นรอบถัดไปแล้ว
+    this.scores = new Map(); // pid -> คะแนนสะสมในห้องนี้ (คนละส่วนกับ leaderboard รวม)
+    this.readyPlayers = new Set(); // pid ที่กดพร้อมเล่นรอบถัดไปแล้ว
+    this.lastResult = null; // ผลรอบล่าสุด เก็บไว้ส่งให้คนที่ reconnect ตอนอยู่เฟส reveal
   }
 
   playerList() {
@@ -46,11 +53,16 @@ class Room {
       id,
       nickname: p.nickname,
       isHost: id === this.hostId,
+      connected: this.connections.has(id),
     }));
   }
 
   nicknameOf(id) {
     return this.players.get(id)?.nickname || '(ออกจากห้องไปแล้ว)';
+  }
+
+  socketIdOf(id) {
+    return this.connections.get(id) || null;
   }
 
   scoreboard() {
@@ -63,17 +75,15 @@ class Room {
 class GameManager {
   constructor() {
     this.rooms = new Map(); // code -> Room
-    this.socketToRoom = new Map(); // socketId -> code
   }
 
-  createRoom(hostId, nickname) {
+  createRoom(pid, socketId, nickname) {
     let code;
     do {
       code = genCode();
     } while (this.rooms.has(code));
-    const room = new Room(code, hostId, nickname);
+    const room = new Room(code, pid, nickname, socketId);
     this.rooms.set(code, room);
-    this.socketToRoom.set(hostId, code);
     return room;
   }
 
@@ -81,7 +91,7 @@ class GameManager {
     return this.rooms.get((code || '').toUpperCase());
   }
 
-  joinRoom(code, socketId, nickname) {
+  joinRoom(code, pid, socketId, nickname) {
     const room = this.getRoom(code);
     if (!room) throw new Error('ไม่พบห้องนี้');
     if (room.status !== 'lobby') throw new Error('เกมเริ่มไปแล้ว กรุณารอรอบถัดไป');
@@ -90,29 +100,40 @@ class GameManager {
       (p) => p.nickname.toLowerCase() === nickname.toLowerCase()
     );
     if (nameTaken) throw new Error('ชื่อนี้มีคนใช้ในห้องแล้ว');
-    room.players.set(socketId, { nickname });
-    this.socketToRoom.set(socketId, room.code);
+    room.players.set(pid, { nickname });
+    room.connections.set(pid, socketId);
     return room;
   }
 
-  roomOf(socketId) {
-    const code = this.socketToRoom.get(socketId);
-    if (!code) return null;
-    return this.rooms.get(code) || null;
+  // ใช้ตอน socket ใหม่ (เน็ตหลุดแล้วต่อใหม่ หรือรีเฟรชหน้า) พยายามกลับเข้าที่นั่งเดิมด้วย pid เดิม
+  // คืนค่า null ถ้าไม่พบห้อง หรือ pid นี้ไม่เคยอยู่ในห้อง (เช่น หมดเวลา grace period ไปแล้ว)
+  rejoinRoom(code, pid, socketId) {
+    const room = this.getRoom(code);
+    if (!room || !room.players.has(pid)) return null;
+    room.connections.set(pid, socketId);
+    return room;
   }
 
-  removePlayer(socketId) {
-    const room = this.roomOf(socketId);
+  // เรียกทันทีตอน socket disconnect เพื่อ mark ว่าออฟไลน์ชั่วคราว โดยยังไม่ตัดผู้เล่นออกจากเกม
+  markDisconnected(code, pid) {
+    const room = this.getRoom(code);
     if (!room) return null;
-    room.players.delete(socketId);
-    this.socketToRoom.delete(socketId);
+    room.connections.delete(pid);
+    return room;
+  }
+
+  removePlayer(code, pid) {
+    const room = this.getRoom(code);
+    if (!room || !room.players.has(pid)) return null;
+    room.players.delete(pid);
+    room.connections.delete(pid);
 
     if (room.players.size === 0) {
       this.rooms.delete(room.code);
       return { room: null, deleted: true };
     }
 
-    if (room.hostId === socketId) {
+    if (room.hostId === pid) {
       room.hostId = room.players.keys().next().value;
     }
 
@@ -125,9 +146,9 @@ class GameManager {
       this.resetToLobby(room);
       roundAborted = true;
     } else if (room.status === 'clue') {
-      const wasCurrentTurn = room.turnOrder[room.currentTurnIndex] === socketId;
-      const removedIndex = room.turnOrder.indexOf(socketId);
-      room.turnOrder = room.turnOrder.filter((id) => id !== socketId);
+      const wasCurrentTurn = room.turnOrder[room.currentTurnIndex] === pid;
+      const removedIndex = room.turnOrder.indexOf(pid);
+      room.turnOrder = room.turnOrder.filter((id) => id !== pid);
       if (!wasCurrentTurn && removedIndex !== -1 && removedIndex < room.currentTurnIndex) {
         room.currentTurnIndex -= 1;
       }
@@ -138,18 +159,19 @@ class GameManager {
         cluePhaseUpdate = {
           clues: room.clues,
           currentTurnNickname: room.nicknameOf(room.turnOrder[room.currentTurnIndex]),
+          currentTurnId: room.turnOrder[room.currentTurnIndex],
           clueRoundNumber: room.clueRoundsCompleted + 1,
           clueRoundsRequired: room.clueRoundsRequired,
         };
       }
     } else if (room.status === 'voting') {
-      room.turnOrder = room.turnOrder.filter((id) => id !== socketId);
-      room.votes.delete(socketId);
+      room.turnOrder = room.turnOrder.filter((id) => id !== pid);
+      room.votes.delete(pid);
       if (room.turnOrder.length > 0 && room.votes.size >= room.turnOrder.length) {
         votingNowComplete = true;
       }
     } else if (room.status === 'reveal') {
-      room.readyPlayers.delete(socketId);
+      room.readyPlayers.delete(pid);
       if (room.readyPlayers.size >= room.players.size) {
         readyNowComplete = true;
       }
@@ -170,6 +192,7 @@ class GameManager {
     room.clues = [];
     room.votes = new Map();
     room.readyPlayers = new Set();
+    room.lastResult = null;
     // room.scores ไม่ล้าง เพราะเป็นคะแนนสะสมของห้องนี้ตลอดเซสชัน
   }
 
@@ -209,6 +232,7 @@ class GameManager {
     room.clues = [];
     room.votes = new Map();
     room.readyPlayers = new Set();
+    room.lastResult = null;
     room.roundNumber += 1;
     room.status = 'clue';
   }
@@ -232,27 +256,27 @@ class GameManager {
     return room;
   }
 
-  markReady(code, socketId) {
+  markReady(code, pid) {
     const room = this.getRoom(code);
     if (!room) throw new Error('ไม่พบห้องนี้');
     if (room.status !== 'reveal') throw new Error('ยังไม่ถึงเวลากดพร้อม');
-    if (!room.players.has(socketId)) throw new Error('คุณไม่อยู่ในห้องนี้แล้ว');
-    room.readyPlayers.add(socketId);
+    if (!room.players.has(pid)) throw new Error('คุณไม่อยู่ในห้องนี้แล้ว');
+    room.readyPlayers.add(pid);
     const allReady = room.readyPlayers.size >= room.players.size;
     return { room, allReady };
   }
 
-  submitClue(code, socketId, clue) {
+  submitClue(code, pid, clue) {
     const room = this.getRoom(code);
     if (!room) throw new Error('ไม่พบห้องนี้');
     if (room.status !== 'clue') throw new Error('ยังไม่ถึงรอบให้คำใบ้');
     const currentPlayerId = room.turnOrder[room.currentTurnIndex];
-    if (currentPlayerId !== socketId) throw new Error('ยังไม่ถึงตาคุณ');
+    if (currentPlayerId !== pid) throw new Error('ยังไม่ถึงตาคุณ');
     const trimmed = (clue || '').trim();
     if (!trimmed) throw new Error('กรุณาพิมพ์คำใบ้');
     if (trimmed.length > 60) throw new Error('คำใบ้ยาวเกินไป');
 
-    room.clues.push({ id: socketId, nickname: room.nicknameOf(socketId), clue: trimmed, skipped: false });
+    room.clues.push({ id: pid, nickname: room.nicknameOf(pid), clue: trimmed, skipped: false });
     this.advanceClueTurn(room);
 
     const roundDone = room.status === 'voting';
@@ -323,6 +347,7 @@ class GameManager {
         clueRoundNumber: room.clueRoundsCompleted + 1,
         clueRoundsRequired: room.clueRoundsRequired,
         currentTurnNickname: room.nicknameOf(room.turnOrder[room.currentTurnIndex]),
+        currentTurnId: room.turnOrder[room.currentTurnIndex],
       };
     }
 
@@ -353,7 +378,7 @@ class GameManager {
     room.readyPlayers = new Set();
     await this.persistOutcome(room, eliminatedId, outcome);
 
-    return {
+    const result = {
       inconclusive: false,
       eliminatedId,
       eliminatedNickname: room.nicknameOf(eliminatedId),
@@ -367,6 +392,8 @@ class GameManager {
       pointsAwarded,
       scoreboard: room.scoreboard(),
     };
+    room.lastResult = result;
+    return result;
   }
 
   async persistOutcome(room, eliminatedId, outcome) {
@@ -405,4 +432,11 @@ class GameManager {
   }
 }
 
-module.exports = { GameManager, MIN_PLAYERS, MAX_PLAYERS, CLUE_TURN_TIMEOUT_MS, READY_TIMEOUT_MS };
+module.exports = {
+  GameManager,
+  MIN_PLAYERS,
+  MAX_PLAYERS,
+  CLUE_TURN_TIMEOUT_MS,
+  READY_TIMEOUT_MS,
+  RECONNECT_GRACE_MS,
+};

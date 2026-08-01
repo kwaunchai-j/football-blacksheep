@@ -8,8 +8,15 @@ const { Server } = require('socket.io');
 const db = require('./db');
 const registerSocketHandlers = require('./socketHandlers');
 
+const corsOrigins = (process.env.CORS_ORIGIN || '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+
 const app = express();
-app.use(cors());
+if (corsOrigins.length > 0) {
+  app.use(cors({ origin: corsOrigins }));
+}
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '..', 'public')));
 
@@ -128,9 +135,7 @@ app.delete('/api/entity-pairs/:id', requireAdmin, async (req, res) => {
 });
 
 const server = http.createServer(app);
-const io = new Server(server, {
-  cors: { origin: '*' },
-});
+const io = new Server(server, corsOrigins.length > 0 ? { cors: { origin: corsOrigins } } : {});
 
 registerSocketHandlers(io);
 

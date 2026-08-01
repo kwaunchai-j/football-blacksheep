@@ -1,15 +1,110 @@
 const socket = io();
 
+function getOrCreatePid() {
+  let pid = localStorage.getItem('fbs_pid');
+  if (!pid) {
+    pid = (window.crypto && crypto.randomUUID)
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    localStorage.setItem('fbs_pid', pid);
+  }
+  return pid;
+}
+
 const state = {
+  pid: getOrCreatePid(),
   code: null,
   isHost: false,
-  players: [], // {id, nickname, isHost}
+  players: [], // {id, nickname, isHost, connected}
   myNickname: null,
   votedFor: null,
   turnTimeoutMs: 30000,
 };
 
 const $ = (id) => document.getElementById(id);
+
+function saveSession() {
+  localStorage.setItem('fbs_room', JSON.stringify({ code: state.code, nickname: state.myNickname }));
+}
+
+function clearSession() {
+  localStorage.removeItem('fbs_room');
+}
+
+// เมื่อ socket ต่อ (ครั้งแรก หรือหลังเน็ตหลุดแล้วต่อกลับอัตโนมัติ) ถ้ามีห้องเดิมค้างอยู่ให้พยายามกลับเข้าไปใหม่
+socket.on('connect', () => {
+  const saved = localStorage.getItem('fbs_room');
+  if (!saved) return;
+  try {
+    const { code, nickname } = JSON.parse(saved);
+    if (!code || !nickname) throw new Error('invalid');
+    state.myNickname = nickname;
+    socket.emit('rejoinRoom', { code, pid: state.pid });
+  } catch (err) {
+    clearSession();
+  }
+});
+
+socket.on('rejoinFailed', ({ message }) => {
+  clearSession();
+  toast(message);
+  showScreen('screen-home');
+});
+
+socket.on('rejoined', (data) => {
+  state.code = data.code;
+  state.isHost = data.isHost;
+  state.players = data.players;
+  toast('เชื่อมต่อสำเร็จ กลับเข้าเกมแล้ว');
+
+  if (data.status === 'lobby') {
+    renderLobby();
+    showScreen('screen-lobby');
+    return;
+  }
+
+  if (data.status === 'clue') {
+    state.turnTimeoutMs = data.turnTimeoutMs;
+    $('clueCategory').textContent = data.category;
+    $('yourWord').textContent = data.yourWord;
+    renderClueLog(data.clues);
+    updateClueRoundProgress(data.clueRoundNumber, data.clueRoundsRequired);
+    updateTurnUI(data.currentTurnNickname, data.isYourTurn);
+    startClueCountdown(data.turnTimeoutMs);
+    showScreen('screen-clue');
+    return;
+  }
+
+  if (data.status === 'voting') {
+    stopClueCountdown();
+    renderVotingScreen(data.clues, data.players);
+    $('voteProgress').textContent = `โหวตแล้ว ${data.votesIn}/${data.totalPlayers} คน`;
+    if (data.hasVoted) {
+      state.votedFor = 'unknown';
+      $('skipVoteBtn').disabled = true;
+      document.querySelectorAll('#voteChoices li').forEach((el) => {
+        el.style.pointerEvents = 'none';
+      });
+    }
+    showScreen('screen-voting');
+    return;
+  }
+
+  if (data.status === 'reveal' && data.result) {
+    stopClueCountdown();
+    renderRoundResult(data.result, data.readyTimeoutMs);
+    $('readyProgressText').textContent = `พร้อมแล้ว ${data.readyCount}/${data.totalPlayers} คน`;
+    if (data.alreadyReady) {
+      $('readyBtn').disabled = true;
+      $('readyBtn').textContent = 'รอผู้เล่นคนอื่น...';
+    }
+    showScreen('screen-result');
+  }
+});
+
+socket.on('playerDisconnected', ({ nickname }) => {
+  toast(`${nickname} หลุดการเชื่อมต่อ กำลังรอกลับมา...`);
+});
 
 function showScreen(id) {
   document.querySelectorAll('.screen').forEach((el) => el.classList.remove('active'));
@@ -31,7 +126,9 @@ function renderLobby() {
   list.innerHTML = '';
   state.players.forEach((p) => {
     const li = document.createElement('li');
-    li.innerHTML = `<span>${escapeHtml(p.nickname)}</span>${p.isHost ? '<span class="host-tag">หัวห้อง</span>' : ''}`;
+    const tag = p.isHost ? '<span class="host-tag">หัวห้อง</span>' : '';
+    const offline = p.connected === false ? ' <span class="hint">(หลุดการเชื่อมต่อ)</span>' : '';
+    li.innerHTML = `<span>${escapeHtml(p.nickname)}${offline}</span>${tag}`;
     list.appendChild(li);
   });
   $('startRoundBtn').classList.toggle('hidden', !state.isHost);
@@ -52,7 +149,7 @@ $('createRoomBtn').addEventListener('click', () => {
   const nickname = $('createNickname').value.trim();
   if (!nickname) return toast('กรุณาใส่ชื่อเล่น');
   state.myNickname = nickname;
-  socket.emit('createRoom', nickname);
+  socket.emit('createRoom', { nickname, pid: state.pid });
 });
 
 $('joinRoomBtn').addEventListener('click', () => {
@@ -60,13 +157,14 @@ $('joinRoomBtn').addEventListener('click', () => {
   const nickname = $('joinNickname').value.trim();
   if (!code || !nickname) return toast('กรุณาใส่รหัสห้องและชื่อเล่น');
   state.myNickname = nickname;
-  socket.emit('joinRoom', { code, nickname });
+  socket.emit('joinRoom', { code, nickname, pid: state.pid });
 });
 
 socket.on('roomCreated', ({ code, players, isHost }) => {
   state.code = code;
   state.isHost = isHost;
   state.players = players;
+  saveSession();
   renderLobby();
   showScreen('screen-lobby');
 });
@@ -75,6 +173,7 @@ socket.on('roomJoined', ({ code, players, isHost }) => {
   state.code = code;
   state.isHost = isHost;
   state.players = players;
+  saveSession();
   renderLobby();
   showScreen('screen-lobby');
 });
@@ -84,7 +183,7 @@ socket.on('gameError', ({ message }) => toast(message));
 
 socket.on('playerListUpdate', ({ players }) => {
   state.players = players;
-  const me = players.find((p) => p.id === socket.id);
+  const me = players.find((p) => p.id === state.pid);
   if (me) state.isHost = me.isHost;
   if ($('screen-lobby').classList.contains('active')) renderLobby();
 });
@@ -158,10 +257,10 @@ function renderClueLog(clues) {
   log.scrollTop = log.scrollHeight;
 }
 
-socket.on('clueSubmitted', ({ clues, currentTurnNickname, clueRoundNumber, clueRoundsRequired }) => {
+socket.on('clueSubmitted', ({ clues, currentTurnNickname, currentTurnId, clueRoundNumber, clueRoundsRequired }) => {
   renderClueLog(clues);
   updateClueRoundProgress(clueRoundNumber, clueRoundsRequired);
-  const isYourTurn = currentTurnNickname === state.myNickname;
+  const isYourTurn = currentTurnId === state.pid;
   updateTurnUI(currentTurnNickname, isYourTurn);
   startClueCountdown(state.turnTimeoutMs);
 });
@@ -171,8 +270,7 @@ socket.on('clueTimedOut', ({ skippedNickname }) => {
 });
 
 // ---------- Voting phase ----------
-socket.on('cluePhaseComplete', ({ clues, players }) => {
-  stopClueCountdown();
+function renderVotingScreen(clues, players) {
   state.players = players;
   state.votedFor = null;
   const summary = $('clueSummary');
@@ -186,7 +284,7 @@ socket.on('cluePhaseComplete', ({ clues, players }) => {
   const choices = $('voteChoices');
   choices.innerHTML = '';
   players
-    .filter((p) => p.id !== socket.id)
+    .filter((p) => p.id !== state.pid)
     .forEach((p) => {
       const li = document.createElement('li');
       li.textContent = p.nickname;
@@ -197,6 +295,11 @@ socket.on('cluePhaseComplete', ({ clues, players }) => {
 
   $('skipVoteBtn').disabled = false;
   $('voteProgress').textContent = '';
+}
+
+socket.on('cluePhaseComplete', ({ clues, players }) => {
+  stopClueCountdown();
+  renderVotingScreen(clues, players);
   showScreen('screen-voting');
 });
 
@@ -221,12 +324,12 @@ socket.on('voteProgress', ({ votesIn, totalPlayers }) => {
   $('voteProgress').textContent = `โหวตแล้ว ${votesIn}/${totalPlayers} คน`;
 });
 
-socket.on('votingInconclusive', ({ clues, clueRoundNumber, clueRoundsRequired, currentTurnNickname }) => {
+socket.on('votingInconclusive', ({ clues, clueRoundNumber, clueRoundsRequired, currentTurnNickname, currentTurnId }) => {
   toast('โหวตไม่ชี้ขาด (เสมอ หรือข้ามเยอะเกินไป) ไปให้คำใบ้กันต่ออีก 2 รอบ!');
   state.votedFor = null;
   renderClueLog(clues);
   updateClueRoundProgress(clueRoundNumber, clueRoundsRequired);
-  const isYourTurn = currentTurnNickname === state.myNickname;
+  const isYourTurn = currentTurnId === state.pid;
   updateTurnUI(currentTurnNickname, isYourTurn);
   startClueCountdown(state.turnTimeoutMs);
   showScreen('screen-clue');
@@ -269,8 +372,7 @@ function renderScoreboard(scoreboard) {
   });
 }
 
-socket.on('roundResult', (data) => {
-  stopClueCountdown();
+function renderRoundResult(data, readyTimeoutMs) {
   $('resultOutcome').textContent = OUTCOME_LABEL[data.outcome] || data.outcome;
   $('resultDetail').textContent = `ผู้เล่นที่ถูกโหวตออก: ${data.eliminatedNickname}`;
 
@@ -289,7 +391,12 @@ socket.on('roundResult', (data) => {
   $('readyBtn').textContent = 'พร้อมเล่นรอบต่อไป';
   $('readyProgressText').textContent = '';
   $('endSessionBtn').classList.toggle('hidden', !state.isHost);
-  startReadyCountdown(data.readyTimeoutMs);
+  startReadyCountdown(readyTimeoutMs);
+}
+
+socket.on('roundResult', (data) => {
+  stopClueCountdown();
+  renderRoundResult(data, data.readyTimeoutMs);
   showScreen('screen-result');
 });
 
@@ -309,7 +416,7 @@ socket.on('backToLobby', ({ players }) => {
   stopClueCountdown();
   stopReadyCountdown();
   state.players = players;
-  const me = players.find((p) => p.id === socket.id);
+  const me = players.find((p) => p.id === state.pid);
   if (me) state.isHost = me.isHost;
   renderLobby();
   showScreen('screen-lobby');
