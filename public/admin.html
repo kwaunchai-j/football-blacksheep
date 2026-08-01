@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>แอดมิน - จัดการคลังคำ | แกะดำฟุตบอล</title>
+<link rel="stylesheet" href="style.css" />
+<style>
+  select { width: 100%; padding: 10px 12px; margin: 6px 0; border-radius: 8px; border: 1px solid #ccc; font-size: 1rem; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  .small-table td, .small-table th { font-size: 0.85rem; }
+  .tag { font-size: 0.75rem; background: #eee; padding: 2px 8px; border-radius: 10px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="app-header">
+    <h1>🛠 จัดการคลังคำ</h1>
+    <a href="/" class="link-btn">กลับหน้าเกม</a>
+  </header>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <div class="card">
+    <h2>Admin key</h2>
+    <input id="adminKey" type="text" placeholder="ใส่ ADMIN_KEY" />
+    <button id="saveKeyBtn" class="primary-btn">บันทึกและโหลดข้อมูล</button>
+    <p class="hint">key จะถูกเก็บไว้ใน localStorage ของเบราว์เซอร์นี้เท่านั้น</p>
+  </div>
+
+  <div class="card">
+    <h2>เพิ่มรายการใหม่ (entity)</h2>
+    <select id="entityType">
+      <option value="player">นักเตะ</option>
+      <option value="club">สโมสร</option>
+      <option value="national_team">ทีมชาติ</option>
+      <option value="tournament">ทัวร์นาเมนต์</option>
+      <option value="stadium">สนามฟุตบอล</option>
+      <option value="coach">โค้ช</option>
+      <option value="position">ตำแหน่ง</option>
+      <option value="rule">กติกา</option>
+    </select>
+    <div class="row">
+      <input id="nameEn" type="text" placeholder="ชื่อ (English) เช่น Lionel Messi" maxlength="80" />
+      <input id="nameTh" type="text" placeholder="ชื่อ (ไทย) เช่น ลิโอเนล เมสซี" maxlength="80" />
+    </div>
+    <div class="row">
+      <input id="category" type="text" placeholder="หมวดย่อย เช่น นักเตะยุคปัจจุบัน" maxlength="60" />
+      <select id="difficulty">
+        <option value="ง่าย">ง่าย</option>
+        <option value="กลาง" selected>กลาง</option>
+        <option value="ยาก">ยาก</option>
+      </select>
+    </div>
+    <button id="addEntityBtn" class="primary-btn">เพิ่มรายการ</button>
+  </div>
+
+  <div class="card">
+    <h2>จับคู่ (entity pairs)</h2>
+    <p class="hint">1 entity จับคู่กับใครก็ได้หลายคู่พร้อมกัน (เช่น Messi/Ronaldo, Messi/Suárez, Messi/Neymar)</p>
+    <div class="row">
+      <select id="pairEntityA"></select>
+      <select id="pairEntityB"></select>
+    </div>
+    <button id="addPairBtn" class="primary-btn">จับคู่</button>
+  </div>
+
+  <div class="card">
+    <h2>รายการ entity ทั้งหมด (<span id="entityCount">0</span>)</h2>
+    <table class="leaderboard-table small-table">
+      <thead>
+        <tr><th>ประเภท</th><th>EN</th><th>TH</th><th>หมวดย่อย</th><th>ระดับ</th><th></th></tr>
+      </thead>
+      <tbody id="entitiesBody"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>รายการคู่ทั้งหมด (<span id="pairCount">0</span>)</h2>
+    <table class="leaderboard-table small-table">
+      <thead>
+        <tr><th>หมวด</th><th>ฝ่าย A</th><th>ฝ่าย B</th><th></th></tr>
+      </thead>
+      <tbody id="pairsBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const ENTITY_TYPE_LABEL = {
+  player: 'นักเตะ',
+  club: 'สโมสร',
+  national_team: 'ทีมชาติ',
+  tournament: 'ทัวร์นาเมนต์',
+  stadium: 'สนามฟุตบอล',
+  coach: 'โค้ช',
+  position: 'ตำแหน่ง',
+  rule: 'กติกา',
+};
+
+let entitiesCache = [];
+
+const toastEl = document.getElementById('toast');
+function showToast(message, isError = true) {
+  toastEl.textContent = message;
+  toastEl.style.background = isError ? 'var(--danger)' : 'var(--pitch)';
+  toastEl.classList.remove('hidden');
+  setTimeout(() => toastEl.classList.add('hidden'), 3000);
+}
+
+const adminKeyInput = document.getElementById('adminKey');
+adminKeyInput.value = localStorage.getItem('adminKey') || '';
+
+function getKey() {
+  return adminKeyInput.value.trim();
+}
+
+async function api(path, options = {}) {
+  const res = await fetch(path, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      'x-admin-key': getKey(),
+      ...(options.headers || {}),
+    },
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || `เกิดข้อผิดพลาด (${res.status})`);
+  }
+  if (res.status === 204) return null;
+  return res.json();
+}
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str == null ? '' : str;
+  return div.innerHTML;
+}
+
+function renderEntities(entities) {
+  entitiesCache = entities;
+  document.getElementById('entityCount').textContent = entities.length;
+
+  const tbody = document.getElementById('entitiesBody');
+  tbody.innerHTML = '';
+  for (const e of entities) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><span class="tag">${escapeHtml(ENTITY_TYPE_LABEL[e.entity_type] || e.entity_type)}</span></td>
+      <td>${escapeHtml(e.name_en)}</td>
+      <td>${escapeHtml(e.name_th)}</td>
+      <td>${escapeHtml(e.category)}</td>
+      <td>${escapeHtml(e.difficulty)}</td>
+      <td><button data-id="${e.id}" class="link-btn del-entity-btn" style="color:#e05252;border-color:#e05252;">ลบ</button></td>
+    `;
+    tbody.appendChild(tr);
+  }
+  tbody.querySelectorAll('.del-entity-btn').forEach((btn) => {
+    btn.addEventListener('click', () => deleteEntity(btn.dataset.id));
+  });
+
+  const optionsHtml = entities
+    .map((e) => `<option value="${e.id}">${escapeHtml(e.name_th)} (${escapeHtml(ENTITY_TYPE_LABEL[e.entity_type] || e.entity_type)})</option>`)
+    .join('');
+  document.getElementById('pairEntityA').innerHTML = optionsHtml;
+  document.getElementById('pairEntityB').innerHTML = optionsHtml;
+}
+
+function renderPairs(pairs) {
+  document.getElementById('pairCount').textContent = pairs.length;
+  const tbody = document.getElementById('pairsBody');
+  tbody.innerHTML = '';
+  for (const p of pairs) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${escapeHtml(p.category)}</td>
+      <td>${escapeHtml(p.entity_a_name_th)}</td>
+      <td>${escapeHtml(p.entity_b_name_th)}</td>
+      <td><button data-id="${p.id}" class="link-btn del-pair-btn" style="color:#e05252;border-color:#e05252;">ลบ</button></td>
+    `;
+    tbody.appendChild(tr);
+  }
+  tbody.querySelectorAll('.del-pair-btn').forEach((btn) => {
+    btn.addEventListener('click', () => deletePair(btn.dataset.id));
+  });
+}
+
+async function loadAll() {
+  try {
+    const [{ entities }, { entityPairs }] = await Promise.all([
+      api('/api/entities'),
+      api('/api/entity-pairs'),
+    ]);
+    renderEntities(entities);
+    renderPairs(entityPairs);
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+document.getElementById('saveKeyBtn').addEventListener('click', () => {
+  localStorage.setItem('adminKey', getKey());
+  loadAll();
+});
+
+document.getElementById('addEntityBtn').addEventListener('click', async () => {
+  const entityType = document.getElementById('entityType').value;
+  const nameEn = document.getElementById('nameEn').value.trim();
+  const nameTh = document.getElementById('nameTh').value.trim();
+  const category = document.getElementById('category').value.trim();
+  const difficulty = document.getElementById('difficulty').value;
+  if (!nameEn || !nameTh) {
+    showToast('กรอกชื่อ EN และ TH ให้ครบ');
+    return;
+  }
+  try {
+    await api('/api/entities', {
+      method: 'POST',
+      body: JSON.stringify({ entityType, nameEn, nameTh, category, difficulty }),
+    });
+    document.getElementById('nameEn').value = '';
+    document.getElementById('nameTh').value = '';
+    document.getElementById('category').value = '';
+    showToast('เพิ่มรายการสำเร็จ', false);
+    loadAll();
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+async function deleteEntity(id) {
+  if (!confirm('ลบรายการนี้ใช่หรือไม่? (คู่ที่เกี่ยวข้องจะถูกลบไปด้วย)')) return;
+  try {
+    await api(`/api/entities/${id}`, { method: 'DELETE' });
+    loadAll();
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+document.getElementById('addPairBtn').addEventListener('click', async () => {
+  const entityAId = Number(document.getElementById('pairEntityA').value);
+  const entityBId = Number(document.getElementById('pairEntityB').value);
+  if (!entityAId || !entityBId || entityAId === entityBId) {
+    showToast('เลือก entity สองตัวที่ไม่ซ้ำกัน');
+    return;
+  }
+  try {
+    await api('/api/entity-pairs', {
+      method: 'POST',
+      body: JSON.stringify({ entityAId, entityBId }),
+    });
+    showToast('จับคู่สำเร็จ', false);
+    loadAll();
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+async function deletePair(id) {
+  if (!confirm('ลบคู่นี้ใช่หรือไม่?')) return;
+  try {
+    await api(`/api/entity-pairs/${id}`, { method: 'DELETE' });
+    loadAll();
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+if (getKey()) loadAll();
+</script>
+</body>
+</html>
