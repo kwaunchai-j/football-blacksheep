@@ -2,3 +2,8 @@ node_modules/
 .env
 .env.example
 *.log
+
+# ไฟล์ที่ build ออกมาจาก client/ (Vite) ไม่ต้อง commit เพราะ generate ใหม่ได้ด้วย `npm run build`
+# (public/admin.html และ public/style.css เป็นหน้าแอดมิน static เดิม ไม่ได้อยู่ใน build นี้ ยัง commit ตามปกติ)
+public/index.html
+public/assets/

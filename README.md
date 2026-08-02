@@ -8,11 +8,12 @@
 
 - Backend: Node.js + Express + Socket.io (ห้องเกม/สถานะเกมเก็บใน memory)
 - Database: PostgreSQL (คลังคำ, ประวัติเกม, ตารางคะแนนสะสม)
-- Frontend: HTML/CSS/JavaScript ล้วน (ไม่มี framework, เสิร์ฟเป็น static ไฟล์)
+- Frontend: React + Ant Design (Vite) อยู่ที่ `client/` — build แล้ว output เป็น static ไฟล์ไปที่ `public/` ให้ Express เสิร์ฟ
+  (หน้าแอดมินที่ `public/admin.html` ยังเป็น HTML/JS ธรรมดาแยกต่างหาก ไม่ได้เป็น React)
 
 ## เริ่มต้นใช้งาน (dev)
 
-1. ติดตั้ง dependencies:
+1. ติดตั้ง dependencies (ติดตั้งทั้ง backend และ `client/` ในคำสั่งเดียวผ่าน npm workspaces):
    ```
    npm install
    ```
@@ -32,18 +33,34 @@
    ```
    npm run db:seed
    ```
-6. รันเซิร์ฟเวอร์:
+6. Build หน้าเว็บ (React) ให้ Express เอาไปเสิร์ฟ:
+   ```
+   npm run build
+   ```
+7. รันเซิร์ฟเวอร์:
    ```
    npm start
    ```
-   (ระหว่างพัฒนาใช้ `npm run dev` เพื่อให้รีสตาร์ทอัตโนมัติเมื่อไฟล์เปลี่ยน)
-7. เปิดเบราว์เซอร์ที่ [http://localhost:3000](http://localhost:3000) — เปิดหลายแท็บ/หลายเครื่องเพื่อทดสอบมัลติเพลเยอร์ (ต้องมีอย่างน้อย 3 คนถึงจะเริ่มเกมได้)
-8. หน้าจัดการคลังคำ (เพิ่ม/ลบนักเตะ, จับคู่) อยู่ที่ [http://localhost:3000/admin.html](http://localhost:3000/admin.html) ต้องใส่ `ADMIN_KEY` ที่ตั้งไว้ใน `.env`
+   (ระหว่างพัฒนาฝั่ง backend ใช้ `npm run dev` เพื่อให้รีสตาร์ทอัตโนมัติเมื่อไฟล์เปลี่ยน)
+8. เปิดเบราว์เซอร์ที่ [http://localhost:3000](http://localhost:3000) — เปิดหลายแท็บ/หลายเครื่องเพื่อทดสอบมัลติเพลเยอร์ (ต้องมีอย่างน้อย 3 คนถึงจะเริ่มเกมได้)
+9. หน้าจัดการคลังคำ (เพิ่ม/ลบนักเตะ, จับคู่) อยู่ที่ [http://localhost:3000/admin.html](http://localhost:3000/admin.html) ต้องใส่ `ADMIN_KEY` ที่ตั้งไว้ใน `.env`
 
 ถ้าไม่ได้ใช้ Docker ให้ตั้งค่า `DATABASE_URL` ใน `.env` ให้ชี้ไปที่ Postgres instance ของตัวเอง แล้วรัน `npm run db:init` + `npm run db:seed` ตามปกติ
 
+### พัฒนาหน้าเว็บ (React) แบบ hot reload
+
+`npm run build` เหมาะกับตอนรันจริง แต่ระหว่างแก้ UI บ่อยๆ ให้รัน 2 หน้าต่าง terminal พร้อมกัน:
+
+```
+npm run dev          # terminal 1: backend ที่ :3000
+npm run dev:client   # terminal 2: Vite dev server ที่ :5173 (hot reload, proxy /api และ /socket.io ไปที่ :3000 ให้อัตโนมัติ)
+```
+
+แล้วเปิด [http://localhost:5173](http://localhost:5173) แทน อย่าลืมรัน `npm run build` อีกครั้งก่อน `npm start` ตอนจะรันจริง เพราะ `public/index.html` และ `public/assets/` ที่ Express เสิร์ฟเป็นไฟล์ที่ build ไว้ล่วงหน้า ไม่ได้ auto-rebuild ตอน `npm start`
+
 ## ก่อน deploy จริง
 
+- รัน **`npm run build`** ก่อนเสมอ (หลัง `npm install`) — เซิร์ฟเวอร์เสิร์ฟไฟล์ที่ build ไว้ล่วงหน้าจาก `public/` ไม่ได้ auto-build ตอน `npm start`
 - **ตั้ง `ADMIN_KEY` เป็นค่าสุ่มที่คาดเดายากของตัวเอง** (ค่าใน `.env.example` เป็นแค่ placeholder ห้ามใช้จริง) หน้าแอดมินไม่มีการล็อกอินอื่นนอกจากคีย์นี้
 - ตั้ง `CORS_ORIGIN` เป็นโดเมนจริงที่ deploy (เช่น `https://yourdomain.com`) ถ้าไม่ตั้งค่านี้ ระบบจะไม่เปิด CORS ข้ามโดเมนให้เลย (ปลอดภัยสุดถ้าเสิร์ฟหน้าเว็บกับ API จากโดเมนเดียวกัน ซึ่งเป็นค่าเริ่มต้นของโปรเจกต์นี้อยู่แล้ว)
 - state ของห้อง/เกมทั้งหมดเก็บอยู่ใน memory ของ Node process เดียว **ไม่รองรับการรันหลาย instance พร้อมกัน** (เช่น behind load balancer แบบ round-robin หรือ auto-scaling) เพราะแต่ละ instance จะเห็นห้องคนละชุดกัน ถ้าต้อง scale ต้องทำ session affinity (sticky session) และ/หรือย้าย state ไปเก็บที่ shared store (เช่น Redis) ก่อน
@@ -71,7 +88,8 @@
 ```
 db/            schema.sql (ตาราง + seed คลังคำ), init.js (สคริปต์รัน schema)
 src/           server.js, db.js, gameManager.js (ตรรกะเกม), socketHandlers.js (Socket.io events)
-public/        index.html, style.css, app.js (หน้าเว็บฝั่ง client)
+client/        React + Ant Design source ของหน้าเว็บเกม (build ด้วย `npm run build` -> output ไปที่ public/)
+public/        admin.html, style.css (หน้าแอดมิน static เดิม) + index.html, assets/ (generated จาก client/ ห้าม commit)
 ```
 
 ## เพิ่ม/แก้คลังคำ

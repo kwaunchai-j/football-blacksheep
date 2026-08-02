@@ -16,13 +16,14 @@ function safe(socket, fn) {
     try {
       await fn(...args);
     } catch (err) {
+      console.error('Socket handler error:', err);
       socket.emit('gameError', { message: err.message || 'เกิดข้อผิดพลาด' });
     }
   };
 }
 
 // pid คือ session id ที่ client สุ่มเก็บไว้ใน localStorage เอง ใช้แทน socket.id
-// เพื่อให้กลับเข้าที่นั่งเดิมในห้องได้หลังเน็ตหลุด/รีเฟรชหน้า (ดูฝั่ง client ใน public/app.js)
+// เพื่อให้กลับเข้าที่นั่งเดิมในห้องได้หลังเน็ตหลุด/รีเฟรชหน้า (ดูฝั่ง client ใน client/src/socket.js)
 function sanitizePid(pid) {
   const s = String(pid || '').trim();
   if (!s || s.length > 100) return null;
