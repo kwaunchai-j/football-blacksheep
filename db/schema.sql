@@ -1,4 +1,4 @@
--- เกมแกะดำฟุตบอล: schema (v2 - entity based word bank)
+-- เกมแกะดำฟุตบอล: schema (v3 - เพิ่มโหมดทายคำถามฟุตบอล)
 -- หมายเหตุ: ไฟล์นี้รีเซ็ต schema ทั้งหมด (DROP + CREATE) รันแล้วข้อมูลเก่าหายทั้งหมด
 
 DROP TABLE IF EXISTS game_rounds CASCADE;
@@ -7,6 +7,7 @@ DROP TABLE IF EXISTS players CASCADE;
 DROP TABLE IF EXISTS entity_pairs CASCADE;
 DROP TABLE IF EXISTS entities CASCADE;
 DROP TABLE IF EXISTS word_pairs CASCADE;
+DROP TABLE IF EXISTS quiz_questions CASCADE;
 
 -- entities: ของทุกอย่างที่เอาไปจับคู่ในเกมได้ (นักเตะ, สโมสร, ทีมชาติ, ทัวร์นาเมนต์, สนาม, โค้ช, ตำแหน่ง, กติกา)
 CREATE TABLE entities (
@@ -57,5 +58,20 @@ CREATE TABLE game_rounds (
   blacksheep_nickname TEXT NOT NULL,
   eliminated_nickname TEXT,
   outcome TEXT NOT NULL, -- villagers_win | blacksheep_win_survived
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- quiz_questions: คลังคำถามทายผลฟุตบอล (โหมดที่ 2) แบบเลือกตอบ 4 ตัวเลือก
+CREATE TABLE quiz_questions (
+  id SERIAL PRIMARY KEY,
+  question_th TEXT NOT NULL,
+  choice_a TEXT NOT NULL,
+  choice_b TEXT NOT NULL,
+  choice_c TEXT NOT NULL,
+  choice_d TEXT NOT NULL,
+  correct_choice CHAR(1) NOT NULL CHECK (correct_choice IN ('a', 'b', 'c', 'd')),
+  category TEXT,
+  difficulty TEXT NOT NULL DEFAULT 'กลาง' CHECK (difficulty IN ('ง่าย', 'กลาง', 'ยาก')),
+  is_active BOOLEAN NOT NULL DEFAULT true,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );

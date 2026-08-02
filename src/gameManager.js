@@ -9,6 +9,10 @@ const CLUE_TURN_TIMEOUT_MS = 30000;
 const READY_TIMEOUT_MS = 30000;
 const RECONNECT_GRACE_MS = 20000;
 
+const QUIZ_CHOICES = ['a', 'b', 'c', 'd'];
+const QUIZ_QUESTION_COUNT = 8;
+const QUIZ_QUESTION_TIMEOUT_MS = 15000;
+
 const genCode = customAlphabet('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 5);
 
 function shuffle(arr) {
@@ -24,14 +28,16 @@ function shuffle(arr) {
 // ไม่ใช่ socket.id ของ connection ปัจจุบัน เพื่อให้ผู้เล่นกลับเข้าห้องเดิมได้หลังเน็ตหลุด/รีเฟรช
 // (ดู room.connections สำหรับ mapping pid -> socket.id ที่ต่ออยู่ตอนนี้)
 class Room {
-  constructor(code, hostId, hostNickname, hostSocketId) {
+  constructor(code, hostId, hostNickname, hostSocketId, mode = 'blacksheep') {
     this.code = code;
+    this.mode = mode; // 'blacksheep' | 'quiz' — คงที่ตลอดอายุห้อง เลือกตอนสร้างห้อง
     this.hostId = hostId;
     this.players = new Map(); // pid -> { nickname }
     this.players.set(hostId, { nickname: hostNickname });
     this.connections = new Map(); // pid -> socket.id ที่ต่ออยู่ตอนนี้ (ไม่มี key = หลุดการเชื่อมต่อ)
     this.connections.set(hostId, hostSocketId);
-    this.status = 'lobby'; // lobby | clue | voting | reveal
+    this.status = 'lobby'; // lobby | (blacksheep: clue/voting/reveal) | (quiz: question/question_reveal/quiz_over)
+    // blacksheep-specific
     this.entityPair = null;
     this.entityPairId = null;
     this.blacksheepId = null;
@@ -41,11 +47,18 @@ class Room {
     this.clueRoundsRequired = INITIAL_CLUE_ROUNDS;
     this.clues = [];
     this.votes = new Map();
+    this.readyPlayers = new Set(); // pid ที่กดพร้อมเล่นรอบถัดไปแล้ว
+    this.lastResult = null; // ผลรอบล่าสุด เก็บไว้ส่งให้คนที่ reconnect ตอนอยู่เฟส reveal
+    // quiz-specific
+    this.quizQuestions = []; // ชุดคำถามที่สุ่มไว้สำหรับเกมรอบนี้
+    this.quizIndex = 0;
+    this.quizAnswers = new Map(); // pid -> { choice, answeredAt }
+    this.quizQuestionStartedAt = null;
+    this.quizLastReveal = null; // เฉลยข้อล่าสุด เก็บไว้ส่งให้คนที่ reconnect ตอนอยู่เฟส question_reveal
+    // shared
     this.roundNumber = 0;
     this.gameId = null;
     this.scores = new Map(); // pid -> คะแนนสะสมในห้องนี้ (คนละส่วนกับ leaderboard รวม)
-    this.readyPlayers = new Set(); // pid ที่กดพร้อมเล่นรอบถัดไปแล้ว
-    this.lastResult = null; // ผลรอบล่าสุด เก็บไว้ส่งให้คนที่ reconnect ตอนอยู่เฟส reveal
   }
 
   playerList() {
@@ -77,12 +90,12 @@ class GameManager {
     this.rooms = new Map(); // code -> Room
   }
 
-  createRoom(pid, socketId, nickname) {
+  createRoom(pid, socketId, nickname, mode = 'blacksheep') {
     let code;
     do {
       code = genCode();
     } while (this.rooms.has(code));
-    const room = new Room(code, pid, nickname, socketId);
+    const room = new Room(code, pid, nickname, socketId, mode);
     this.rooms.set(code, room);
     return room;
   }
@@ -142,9 +155,16 @@ class GameManager {
     let cluePhaseJustEnded = false;
     let votingNowComplete = false;
     let readyNowComplete = false;
-    if ((room.status === 'clue' || room.status === 'voting' || room.status === 'reveal') && room.players.size < MIN_PLAYERS) {
+    let quizQuestionNowComplete = false;
+    const midRoundStatuses = ['clue', 'voting', 'reveal', 'question', 'question_reveal'];
+    if (midRoundStatuses.includes(room.status) && room.players.size < MIN_PLAYERS) {
       this.resetToLobby(room);
       roundAborted = true;
+    } else if (room.status === 'question') {
+      room.quizAnswers.delete(pid);
+      if (room.players.size > 0 && room.quizAnswers.size >= room.players.size) {
+        quizQuestionNowComplete = true;
+      }
     } else if (room.status === 'clue') {
       const wasCurrentTurn = room.turnOrder[room.currentTurnIndex] === pid;
       const removedIndex = room.turnOrder.indexOf(pid);
@@ -177,7 +197,16 @@ class GameManager {
       }
     }
 
-    return { room, deleted: false, roundAborted, cluePhaseUpdate, cluePhaseJustEnded, votingNowComplete, readyNowComplete };
+    return {
+      room,
+      deleted: false,
+      roundAborted,
+      cluePhaseUpdate,
+      cluePhaseJustEnded,
+      votingNowComplete,
+      readyNowComplete,
+      quizQuestionNowComplete,
+    };
   }
 
   resetToLobby(room) {
@@ -193,6 +222,11 @@ class GameManager {
     room.votes = new Map();
     room.readyPlayers = new Set();
     room.lastResult = null;
+    room.quizQuestions = [];
+    room.quizIndex = 0;
+    room.quizAnswers = new Map();
+    room.quizQuestionStartedAt = null;
+    room.quizLastReveal = null;
     // room.scores ไม่ล้าง เพราะเป็นคะแนนสะสมของห้องนี้ตลอดเซสชัน
   }
 
@@ -242,7 +276,14 @@ class GameManager {
     if (!room) throw new Error('ไม่พบห้องนี้');
     if (room.status !== 'lobby') throw new Error('รอบนี้กำลังเล่นอยู่แล้ว');
     if (room.players.size < MIN_PLAYERS) throw new Error(`ต้องมีผู้เล่นอย่างน้อย ${MIN_PLAYERS} คน`);
-    await this.runRound(room);
+    // ล็อกสถานะทันที (ก่อน await ใดๆ) กันกดซ้ำ/เรียกซ้อนกันจนแต่ละครั้งผ่านเช็ค status ด้านบนพร้อมกัน
+    room.status = 'starting';
+    try {
+      await this.runRound(room);
+    } catch (err) {
+      room.status = 'lobby';
+      throw err;
+    }
     return room;
   }
 
@@ -252,7 +293,13 @@ class GameManager {
     if (!room) throw new Error('ไม่พบห้องนี้');
     if (room.status !== 'reveal') throw new Error('ยังไม่ถึงเวลาเริ่มรอบใหม่');
     if (room.players.size < MIN_PLAYERS) throw new Error(`ต้องมีผู้เล่นอย่างน้อย ${MIN_PLAYERS} คน`);
-    await this.runRound(room);
+    room.status = 'starting';
+    try {
+      await this.runRound(room);
+    } catch (err) {
+      room.status = 'reveal';
+      throw err;
+    }
     return room;
   }
 
@@ -264,6 +311,109 @@ class GameManager {
     room.readyPlayers.add(pid);
     const allReady = room.readyPlayers.size >= room.players.size;
     return { room, allReady };
+  }
+
+  // ===== โหมดทายคำถามฟุตบอล =====
+
+  async startQuizRound(code) {
+    const room = this.getRoom(code);
+    if (!room) throw new Error('ไม่พบห้องนี้');
+    if (room.mode !== 'quiz') throw new Error('ห้องนี้ไม่ใช่โหมดทายคำถาม');
+    if (room.status !== 'lobby') throw new Error('รอบนี้กำลังเล่นอยู่แล้ว');
+    if (room.players.size < MIN_PLAYERS) throw new Error(`ต้องมีผู้เล่นอย่างน้อย ${MIN_PLAYERS} คน`);
+    room.status = 'starting';
+    try {
+      const questions = await db.getRandomQuizQuestions(QUIZ_QUESTION_COUNT);
+      if (questions.length === 0) throw new Error('ไม่พบคำถามในระบบ กรุณาเพิ่มคำถามในหน้าแอดมินก่อน');
+      if (!room.gameId) {
+        room.gameId = await db.ensureGame(room.code);
+      }
+      room.quizQuestions = questions;
+      room.quizIndex = 0;
+      room.quizAnswers = new Map();
+      room.quizQuestionStartedAt = Date.now();
+      room.roundNumber += 1;
+      room.status = 'question';
+    } catch (err) {
+      room.status = 'lobby';
+      throw err;
+    }
+    return room;
+  }
+
+  currentQuizQuestion(room) {
+    return room.quizQuestions[room.quizIndex] || null;
+  }
+
+  submitQuizAnswer(code, pid, choice) {
+    const room = this.getRoom(code);
+    if (!room) throw new Error('ไม่พบห้องนี้');
+    if (room.status !== 'question') throw new Error('ยังไม่ถึงเวลาตอบคำถาม');
+    if (!QUIZ_CHOICES.includes(choice)) throw new Error('ตัวเลือกไม่ถูกต้อง');
+    if (!room.players.has(pid)) throw new Error('คุณไม่อยู่ในห้องนี้แล้ว');
+    if (room.quizAnswers.has(pid)) throw new Error('คุณตอบไปแล้ว');
+    room.quizAnswers.set(pid, { choice, answeredAt: Date.now() });
+    const allAnswered = room.quizAnswers.size >= room.players.size;
+    return { room, allAnswered };
+  }
+
+  // ปิดรับคำตอบข้อปัจจุบัน คิดคะแนน (ตอบถูก + ไวกว่า = แต้มมากกว่า) แล้วสรุปเฉลย
+  resolveQuizQuestion(code) {
+    const room = this.getRoom(code);
+    if (!room) throw new Error('ไม่พบห้องนี้');
+    const q = this.currentQuizQuestion(room);
+    if (!q) throw new Error('ไม่พบคำถามปัจจุบัน');
+    const correct = q.correct_choice;
+    const startedAt = room.quizQuestionStartedAt || Date.now();
+    const results = [];
+    for (const pid of room.players.keys()) {
+      const ans = room.quizAnswers.get(pid);
+      const isCorrect = !!ans && ans.choice === correct;
+      let points = 0;
+      if (isCorrect) {
+        const elapsedMs = Math.max(0, ans.answeredAt - startedAt);
+        const remainingFraction = Math.max(0, Math.min(1, (QUIZ_QUESTION_TIMEOUT_MS - elapsedMs) / QUIZ_QUESTION_TIMEOUT_MS));
+        points = Math.round(500 + 500 * remainingFraction);
+        room.scores.set(pid, (room.scores.get(pid) || 0) + points);
+      }
+      results.push({
+        pid,
+        nickname: room.nicknameOf(pid),
+        choice: ans ? ans.choice : null,
+        correct: isCorrect,
+        points,
+      });
+    }
+
+    const reveal = {
+      questionIndex: room.quizIndex,
+      totalQuestions: room.quizQuestions.length,
+      question: q.question_th,
+      choices: { a: q.choice_a, b: q.choice_b, c: q.choice_c, d: q.choice_d },
+      correctChoice: correct,
+      category: q.category,
+      results,
+      scoreboard: room.scoreboard(),
+    };
+    room.quizLastReveal = reveal;
+    room.status = 'question_reveal';
+    return reveal;
+  }
+
+  // เรียกหลังโชว์เฉลยครบเวลาแล้ว ไปข้อถัดไป หรือจบเกมถ้าหมดคำถามในชุดนี้
+  advanceQuizQuestion(code) {
+    const room = this.getRoom(code);
+    if (!room) throw new Error('ไม่พบห้องนี้');
+    room.quizIndex += 1;
+    room.quizAnswers = new Map();
+    if (room.quizIndex >= room.quizQuestions.length) {
+      room.status = 'quiz_over';
+      room.quizLastReveal = null;
+      return { room, finished: true };
+    }
+    room.quizQuestionStartedAt = Date.now();
+    room.status = 'question';
+    return { room, finished: false };
   }
 
   submitClue(code, pid, clue) {
@@ -439,4 +589,6 @@ module.exports = {
   CLUE_TURN_TIMEOUT_MS,
   READY_TIMEOUT_MS,
   RECONNECT_GRACE_MS,
+  QUIZ_QUESTION_TIMEOUT_MS,
+  QUIZ_QUESTION_COUNT,
 };

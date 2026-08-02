@@ -104,6 +104,11 @@ body {
   box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.6), 0 0 28px -6px rgba(57, 255, 136, 0.4);
 }
 
+.glow-card.accent-blue {
+  border-color: rgba(56, 189, 248, 0.4) !important;
+  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.6), 0 0 28px -6px rgba(56, 189, 248, 0.4);
+}
+
 /* เข้าฉากทีละหน้าจอ: fade + slide up เล็กน้อยทุกครั้งที่เปลี่ยนหน้า */
 .screen-enter {
   animation: screenIn 0.38s cubic-bezier(0.22, 1, 0.36, 1);

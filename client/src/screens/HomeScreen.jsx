@@ -2,13 +2,19 @@ import { useState } from 'react';
 import { Card, Input, Button, Typography, Space, Segmented } from 'antd';
 import { PlusCircleOutlined, LoginOutlined } from '@ant-design/icons';
 import { useGameActions } from '../GameContext';
-import { NEON_GOLD } from '../theme';
+import { NEON_GOLD, NEON_GREEN, NEON_BLUE } from '../theme';
 
-const { Title, Paragraph } = Typography;
+const { Title, Paragraph, Text } = Typography;
+
+const GAME_MODES = [
+  { value: 'blacksheep', emoji: '🐑', label: 'แกะดำฟุตบอล', desc: 'ใบ้คำ แล้วจับให้ได้ว่าใครไม่เหมือนคนอื่น' },
+  { value: 'quiz', emoji: '⚽', label: 'ทายคำถามฟุตบอล', desc: 'ตอบคำถามฟุตบอลแข่งกับเพื่อน ใครตอบถูกเร็วได้แต้มเยอะกว่า' },
+];
 
 export default function HomeScreen() {
   const { createRoom, joinRoom } = useGameActions();
-  const [mode, setMode] = useState('create');
+  const [tab, setTab] = useState('create');
+  const [gameMode, setGameMode] = useState('blacksheep');
   const [createNickname, setCreateNickname] = useState('');
   const [joinCode, setJoinCode] = useState('');
   const [joinNickname, setJoinNickname] = useState('');
@@ -16,7 +22,7 @@ export default function HomeScreen() {
   const handleCreate = () => {
     const nickname = createNickname.trim();
     if (!nickname) return;
-    createRoom(nickname);
+    createRoom(nickname, gameMode);
   };
 
   const handleJoin = () => {
@@ -41,8 +47,8 @@ export default function HomeScreen() {
         <Segmented
           block
           size="large"
-          value={mode}
-          onChange={setMode}
+          value={tab}
+          onChange={setTab}
           options={[
             { label: 'สร้างห้อง', value: 'create', icon: <PlusCircleOutlined /> },
             { label: 'เข้าร่วมห้อง', value: 'join', icon: <LoginOutlined /> },
@@ -50,8 +56,35 @@ export default function HomeScreen() {
           style={{ marginBottom: 20 }}
         />
 
-        {mode === 'create' ? (
+        {tab === 'create' ? (
           <Space direction="vertical" style={{ width: '100%' }} size={12}>
+            <Text style={{ color: 'rgba(255,255,255,0.7)' }}>เลือกโหมดเกม</Text>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              {GAME_MODES.map((m) => {
+                const selected = gameMode === m.value;
+                const color = m.value === 'blacksheep' ? NEON_GREEN : NEON_BLUE;
+                return (
+                  <div
+                    key={m.value}
+                    className="selectable-card"
+                    onClick={() => setGameMode(m.value)}
+                    style={{
+                      cursor: 'pointer',
+                      borderRadius: 14,
+                      padding: '14px 10px',
+                      textAlign: 'center',
+                      border: `2px solid ${selected ? color : 'rgba(255,255,255,0.12)'}`,
+                      background: selected ? `${color}22` : 'rgba(255,255,255,0.03)',
+                      boxShadow: selected ? `0 0 20px -4px ${color}` : 'none',
+                    }}
+                  >
+                    <div style={{ fontSize: 28 }}>{m.emoji}</div>
+                    <div style={{ fontWeight: 700, color: '#fff', marginTop: 4 }}>{m.label}</div>
+                    <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)', marginTop: 4 }}>{m.desc}</div>
+                  </div>
+                );
+              })}
+            </div>
             <Input
               size="large"
               placeholder="ชื่อเล่นของคุณ"

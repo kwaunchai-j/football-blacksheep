@@ -9,6 +9,7 @@ const initialState = {
   pid: getOrCreatePid(),
   screen: 'home',
   code: null,
+  mode: null, // 'blacksheep' | 'quiz' — ตั้งตอนสร้าง/เข้าห้อง คงที่ตลอดอายุห้อง
   isHost: false,
   players: [],
   myNickname: null,
@@ -17,6 +18,9 @@ const initialState = {
   clue: null,
   voting: null,
   result: null,
+  quiz: null,
+  quizReveal: null,
+  quizFinal: null,
 };
 
 function clueFromGameStarted(data) {
@@ -43,6 +47,7 @@ function reducer(state, action) {
         ...state,
         screen: 'lobby',
         code: action.code,
+        mode: action.mode,
         isHost: true,
         players: action.players,
       };
@@ -52,6 +57,7 @@ function reducer(state, action) {
         ...state,
         screen: 'lobby',
         code: action.code,
+        mode: action.mode,
         isHost: action.isHost,
         players: action.players,
       };
@@ -154,17 +160,54 @@ function reducer(state, action) {
         clue: null,
         voting: null,
         result: null,
+        quiz: null,
+        quizReveal: null,
+        quizFinal: null,
       };
     }
 
     case 'ROUND_ABORTED':
-      return { ...state, screen: 'lobby', clue: null, voting: null, result: null };
+      return { ...state, screen: 'lobby', clue: null, voting: null, result: null, quiz: null, quizReveal: null };
+
+    case 'QUIZ_QUESTION':
+      return {
+        ...state,
+        screen: 'question',
+        quizReveal: null,
+        quiz: {
+          questionIndex: action.questionIndex,
+          totalQuestions: action.totalQuestions,
+          question: action.question,
+          choices: action.choices,
+          category: action.category,
+          timeoutMs: action.timeoutMs,
+          deadline: Date.now() + action.timeoutMs,
+          myAnswer: null,
+          answersIn: 0,
+          totalPlayers: state.players.length,
+        },
+      };
+
+    case 'ANSWER_PROGRESS':
+      if (!state.quiz) return state;
+      return { ...state, quiz: { ...state.quiz, answersIn: action.answersIn, totalPlayers: action.totalPlayers } };
+
+    case 'SUBMIT_ANSWER_LOCAL':
+      if (!state.quiz) return state;
+      return { ...state, quiz: { ...state.quiz, myAnswer: action.choice } };
+
+    case 'QUIZ_REVEAL':
+      return { ...state, screen: 'quizReveal', quizReveal: action.data };
+
+    case 'QUIZ_FINISHED':
+      return { ...state, screen: 'quizFinished', quizFinal: { scoreboard: action.scoreboard } };
 
     case 'REJOINED': {
       const { data } = action;
       const base = {
         ...state,
         code: data.code,
+        mode: data.mode,
         isHost: data.isHost,
         players: data.players,
       };
@@ -217,6 +260,30 @@ function reducer(state, action) {
           },
         };
       }
+      if (data.status === 'question') {
+        return {
+          ...base,
+          screen: 'question',
+          quiz: {
+            questionIndex: data.questionIndex,
+            totalQuestions: data.totalQuestions,
+            question: data.question,
+            choices: data.choices,
+            category: data.category,
+            timeoutMs: data.timeoutMs,
+            deadline: Date.now() + data.timeoutMs,
+            myAnswer: data.hasAnswered ? 'unknown' : null,
+            answersIn: 0,
+            totalPlayers: data.players.length,
+          },
+        };
+      }
+      if (data.status === 'question_reveal') {
+        return { ...base, screen: 'quizReveal', quizReveal: data.reveal };
+      }
+      if (data.status === 'quiz_over') {
+        return { ...base, screen: 'quizFinished', quizFinal: { scoreboard: data.scoreboard } };
+      }
       return base;
     }
 
@@ -226,6 +293,23 @@ function reducer(state, action) {
     case 'GO_LEADERBOARD':
       return { ...state, screen: 'leaderboard' };
 
+    case 'LEAVE_ROOM':
+      return {
+        ...state,
+        screen: 'home',
+        code: null,
+        mode: null,
+        isHost: false,
+        players: [],
+        votedFor: null,
+        clue: null,
+        voting: null,
+        result: null,
+        quiz: null,
+        quizReveal: null,
+        quizFinal: null,
+      };
+
     default:
       return state;
   }
@@ -234,6 +318,31 @@ function reducer(state, action) {
 export function GameProvider({ children }) {
   const [state, dispatch] = useReducer(reducer, initialState);
   const nicknameRef = useRef(null);
+  const codeRef = useRef(state.code);
+  const startRoundGuardRef = useRef(null);
+
+  useEffect(() => {
+    codeRef.current = state.code;
+  }, [state.code]);
+
+  // เผื่อ event ตอบกลับ (เช่น gameStarted) หลุดหายไประหว่างทาง (เน็ตกระตุก/race condition อื่นๆ)
+  // ถ้ากดเริ่มเกมแล้วไม่มีอะไรเกิดขึ้นภายในเวลานี้ ให้ sync สถานะจริงจากเซิร์ฟเวอร์เองแทนที่จะค้างรอเฉยๆ
+  function scheduleStartRoundGuard() {
+    clearStartRoundGuard();
+    startRoundGuardRef.current = setTimeout(() => {
+      startRoundGuardRef.current = null;
+      if (codeRef.current) {
+        socket.emit('rejoinRoom', { code: codeRef.current, pid: state.pid });
+      }
+    }, 5000);
+  }
+
+  function clearStartRoundGuard() {
+    if (startRoundGuardRef.current) {
+      clearTimeout(startRoundGuardRef.current);
+      startRoundGuardRef.current = null;
+    }
+  }
 
   useEffect(() => {
     function onConnect() {
@@ -251,6 +360,7 @@ export function GameProvider({ children }) {
     }
 
     function onRejoined(data) {
+      clearStartRoundGuard();
       dispatch({ type: 'REJOINED', data });
       message.success('เชื่อมต่อสำเร็จ กลับเข้าเกมแล้ว');
     }
@@ -259,17 +369,18 @@ export function GameProvider({ children }) {
       message.warning(`${nickname} หลุดการเชื่อมต่อ กำลังรอกลับมา...`);
     }
 
-    function onRoomCreated({ code, players }) {
+    function onRoomCreated({ code, players, mode }) {
       saveSession(code, nicknameRef.current);
-      dispatch({ type: 'ROOM_CREATED', code, players });
+      dispatch({ type: 'ROOM_CREATED', code, players, mode });
     }
 
-    function onRoomJoined({ code, players, isHost }) {
+    function onRoomJoined({ code, players, isHost, mode }) {
       saveSession(code, nicknameRef.current);
-      dispatch({ type: 'ROOM_JOINED', code, players, isHost });
+      dispatch({ type: 'ROOM_JOINED', code, players, isHost, mode });
     }
 
     function onError({ message: msg }) {
+      clearStartRoundGuard();
       message.error(msg);
     }
 
@@ -278,6 +389,7 @@ export function GameProvider({ children }) {
     }
 
     function onGameStarted(data) {
+      clearStartRoundGuard();
       dispatch({ type: 'GAME_STARTED', ...data });
     }
 
@@ -319,6 +431,23 @@ export function GameProvider({ children }) {
       dispatch({ type: 'ROUND_ABORTED' });
     }
 
+    function onQuizQuestion(data) {
+      clearStartRoundGuard();
+      dispatch({ type: 'QUIZ_QUESTION', ...data });
+    }
+
+    function onAnswerProgress({ answersIn, totalPlayers }) {
+      dispatch({ type: 'ANSWER_PROGRESS', answersIn, totalPlayers });
+    }
+
+    function onQuizQuestionReveal(data) {
+      dispatch({ type: 'QUIZ_REVEAL', data });
+    }
+
+    function onQuizFinished({ scoreboard }) {
+      dispatch({ type: 'QUIZ_FINISHED', scoreboard });
+    }
+
     socket.on('connect', onConnect);
     socket.on('rejoinFailed', onRejoinFailed);
     socket.on('rejoined', onRejoined);
@@ -338,6 +467,10 @@ export function GameProvider({ children }) {
     socket.on('readyProgress', onReadyProgress);
     socket.on('backToLobby', onBackToLobby);
     socket.on('roundAborted', onRoundAborted);
+    socket.on('quizQuestion', onQuizQuestion);
+    socket.on('answerProgress', onAnswerProgress);
+    socket.on('quizQuestionReveal', onQuizQuestionReveal);
+    socket.on('quizFinished', onQuizFinished);
 
     return () => {
       socket.off('connect', onConnect);
@@ -359,14 +492,18 @@ export function GameProvider({ children }) {
       socket.off('readyProgress', onReadyProgress);
       socket.off('backToLobby', onBackToLobby);
       socket.off('roundAborted', onRoundAborted);
+      socket.off('quizQuestion', onQuizQuestion);
+      socket.off('answerProgress', onAnswerProgress);
+      socket.off('quizQuestionReveal', onQuizQuestionReveal);
+      socket.off('quizFinished', onQuizFinished);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const createRoom = useCallback((nickname) => {
+  const createRoom = useCallback((nickname, mode) => {
     nicknameRef.current = nickname;
     dispatch({ type: 'SET_NICKNAME', nickname });
-    socket.emit('createRoom', { nickname, pid: state.pid });
+    socket.emit('createRoom', { nickname, pid: state.pid, mode });
   }, [state.pid]);
 
   const joinRoom = useCallback((code, nickname) => {
@@ -375,7 +512,11 @@ export function GameProvider({ children }) {
     socket.emit('joinRoom', { code, nickname, pid: state.pid });
   }, [state.pid]);
 
-  const startRound = useCallback(() => socket.emit('startRound'), []);
+  const startRound = useCallback(() => {
+    socket.emit('startRound');
+    scheduleStartRoundGuard();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const submitClue = useCallback((clue) => socket.emit('submitClue', clue), []);
 
@@ -389,7 +530,20 @@ export function GameProvider({ children }) {
     socket.emit('readyForNextRound');
   }, []);
 
+  const submitAnswer = useCallback((choice) => {
+    dispatch({ type: 'SUBMIT_ANSWER_LOCAL', choice });
+    socket.emit('submitAnswer', choice);
+  }, []);
+
   const playAgain = useCallback(() => socket.emit('playAgain'), []);
+
+  const leaveRoom = useCallback(() => {
+    clearStartRoundGuard();
+    socket.emit('leaveRoom');
+    clearSession();
+    dispatch({ type: 'LEAVE_ROOM' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const goLeaderboard = useCallback(() => dispatch({ type: 'GO_LEADERBOARD' }), []);
   const goHome = useCallback(() => dispatch({ type: 'GO_HOME' }), []);
@@ -400,7 +554,9 @@ export function GameProvider({ children }) {
     startRound,
     submitClue,
     submitVote,
+    submitAnswer,
     markReady,
+    leaveRoom,
     playAgain,
     goLeaderboard,
     goHome,

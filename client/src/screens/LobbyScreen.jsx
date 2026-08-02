@@ -6,17 +6,24 @@ import { colorForName, NEON_GOLD } from '../theme';
 const { Title, Text, Paragraph } = Typography;
 const MIN_PLAYERS = 3;
 
+const MODE_LABEL = {
+  blacksheep: { emoji: '🐑', text: 'แกะดำฟุตบอล' },
+  quiz: { emoji: '⚽', text: 'ทายคำถามฟุตบอล' },
+};
+
 export default function LobbyScreen() {
-  const { code, players, isHost } = useGameState();
+  const { code, players, isHost, mode } = useGameState();
   const { startRound } = useGameActions();
 
   const canStart = players.length >= MIN_PLAYERS;
+  const modeInfo = MODE_LABEL[mode] || MODE_LABEL.blacksheep;
 
   return (
     <Card className="glow-card accent-green">
       <Title level={3} style={{ color: '#fff' }}>
         ห้อง: <Text code copyable style={{ fontSize: '1.1em', letterSpacing: 3, color: NEON_GOLD }}>{code}</Text>
       </Title>
+      <Tag style={{ marginBottom: 8 }}>{modeInfo.emoji} โหมด: {modeInfo.text}</Tag>
       <Paragraph type="secondary">ชวนเพื่อนใส่รหัสนี้เพื่อเข้าร่วม (ต้องมีอย่างน้อย {MIN_PLAYERS} คน)</Paragraph>
 
       <List

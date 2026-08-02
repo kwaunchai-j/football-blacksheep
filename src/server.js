@@ -134,6 +134,83 @@ app.delete('/api/entity-pairs/:id', requireAdmin, async (req, res) => {
   }
 });
 
+const QUIZ_CHOICES = ['a', 'b', 'c', 'd'];
+
+function parseQuizQuestionBody(body) {
+  const questionTh = String(body.questionTh || '').trim();
+  const choiceA = String(body.choiceA || '').trim();
+  const choiceB = String(body.choiceB || '').trim();
+  const choiceC = String(body.choiceC || '').trim();
+  const choiceD = String(body.choiceD || '').trim();
+  const correctChoice = String(body.correctChoice || '').trim().toLowerCase();
+  const category = String(body.category || '').trim();
+  const difficulty = String(body.difficulty || 'กลาง').trim();
+  if (!questionTh || !choiceA || !choiceB || !choiceC || !choiceD) {
+    throw new Error('กรุณากรอกคำถามและตัวเลือกให้ครบทั้ง 4 ข้อ');
+  }
+  if (!QUIZ_CHOICES.includes(correctChoice)) {
+    throw new Error('กรุณาเลือกข้อที่ถูกต้อง (a/b/c/d)');
+  }
+  if (!DIFFICULTIES.includes(difficulty)) {
+    throw new Error('difficulty ไม่ถูกต้อง');
+  }
+  return { questionTh, choiceA, choiceB, choiceC, choiceD, correctChoice, category: category || null, difficulty };
+}
+
+app.get('/api/quiz-questions', requireAdmin, async (req, res) => {
+  try {
+    const questions = await db.getAllQuizQuestions();
+    res.json({ questions });
+  } catch (err) {
+    console.error('Failed to load quiz questions:', err.message);
+    res.status(500).json({ error: 'ไม่สามารถโหลดคำถามได้' });
+  }
+});
+
+app.post('/api/quiz-questions', requireAdmin, async (req, res) => {
+  try {
+    const parsed = parseQuizQuestionBody(req.body);
+    const question = await db.insertQuizQuestion(parsed);
+    res.status(201).json({ question });
+  } catch (err) {
+    console.error('Failed to insert quiz question:', err.message);
+    res.status(400).json({ error: err.message || 'เพิ่มคำถามไม่สำเร็จ' });
+  }
+});
+
+app.put('/api/quiz-questions/:id', requireAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) {
+      return res.status(400).json({ error: 'id ไม่ถูกต้อง' });
+    }
+    const parsed = parseQuizQuestionBody(req.body);
+    const isActive = req.body.isActive !== false;
+    const question = await db.updateQuizQuestion(id, { ...parsed, isActive });
+    if (!question) {
+      return res.status(404).json({ error: 'ไม่พบคำถามนี้' });
+    }
+    res.json({ question });
+  } catch (err) {
+    console.error('Failed to update quiz question:', err.message);
+    res.status(400).json({ error: err.message || 'แก้ไขคำถามไม่สำเร็จ' });
+  }
+});
+
+app.delete('/api/quiz-questions/:id', requireAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) {
+      return res.status(400).json({ error: 'id ไม่ถูกต้อง' });
+    }
+    await db.deleteQuizQuestion(id);
+    res.status(204).end();
+  } catch (err) {
+    console.error('Failed to delete quiz question:', err.message);
+    res.status(500).json({ error: 'ลบคำถามไม่สำเร็จ' });
+  }
+});
+
 const server = http.createServer(app);
 const io = new Server(server, corsOrigins.length > 0 ? { cors: { origin: corsOrigins } } : {});
 

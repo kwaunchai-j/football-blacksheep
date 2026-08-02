@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>แอดมิน - จัดการคลังคำ | แกะดำฟุตบอล</title>
+<title>แอดมิน | แกะดำฟุตบอล</title>
 <link rel="stylesheet" href="style.css" />
 <style>
   select { width: 100%; padding: 10px 12px; margin: 6px 0; border-radius: 8px; border: 1px solid #ccc; font-size: 1rem; }
@@ -11,80 +11,155 @@
   .row > * { flex: 1; }
   .small-table td, .small-table th { font-size: 0.85rem; }
   .tag { font-size: 0.75rem; background: #eee; padding: 2px 8px; border-radius: 10px; color: var(--muted); }
+  .screen { display: none; }
+  .screen.active { display: block; }
+  .gate-wrap { max-width: 420px; margin: 15vh auto 0; }
+  .tab-bar { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .tab-btn {
+    padding: 8px 16px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.5);
+    background: none; color: #fff; cursor: pointer; font-size: 0.9rem;
+  }
+  .tab-btn.active { background: #fff; color: var(--pitch); font-weight: 600; }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+  .radio-row { display: flex; gap: 16px; flex-wrap: wrap; margin: 8px 0 4px; }
+  .radio-row label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+  .correct-badge { font-weight: 700; color: var(--pitch); }
+  .top-bar { display: flex; justify-content: space-between; align-items: center; }
 </style>
 </head>
 <body>
 <div class="app">
   <header class="app-header">
-    <h1>🛠 จัดการคลังคำ</h1>
+    <h1>🛠 หลังบ้านแอดมิน</h1>
     <a href="/" class="link-btn">กลับหน้าเกม</a>
   </header>
 
   <div id="toast" class="toast hidden"></div>
 
-  <div class="card">
-    <h2>Admin key</h2>
-    <input id="adminKey" type="text" placeholder="ใส่ ADMIN_KEY" />
-    <button id="saveKeyBtn" class="primary-btn">บันทึกและโหลดข้อมูล</button>
-    <p class="hint">key จะถูกเก็บไว้ใน localStorage ของเบราว์เซอร์นี้เท่านั้น</p>
-  </div>
-
-  <div class="card">
-    <h2>เพิ่มรายการใหม่ (entity)</h2>
-    <select id="entityType">
-      <option value="player">นักเตะ</option>
-      <option value="club">สโมสร</option>
-      <option value="national_team">ทีมชาติ</option>
-      <option value="tournament">ทัวร์นาเมนต์</option>
-      <option value="stadium">สนามฟุตบอล</option>
-      <option value="coach">โค้ช</option>
-      <option value="position">ตำแหน่ง</option>
-      <option value="rule">กติกา</option>
-    </select>
-    <div class="row">
-      <input id="nameEn" type="text" placeholder="ชื่อ (English) เช่น Lionel Messi" maxlength="80" />
-      <input id="nameTh" type="text" placeholder="ชื่อ (ไทย) เช่น ลิโอเนล เมสซี" maxlength="80" />
+  <!-- หน้าประตู: ต้องใส่ ADMIN_KEY ให้ถูกก่อน ถึงจะเห็นหน้าจัดการข้อมูล -->
+  <section id="screen-gate" class="screen active">
+    <div class="card gate-wrap">
+      <h2>เข้าสู่ระบบแอดมิน</h2>
+      <p class="hint">กรอก ADMIN_KEY เพื่อจัดการคลังคำแกะดำและคำถามทายผล</p>
+      <input id="adminKeyInput" type="password" placeholder="ADMIN_KEY" />
+      <button id="enterBtn" class="primary-btn">เข้าสู่ระบบ</button>
     </div>
-    <div class="row">
-      <input id="category" type="text" placeholder="หมวดย่อย เช่น นักเตะยุคปัจจุบัน" maxlength="60" />
-      <select id="difficulty">
-        <option value="ง่าย">ง่าย</option>
-        <option value="กลาง" selected>กลาง</option>
-        <option value="ยาก">ยาก</option>
-      </select>
+  </section>
+
+  <!-- หน้าจัดการข้อมูล -->
+  <section id="screen-manage" class="screen">
+    <div class="top-bar" style="margin-bottom:12px;">
+      <div class="tab-bar">
+        <button class="tab-btn active" data-tab="blacksheep">🐑 คลังคำแกะดำ</button>
+        <button class="tab-btn" data-tab="quiz">⚽ คำถามทายผล</button>
+      </div>
+      <button id="logoutBtn" class="link-btn">ออกจากระบบ</button>
     </div>
-    <button id="addEntityBtn" class="primary-btn">เพิ่มรายการ</button>
-  </div>
 
-  <div class="card">
-    <h2>จับคู่ (entity pairs)</h2>
-    <p class="hint">1 entity จับคู่กับใครก็ได้หลายคู่พร้อมกัน (เช่น Messi/Ronaldo, Messi/Suárez, Messi/Neymar)</p>
-    <div class="row">
-      <select id="pairEntityA"></select>
-      <select id="pairEntityB"></select>
+    <!-- แท็บ 1: คลังคำแกะดำ (entity + entity pairs) -->
+    <div id="tab-blacksheep" class="tab-panel active">
+      <div class="card">
+        <h2>เพิ่มรายการใหม่ (entity)</h2>
+        <select id="entityType">
+          <option value="player">นักเตะ</option>
+          <option value="club">สโมสร</option>
+          <option value="national_team">ทีมชาติ</option>
+          <option value="tournament">ทัวร์นาเมนต์</option>
+          <option value="stadium">สนามฟุตบอล</option>
+          <option value="coach">โค้ช</option>
+          <option value="position">ตำแหน่ง</option>
+          <option value="rule">กติกา</option>
+        </select>
+        <div class="row">
+          <input id="nameEn" type="text" placeholder="ชื่อ (English) เช่น Lionel Messi" maxlength="80" />
+          <input id="nameTh" type="text" placeholder="ชื่อ (ไทย) เช่น ลิโอเนล เมสซี" maxlength="80" />
+        </div>
+        <div class="row">
+          <input id="category" type="text" placeholder="หมวดย่อย เช่น นักเตะยุคปัจจุบัน" maxlength="60" />
+          <select id="difficulty">
+            <option value="ง่าย">ง่าย</option>
+            <option value="กลาง" selected>กลาง</option>
+            <option value="ยาก">ยาก</option>
+          </select>
+        </div>
+        <button id="addEntityBtn" class="primary-btn">เพิ่มรายการ</button>
+      </div>
+
+      <div class="card">
+        <h2>จับคู่ (entity pairs)</h2>
+        <p class="hint">1 entity จับคู่กับใครก็ได้หลายคู่พร้อมกัน (เช่น Messi/Ronaldo, Messi/Suárez, Messi/Neymar)</p>
+        <div class="row">
+          <select id="pairEntityA"></select>
+          <select id="pairEntityB"></select>
+        </div>
+        <button id="addPairBtn" class="primary-btn">จับคู่</button>
+      </div>
+
+      <div class="card">
+        <h2>รายการ entity ทั้งหมด (<span id="entityCount">0</span>)</h2>
+        <table class="leaderboard-table small-table">
+          <thead>
+            <tr><th>ประเภท</th><th>EN</th><th>TH</th><th>หมวดย่อย</th><th>ระดับ</th><th></th></tr>
+          </thead>
+          <tbody id="entitiesBody"></tbody>
+        </table>
+      </div>
+
+      <div class="card">
+        <h2>รายการคู่ทั้งหมด (<span id="pairCount">0</span>)</h2>
+        <table class="leaderboard-table small-table">
+          <thead>
+            <tr><th>หมวด</th><th>ฝ่าย A</th><th>ฝ่าย B</th><th></th></tr>
+          </thead>
+          <tbody id="pairsBody"></tbody>
+        </table>
+      </div>
     </div>
-    <button id="addPairBtn" class="primary-btn">จับคู่</button>
-  </div>
 
-  <div class="card">
-    <h2>รายการ entity ทั้งหมด (<span id="entityCount">0</span>)</h2>
-    <table class="leaderboard-table small-table">
-      <thead>
-        <tr><th>ประเภท</th><th>EN</th><th>TH</th><th>หมวดย่อย</th><th>ระดับ</th><th></th></tr>
-      </thead>
-      <tbody id="entitiesBody"></tbody>
-    </table>
-  </div>
+    <!-- แท็บ 2: คำถามทายผลฟุตบอล (quiz mode) -->
+    <div id="tab-quiz" class="tab-panel">
+      <div class="card">
+        <h2 id="quizFormTitle">เพิ่มคำถามใหม่</h2>
+        <input id="qQuestion" type="text" placeholder="คำถาม เช่น ทีมชาติใดชนะเลิศฟุตบอลโลกมากที่สุด?" maxlength="200" />
+        <div class="row">
+          <input id="qChoiceA" type="text" placeholder="ตัวเลือก A" maxlength="100" />
+          <input id="qChoiceB" type="text" placeholder="ตัวเลือก B" maxlength="100" />
+        </div>
+        <div class="row">
+          <input id="qChoiceC" type="text" placeholder="ตัวเลือก C" maxlength="100" />
+          <input id="qChoiceD" type="text" placeholder="ตัวเลือก D" maxlength="100" />
+        </div>
+        <p class="hint" style="margin-bottom:0;">เลือกข้อที่ถูกต้อง:</p>
+        <div class="radio-row">
+          <label><input type="radio" name="qCorrect" value="a" checked /> A</label>
+          <label><input type="radio" name="qCorrect" value="b" /> B</label>
+          <label><input type="radio" name="qCorrect" value="c" /> C</label>
+          <label><input type="radio" name="qCorrect" value="d" /> D</label>
+        </div>
+        <div class="row">
+          <input id="qCategory" type="text" placeholder="หมวดหมู่ (ไม่บังคับ) เช่น ฟุตบอลโลก" maxlength="60" />
+          <select id="qDifficulty">
+            <option value="ง่าย">ง่าย</option>
+            <option value="กลาง" selected>กลาง</option>
+            <option value="ยาก">ยาก</option>
+          </select>
+        </div>
+        <button id="qSubmitBtn" class="primary-btn">เพิ่มคำถาม</button>
+        <button id="qCancelEditBtn" class="secondary-btn hidden">ยกเลิกการแก้ไข</button>
+      </div>
 
-  <div class="card">
-    <h2>รายการคู่ทั้งหมด (<span id="pairCount">0</span>)</h2>
-    <table class="leaderboard-table small-table">
-      <thead>
-        <tr><th>หมวด</th><th>ฝ่าย A</th><th>ฝ่าย B</th><th></th></tr>
-      </thead>
-      <tbody id="pairsBody"></tbody>
-    </table>
-  </div>
+      <div class="card">
+        <h2>คำถามทั้งหมด (<span id="quizCount">0</span>)</h2>
+        <table class="leaderboard-table small-table">
+          <thead>
+            <tr><th>คำถาม</th><th>เฉลย</th><th>หมวด</th><th>ระดับ</th><th></th></tr>
+          </thead>
+          <tbody id="quizBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
 </div>
 
 <script>
@@ -100,6 +175,14 @@ const ENTITY_TYPE_LABEL = {
 };
 
 let entitiesCache = [];
+let quizCache = [];
+let editingQuizId = null;
+let adminKey = '';
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach((el) => el.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
 
 const toastEl = document.getElementById('toast');
 function showToast(message, isError = true) {
@@ -109,19 +192,12 @@ function showToast(message, isError = true) {
   setTimeout(() => toastEl.classList.add('hidden'), 3000);
 }
 
-const adminKeyInput = document.getElementById('adminKey');
-adminKeyInput.value = localStorage.getItem('adminKey') || '';
-
-function getKey() {
-  return adminKeyInput.value.trim();
-}
-
 async function api(path, options = {}) {
   const res = await fetch(path, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
-      'x-admin-key': getKey(),
+      'x-admin-key': adminKey,
       ...(options.headers || {}),
     },
   });
@@ -139,6 +215,47 @@ function escapeHtml(str) {
   return div.innerHTML;
 }
 
+// ---------- หน้าประตู (ยืนยัน ADMIN_KEY ก่อนเข้าหน้าจัดการ) ----------
+async function tryEnter(key) {
+  adminKey = key;
+  try {
+    await api('/api/entities'); // ใช้เป็น request ทดสอบว่า key ถูกต้องไหม
+    localStorage.setItem('adminKey', key);
+    showScreen('screen-manage');
+    loadAll();
+  } catch (err) {
+    adminKey = '';
+    showToast(err.message || 'ADMIN_KEY ไม่ถูกต้อง');
+  }
+}
+
+document.getElementById('enterBtn').addEventListener('click', () => {
+  const key = document.getElementById('adminKeyInput').value.trim();
+  if (!key) return showToast('กรุณากรอก ADMIN_KEY');
+  tryEnter(key);
+});
+document.getElementById('adminKeyInput').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') document.getElementById('enterBtn').click();
+});
+
+document.getElementById('logoutBtn').addEventListener('click', () => {
+  adminKey = '';
+  localStorage.removeItem('adminKey');
+  document.getElementById('adminKeyInput').value = '';
+  showScreen('screen-gate');
+});
+
+// ---------- สลับแท็บ ----------
+document.querySelectorAll('.tab-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+    document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
+  });
+});
+
+// ---------- แท็บคลังคำแกะดำ ----------
 function renderEntities(entities) {
   entitiesCache = entities;
   document.getElementById('entityCount').textContent = entities.length;
@@ -189,21 +306,18 @@ function renderPairs(pairs) {
 
 async function loadAll() {
   try {
-    const [{ entities }, { entityPairs }] = await Promise.all([
+    const [{ entities }, { entityPairs }, { questions }] = await Promise.all([
       api('/api/entities'),
       api('/api/entity-pairs'),
+      api('/api/quiz-questions'),
     ]);
     renderEntities(entities);
     renderPairs(entityPairs);
+    renderQuizQuestions(questions);
   } catch (err) {
     showToast(err.message);
   }
 }
-
-document.getElementById('saveKeyBtn').addEventListener('click', () => {
-  localStorage.setItem('adminKey', getKey());
-  loadAll();
-});
 
 document.getElementById('addEntityBtn').addEventListener('click', async () => {
   const entityType = document.getElementById('entityType').value;
@@ -269,7 +383,133 @@ async function deletePair(id) {
   }
 }
 
-if (getKey()) loadAll();
+// ---------- แท็บคำถามทายผลฟุตบอล ----------
+function renderQuizQuestions(questions) {
+  quizCache = questions;
+  document.getElementById('quizCount').textContent = questions.length;
+  const tbody = document.getElementById('quizBody');
+  tbody.innerHTML = '';
+  for (const q of questions) {
+    const choiceMap = { a: q.choice_a, b: q.choice_b, c: q.choice_c, d: q.choice_d };
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${escapeHtml(q.question_th)}</td>
+      <td><span class="correct-badge">${q.correct_choice.toUpperCase()}</span>. ${escapeHtml(choiceMap[q.correct_choice])}</td>
+      <td>${escapeHtml(q.category)}</td>
+      <td>${escapeHtml(q.difficulty)}</td>
+      <td>
+        <button data-id="${q.id}" class="link-btn edit-quiz-btn">แก้ไข</button>
+        <button data-id="${q.id}" class="link-btn del-quiz-btn" style="color:#e05252;border-color:#e05252;">ลบ</button>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  }
+  tbody.querySelectorAll('.edit-quiz-btn').forEach((btn) => {
+    btn.addEventListener('click', () => startEditQuiz(btn.dataset.id));
+  });
+  tbody.querySelectorAll('.del-quiz-btn').forEach((btn) => {
+    btn.addEventListener('click', () => deleteQuizQuestion(btn.dataset.id));
+  });
+}
+
+function readQuizForm() {
+  const correctEl = document.querySelector('input[name="qCorrect"]:checked');
+  return {
+    questionTh: document.getElementById('qQuestion').value.trim(),
+    choiceA: document.getElementById('qChoiceA').value.trim(),
+    choiceB: document.getElementById('qChoiceB').value.trim(),
+    choiceC: document.getElementById('qChoiceC').value.trim(),
+    choiceD: document.getElementById('qChoiceD').value.trim(),
+    correctChoice: correctEl ? correctEl.value : 'a',
+    category: document.getElementById('qCategory').value.trim(),
+    difficulty: document.getElementById('qDifficulty').value,
+  };
+}
+
+function clearQuizForm() {
+  document.getElementById('qQuestion').value = '';
+  document.getElementById('qChoiceA').value = '';
+  document.getElementById('qChoiceB').value = '';
+  document.getElementById('qChoiceC').value = '';
+  document.getElementById('qChoiceD').value = '';
+  document.getElementById('qCategory').value = '';
+  document.getElementById('qDifficulty').value = 'กลาง';
+  document.querySelector('input[name="qCorrect"][value="a"]').checked = true;
+}
+
+function startEditQuiz(id) {
+  const q = quizCache.find((item) => String(item.id) === String(id));
+  if (!q) return;
+  editingQuizId = q.id;
+  document.getElementById('qQuestion').value = q.question_th;
+  document.getElementById('qChoiceA').value = q.choice_a;
+  document.getElementById('qChoiceB').value = q.choice_b;
+  document.getElementById('qChoiceC').value = q.choice_c;
+  document.getElementById('qChoiceD').value = q.choice_d;
+  document.getElementById('qCategory').value = q.category || '';
+  document.getElementById('qDifficulty').value = q.difficulty;
+  document.querySelector(`input[name="qCorrect"][value="${q.correct_choice}"]`).checked = true;
+  document.getElementById('quizFormTitle').textContent = `แก้ไขคำถาม #${q.id}`;
+  document.getElementById('qSubmitBtn').textContent = 'บันทึกการแก้ไข';
+  document.getElementById('qCancelEditBtn').classList.remove('hidden');
+  document.getElementById('tab-quiz').scrollIntoView({ behavior: 'smooth' });
+}
+
+function cancelEditQuiz() {
+  editingQuizId = null;
+  clearQuizForm();
+  document.getElementById('quizFormTitle').textContent = 'เพิ่มคำถามใหม่';
+  document.getElementById('qSubmitBtn').textContent = 'เพิ่มคำถาม';
+  document.getElementById('qCancelEditBtn').classList.add('hidden');
+}
+
+document.getElementById('qCancelEditBtn').addEventListener('click', cancelEditQuiz);
+
+document.getElementById('qSubmitBtn').addEventListener('click', async () => {
+  const payload = readQuizForm();
+  if (!payload.questionTh || !payload.choiceA || !payload.choiceB || !payload.choiceC || !payload.choiceD) {
+    showToast('กรอกคำถามและตัวเลือกให้ครบทั้ง 4 ข้อ');
+    return;
+  }
+  try {
+    if (editingQuizId) {
+      await api(`/api/quiz-questions/${editingQuizId}`, {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      });
+      showToast('แก้ไขคำถามสำเร็จ', false);
+      cancelEditQuiz();
+    } else {
+      await api('/api/quiz-questions', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      showToast('เพิ่มคำถามสำเร็จ', false);
+      clearQuizForm();
+    }
+    loadAll();
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+async function deleteQuizQuestion(id) {
+  if (!confirm('ลบคำถามนี้ใช่หรือไม่?')) return;
+  try {
+    await api(`/api/quiz-questions/${id}`, { method: 'DELETE' });
+    if (editingQuizId && String(editingQuizId) === String(id)) cancelEditQuiz();
+    loadAll();
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+// ---------- เริ่มต้น: ถ้ามี key เก่าเก็บไว้ ลองเข้าอัตโนมัติเลย ----------
+const savedKey = localStorage.getItem('adminKey');
+if (savedKey) {
+  document.getElementById('adminKeyInput').value = savedKey;
+  tryEnter(savedKey);
+}
 </script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import confetti from 'canvas-confetti';
-import { Card, Descriptions, List, Typography, Button, Space, Tag } from 'antd';
-import { TrophyOutlined } from '@ant-design/icons';
+import { Card, Descriptions, List, Typography, Button, Space, Modal } from 'antd';
+import { TrophyOutlined, ExclamationCircleFilled } from '@ant-design/icons';
 import { useGameState, useGameActions } from '../GameContext';
 import { NEON_GOLD, NEON_GREEN, NEON_PINK } from '../theme';
 import CountdownRing from '../components/CountdownRing';
@@ -34,6 +34,18 @@ export default function ResultScreen() {
   }, [result]);
 
   if (!result) return null;
+
+  const confirmPlayAgain = () => {
+    Modal.confirm({
+      title: 'จบเกมกลับห้องรอ?',
+      icon: <ExclamationCircleFilled style={{ color: NEON_PINK }} />,
+      content: 'ทุกคนในห้องจะถูกพากลับไปหน้ารอ (lobby) แทนที่จะเล่นรอบต่อไปทันที',
+      okText: 'จบเกม',
+      okButtonProps: { danger: true },
+      cancelText: 'ยกเลิก',
+      onOk: playAgain,
+    });
+  };
 
   const meta = OUTCOME_META[result.outcome] || { emoji: 'ℹ️', title: result.outcome, accentClass: 'accent-green', color: NEON_GREEN };
   const pointsText = (result.pointsAwarded || []).map((p) => `${p.nickname} +${p.points} แต้ม`).join(', ');
@@ -95,7 +107,7 @@ export default function ResultScreen() {
             พร้อมแล้ว {result.readyCount}/{result.totalPlayers} คน
           </Paragraph>
           {isHost && (
-            <Button block onClick={playAgain}>
+            <Button block onClick={confirmPlayAgain}>
               จบเกม กลับห้องรอ (หัวห้อง)
             </Button>
           )}

@@ -4,12 +4,18 @@ const {
   CLUE_TURN_TIMEOUT_MS,
   READY_TIMEOUT_MS,
   RECONNECT_GRACE_MS,
+  QUIZ_QUESTION_TIMEOUT_MS,
 } = require('./gameManager');
+
+const QUESTION_REVEAL_DISPLAY_MS = 4000;
+const ROOM_MODES = ['blacksheep', 'quiz'];
 
 const gm = new GameManager();
 const clueTimers = new Map(); // roomCode -> Timeout
 const readyTimers = new Map(); // roomCode -> Timeout
 const disconnectTimers = new Map(); // `${roomCode}:${pid}` -> Timeout
+const questionTimers = new Map(); // roomCode -> Timeout (โหมด quiz: หมดเวลาต่อข้อ)
+const questionRevealTimers = new Map(); // roomCode -> Timeout (โหมด quiz: โชว์เฉลยแล้วไปข้อถัดไปอัตโนมัติ)
 
 function safe(socket, fn) {
   return async (...args) => {
@@ -93,6 +99,75 @@ function handleReadyTimeout(io, code) {
   broadcastPlayers(io, room);
 }
 
+function clearQuestionTimer(code) {
+  const timer = questionTimers.get(code);
+  if (timer) {
+    clearTimeout(timer);
+    questionTimers.delete(code);
+  }
+}
+
+function scheduleQuestionTimer(io, code) {
+  clearQuestionTimer(code);
+  const timer = setTimeout(() => handleQuestionTimeout(io, code), QUIZ_QUESTION_TIMEOUT_MS);
+  questionTimers.set(code, timer);
+}
+
+async function handleQuestionTimeout(io, code) {
+  questionTimers.delete(code);
+  const room = gm.getRoom(code);
+  if (!room || room.status !== 'question') return;
+  await resolveAndBroadcastQuizQuestion(io, code);
+}
+
+function clearQuestionRevealTimer(code) {
+  const timer = questionRevealTimers.get(code);
+  if (timer) {
+    clearTimeout(timer);
+    questionRevealTimers.delete(code);
+  }
+}
+
+function scheduleQuestionRevealTimer(io, code) {
+  clearQuestionRevealTimer(code);
+  const timer = setTimeout(() => handleQuestionRevealTimeout(io, code), QUESTION_REVEAL_DISPLAY_MS);
+  questionRevealTimers.set(code, timer);
+}
+
+function handleQuestionRevealTimeout(io, code) {
+  questionRevealTimers.delete(code);
+  const room = gm.getRoom(code);
+  if (!room || room.status !== 'question_reveal') return;
+  const { finished } = gm.advanceQuizQuestion(code);
+  if (finished) {
+    io.to(code).emit('quizFinished', { scoreboard: room.scoreboard() });
+  } else {
+    broadcastQuizQuestion(io, room);
+  }
+}
+
+// ส่งคำถามข้อปัจจุบันให้ทุกคนในห้อง (ไม่ส่ง correct_choice เพราะยังไม่ถึงเวลาเฉลย)
+function broadcastQuizQuestion(io, room) {
+  const q = gm.currentQuizQuestion(room);
+  io.to(room.code).emit('quizQuestion', {
+    questionIndex: room.quizIndex,
+    totalQuestions: room.quizQuestions.length,
+    question: q.question_th,
+    choices: { a: q.choice_a, b: q.choice_b, c: q.choice_c, d: q.choice_d },
+    category: q.category,
+    timeoutMs: QUIZ_QUESTION_TIMEOUT_MS,
+  });
+  scheduleQuestionTimer(io, room.code);
+}
+
+// ปิดรับคำตอบข้อปัจจุบัน (เรียกทั้งตอนหมดเวลา และตอนทุกคนตอบครบก่อนเวลา) แล้วส่งเฉลยให้ทุกคน
+async function resolveAndBroadcastQuizQuestion(io, code) {
+  clearQuestionTimer(code);
+  const reveal = gm.resolveQuizQuestion(code);
+  io.to(code).emit('quizQuestionReveal', reveal);
+  scheduleQuestionRevealTimer(io, code);
+}
+
 function clearDisconnectTimer(code, pid) {
   const key = `${code}:${pid}`;
   const timer = disconnectTimers.get(key);
@@ -109,17 +184,25 @@ function scheduleDisconnectTimer(io, code, pid) {
   disconnectTimers.set(key, timer);
 }
 
-// เรียกเมื่อผู้เล่นหลุดการเชื่อมต่อเกิน RECONNECT_GRACE_MS โดยไม่กลับมา (rejoinRoom) ทัน
-// ตัดผู้เล่นออกจากห้องจริง พร้อม side effect เดียวกับตอน disconnect แบบเดิม (ก่อนมี reconnect)
-async function finalizeDisconnect(io, code, pid) {
-  disconnectTimers.delete(`${code}:${pid}`);
-  const outcome = gm.removePlayer(code, pid);
+// ใช้ร่วมกันระหว่าง finalizeDisconnect (หลุดการเชื่อมต่อเกิน grace period) และ leaveRoom (ผู้เล่นกดออกเอง)
+// ทั้งสองทางเรียก gm.removePlayer มาก่อนแล้ว ฟังก์ชันนี้แค่จัดการ side effect ที่ตามมาให้เหมือนกัน
+async function applyRemovalOutcome(io, code, outcome) {
   if (!outcome || !outcome.room) return;
-  const { room, roundAborted, cluePhaseUpdate, cluePhaseJustEnded, votingNowComplete, readyNowComplete } = outcome;
+  const {
+    room,
+    roundAborted,
+    cluePhaseUpdate,
+    cluePhaseJustEnded,
+    votingNowComplete,
+    readyNowComplete,
+    quizQuestionNowComplete,
+  } = outcome;
 
   if (roundAborted) {
     clearClueTimer(code);
     clearReadyTimer(code);
+    clearQuestionTimer(code);
+    clearQuestionRevealTimer(code);
     io.to(room.code).emit('roundAborted', {
       message: `ผู้เล่นออกจากห้องจนเหลือน้อยกว่า ${MIN_PLAYERS} คน รอบนี้ถูกยกเลิก`,
     });
@@ -143,7 +226,20 @@ async function finalizeDisconnect(io, code, pid) {
     sendPersonalizedGameStart(io, room);
   }
 
+  if (quizQuestionNowComplete) {
+    io.to(room.code).emit('answerProgress', { answersIn: room.quizAnswers.size, totalPlayers: room.players.size });
+    await resolveAndBroadcastQuizQuestion(io, code);
+  }
+
   broadcastPlayers(io, room);
+}
+
+// เรียกเมื่อผู้เล่นหลุดการเชื่อมต่อเกิน RECONNECT_GRACE_MS โดยไม่กลับมา (rejoinRoom) ทัน
+// ตัดผู้เล่นออกจากห้องจริง พร้อม side effect เดียวกับตอน disconnect แบบเดิม (ก่อนมี reconnect)
+async function finalizeDisconnect(io, code, pid) {
+  disconnectTimers.delete(`${code}:${pid}`);
+  const outcome = gm.removePlayer(code, pid);
+  await applyRemovalOutcome(io, code, outcome);
 }
 
 function sendPersonalizedGameStart(io, room) {
@@ -200,6 +296,7 @@ async function finishRound(io, code) {
 function buildRejoinPayload(room, pid) {
   const base = {
     code: room.code,
+    mode: room.mode,
     isHost: pid === room.hostId,
     players: room.playerList(),
     status: room.status,
@@ -242,6 +339,28 @@ function buildRejoinPayload(room, pid) {
     };
   }
 
+  if (room.status === 'question') {
+    const q = gm.currentQuizQuestion(room);
+    return {
+      ...base,
+      questionIndex: room.quizIndex,
+      totalQuestions: room.quizQuestions.length,
+      question: q.question_th,
+      choices: { a: q.choice_a, b: q.choice_b, c: q.choice_c, d: q.choice_d },
+      category: q.category,
+      timeoutMs: QUIZ_QUESTION_TIMEOUT_MS,
+      hasAnswered: room.quizAnswers.has(pid),
+    };
+  }
+
+  if (room.status === 'question_reveal') {
+    return { ...base, reveal: room.quizLastReveal };
+  }
+
+  if (room.status === 'quiz_over') {
+    return { ...base, scoreboard: room.scoreboard() };
+  }
+
   return base;
 }
 
@@ -249,16 +368,17 @@ module.exports = function registerSocketHandlers(io) {
   io.on('connection', (socket) => {
     socket.on(
       'createRoom',
-      safe(socket, ({ nickname: nicknameRaw, pid: pidRaw } = {}) => {
+      safe(socket, ({ nickname: nicknameRaw, pid: pidRaw, mode: modeRaw } = {}) => {
         const nickname = String(nicknameRaw || '').trim().slice(0, 20);
         const pid = sanitizePid(pidRaw);
+        const mode = ROOM_MODES.includes(modeRaw) ? modeRaw : 'blacksheep';
         if (!nickname) throw new Error('กรุณาใส่ชื่อเล่น');
         if (!pid) throw new Error('เซสชันไม่ถูกต้อง กรุณารีเฟรชหน้า');
-        const room = gm.createRoom(pid, socket.id, nickname);
+        const room = gm.createRoom(pid, socket.id, nickname, mode);
         socket.join(room.code);
         socket.data.roomCode = room.code;
         socket.data.pid = pid;
-        socket.emit('roomCreated', { code: room.code, players: room.playerList(), isHost: true });
+        socket.emit('roomCreated', { code: room.code, players: room.playerList(), isHost: true, mode: room.mode });
       })
     );
 
@@ -273,7 +393,12 @@ module.exports = function registerSocketHandlers(io) {
         socket.join(room.code);
         socket.data.roomCode = room.code;
         socket.data.pid = pid;
-        socket.emit('roomJoined', { code: room.code, players: room.playerList(), isHost: pid === room.hostId });
+        socket.emit('roomJoined', {
+          code: room.code,
+          players: room.playerList(),
+          isHost: pid === room.hostId,
+          mode: room.mode,
+        });
         socket.to(room.code).emit('playerListUpdate', { players: room.playerList() });
       })
     );
@@ -310,8 +435,26 @@ module.exports = function registerSocketHandlers(io) {
         const room = gm.getRoom(code);
         if (!room) throw new Error('ไม่พบห้องนี้');
         if (socket.data.pid !== room.hostId) throw new Error('เฉพาะหัวห้องเท่านั้นที่เริ่มเกมได้');
-        await gm.startRound(code);
-        sendPersonalizedGameStart(io, room);
+        if (room.mode === 'quiz') {
+          await gm.startQuizRound(code);
+          broadcastQuizQuestion(io, room);
+        } else {
+          await gm.startRound(code);
+          sendPersonalizedGameStart(io, room);
+        }
+      })
+    );
+
+    socket.on(
+      'submitAnswer',
+      safe(socket, async (choice) => {
+        const code = socket.data.roomCode;
+        if (!code) throw new Error('คุณยังไม่ได้อยู่ในห้อง');
+        const { room, allAnswered } = gm.submitQuizAnswer(code, socket.data.pid, choice);
+        io.to(code).emit('answerProgress', { answersIn: room.quizAnswers.size, totalPlayers: room.players.size });
+        if (allAnswered) {
+          await resolveAndBroadcastQuizQuestion(io, code);
+        }
       })
     );
 
@@ -376,8 +519,24 @@ module.exports = function registerSocketHandlers(io) {
         if (socket.data.pid !== room.hostId) throw new Error('เฉพาะหัวห้องเท่านั้นที่จบรอบนี้ได้');
         clearClueTimer(code);
         clearReadyTimer(code);
+        clearQuestionTimer(code);
+        clearQuestionRevealTimer(code);
         gm.backToLobby(code);
         io.to(code).emit('backToLobby', { players: room.playerList() });
+      })
+    );
+
+    socket.on(
+      'leaveRoom',
+      safe(socket, async () => {
+        const code = socket.data.roomCode;
+        const pid = socket.data.pid;
+        if (!code || !pid) return;
+        clearDisconnectTimer(code, pid);
+        socket.leave(code);
+        socket.data.roomCode = null;
+        const outcome = gm.removePlayer(code, pid);
+        await applyRemovalOutcome(io, code, outcome);
       })
     );
 
