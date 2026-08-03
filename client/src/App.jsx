@@ -10,6 +10,8 @@ import LeaderboardScreen from './screens/LeaderboardScreen';
 import QuestionScreen from './screens/QuestionScreen';
 import QuizRevealScreen from './screens/QuizRevealScreen';
 import QuizFinishedScreen from './screens/QuizFinishedScreen';
+import WhoamiTurnScreen from './screens/WhoamiTurnScreen';
+import WhoamiRevealScreen from './screens/WhoamiRevealScreen';
 import { NEON_PINK } from './theme';
 
 const SCREENS = {
@@ -22,6 +24,8 @@ const SCREENS = {
   question: QuestionScreen,
   quizReveal: QuizRevealScreen,
   quizFinished: QuizFinishedScreen,
+  whoamiTurn: WhoamiTurnScreen,
+  whoamiReveal: WhoamiRevealScreen,
 };
 
 export default function App() {

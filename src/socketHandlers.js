@@ -5,10 +5,12 @@ const {
   READY_TIMEOUT_MS,
   RECONNECT_GRACE_MS,
   QUIZ_QUESTION_TIMEOUT_MS,
+  WHOAMI_TURN_TIMEOUT_MS,
+  WHOAMI_MAX_TURNS,
 } = require('./gameManager');
 
 const QUESTION_REVEAL_DISPLAY_MS = 4000;
-const ROOM_MODES = ['blacksheep', 'quiz'];
+const ROOM_MODES = ['blacksheep', 'quiz', 'whoami'];
 
 const gm = new GameManager();
 const clueTimers = new Map(); // roomCode -> Timeout
@@ -16,6 +18,7 @@ const readyTimers = new Map(); // roomCode -> Timeout
 const disconnectTimers = new Map(); // `${roomCode}:${pid}` -> Timeout
 const questionTimers = new Map(); // roomCode -> Timeout (โหมด quiz: หมดเวลาต่อข้อ)
 const questionRevealTimers = new Map(); // roomCode -> Timeout (โหมด quiz: โชว์เฉลยแล้วไปข้อถัดไปอัตโนมัติ)
+const whoamiTurnTimers = new Map(); // roomCode -> Timeout (โหมด whoami: หมดเวลาต่อตา ไม่ถาม/ไม่ทาย/ไม่ตอบ)
 
 function safe(socket, fn) {
   return async (...args) => {
@@ -97,7 +100,7 @@ function scheduleReadyTimer(io, code) {
 function handleReadyTimeout(io, code) {
   readyTimers.delete(code);
   const room = gm.getRoom(code);
-  if (!room || room.status !== 'reveal') return;
+  if (!room || (room.status !== 'reveal' && room.status !== 'whoami_reveal')) return;
   gm.backToLobby(code);
   io.to(code).emit('roundAborted', {
     message: 'มีผู้เล่นไม่กดพร้อมทันเวลา กลับสู่ห้องรอ',
@@ -174,6 +177,93 @@ async function resolveAndBroadcastQuizQuestion(io, code) {
   scheduleQuestionRevealTimer(io, code);
 }
 
+function clearWhoamiTurnTimer(code) {
+  const timer = whoamiTurnTimers.get(code);
+  if (timer) {
+    clearTimeout(timer);
+    whoamiTurnTimers.delete(code);
+  }
+}
+
+function scheduleWhoamiTurnTimer(io, code) {
+  clearWhoamiTurnTimer(code);
+  const timer = setTimeout(() => handleWhoamiTurnTimeout(io, code), WHOAMI_TURN_TIMEOUT_MS);
+  whoamiTurnTimers.set(code, timer);
+}
+
+async function handleWhoamiTurnTimeout(io, code) {
+  whoamiTurnTimers.delete(code);
+  const result = gm.skipWhoamiTurn(code);
+  if (!result) return;
+  const { room, finished } = result;
+  if (finished) {
+    await finishWhoamiRound(io, code);
+  } else {
+    broadcastWhoamiTurnUpdate(io, room, { type: 'timeout' });
+    scheduleWhoamiTurnTimer(io, code);
+  }
+}
+
+// เห็นทุกคนในห้องเหมือนกันหมด (ไม่มีข้อมูลลับ — ตัวตนของแต่ละคนถูกส่งแยกไปครั้งเดียวตอนเริ่มรอบ/reconnect เท่านั้น)
+function buildWhoamiTurnPayload(room) {
+  const nextTargetId = gm.getWhoamiNextTarget(room);
+  return {
+    currentTurnId: room.whoamiTurnOrder[room.whoamiTurnIndex],
+    currentTurnNickname: room.nicknameOf(room.whoamiTurnOrder[room.whoamiTurnIndex]),
+    nextTargetId,
+    nextTargetNickname: room.nicknameOf(nextTargetId),
+    pendingQuestion: room.pendingQuestion
+      ? {
+          askerId: room.pendingQuestion.askerId,
+          askerNickname: room.nicknameOf(room.pendingQuestion.askerId),
+          targetId: room.pendingQuestion.targetId,
+          targetNickname: room.nicknameOf(room.pendingQuestion.targetId),
+          question: room.pendingQuestion.question,
+        }
+      : null,
+    questionLog: room.questionLog,
+    finishedPids: [...room.finishedPids],
+    turnsTaken: room.whoamiTurnsTaken,
+    maxTurns: WHOAMI_MAX_TURNS,
+    turnTimeoutMs: WHOAMI_TURN_TIMEOUT_MS,
+  };
+}
+
+function broadcastWhoamiTurnUpdate(io, room, meta = {}) {
+  io.to(room.code).emit('whoamiTurnUpdate', { ...buildWhoamiTurnPayload(room), meta });
+}
+
+// ส่งตัวตนของ "คนอื่น" ให้แต่ละคนแยกกัน (ไม่ส่งของตัวเอง) ตอนเริ่มรอบใหม่
+function sendPersonalizedWhoamiStart(io, room) {
+  const entityChoices = [...room.whoamiEntities.values()].map((e) => ({ id: e.id, nameTh: e.name_th, category: e.category }));
+  for (const pid of room.whoamiTurnOrder) {
+    const socketId = room.socketIdOf(pid);
+    if (!socketId) continue; // หลุดการเชื่อมต่ออยู่ในช่วง grace period จะได้ข้อมูลตอน rejoin แทน
+    const others = room.whoamiTurnOrder
+      .filter((otherId) => otherId !== pid)
+      .map((otherId) => {
+        const entity = room.whoamiEntities.get(room.assignments.get(otherId));
+        return {
+          pid: otherId,
+          nickname: room.nicknameOf(otherId),
+          entity: entity ? { id: entity.id, nameTh: entity.name_th, category: entity.category } : null,
+        };
+      });
+    io.to(socketId).emit('whoamiRoundStarted', {
+      others,
+      entityChoices,
+      ...buildWhoamiTurnPayload(room),
+    });
+  }
+  scheduleWhoamiTurnTimer(io, room.code);
+}
+
+async function finishWhoamiRound(io, code) {
+  const result = await gm.resolveWhoamiRound(code);
+  io.to(code).emit('whoamiReveal', { ...result, readyTimeoutMs: READY_TIMEOUT_MS });
+  scheduleReadyTimer(io, code);
+}
+
 function clearDisconnectTimer(code, pid) {
   const key = `${code}:${pid}`;
   const timer = disconnectTimers.get(key);
@@ -202,6 +292,8 @@ async function applyRemovalOutcome(io, code, outcome) {
     votingNowComplete,
     readyNowComplete,
     quizQuestionNowComplete,
+    whoamiTurnUpdated,
+    whoamiRoundFinished,
   } = outcome;
 
   if (roundAborted) {
@@ -209,6 +301,7 @@ async function applyRemovalOutcome(io, code, outcome) {
     clearReadyTimer(code);
     clearQuestionTimer(code);
     clearQuestionRevealTimer(code);
+    clearWhoamiTurnTimer(code);
     io.to(room.code).emit('roundAborted', {
       message: `ผู้เล่นออกจากห้องจนเหลือน้อยกว่า ${MIN_PLAYERS} คน รอบนี้ถูกยกเลิก`,
     });
@@ -229,12 +322,25 @@ async function applyRemovalOutcome(io, code, outcome) {
   if (readyNowComplete) {
     clearReadyTimer(code);
     await gm.continueToNextRound(code);
-    sendPersonalizedGameStart(io, room);
+    if (room.mode === 'whoami') {
+      sendPersonalizedWhoamiStart(io, room);
+    } else {
+      sendPersonalizedGameStart(io, room);
+    }
   }
 
   if (quizQuestionNowComplete) {
     io.to(room.code).emit('answerProgress', { answersIn: room.quizAnswers.size, totalPlayers: room.players.size });
     await resolveAndBroadcastQuizQuestion(io, code);
+  }
+
+  if (whoamiRoundFinished) {
+    clearWhoamiTurnTimer(code);
+    await finishWhoamiRound(io, code);
+  } else if (whoamiTurnUpdated) {
+    clearWhoamiTurnTimer(code);
+    broadcastWhoamiTurnUpdate(io, room, { type: 'player_left' });
+    scheduleWhoamiTurnTimer(io, code);
   }
 
   broadcastPlayers(io, room);
@@ -368,6 +474,37 @@ function buildRejoinPayload(room, pid) {
     return { ...base, scoreboard: room.scoreboard() };
   }
 
+  if (room.status === 'whoami_turn') {
+    const entityChoices = [...room.whoamiEntities.values()].map((e) => ({ id: e.id, nameTh: e.name_th, category: e.category }));
+    const others = room.whoamiTurnOrder
+      .filter((otherId) => otherId !== pid)
+      .map((otherId) => {
+        const entity = room.whoamiEntities.get(room.assignments.get(otherId));
+        return {
+          pid: otherId,
+          nickname: room.nicknameOf(otherId),
+          entity: entity ? { id: entity.id, nameTh: entity.name_th, category: entity.category } : null,
+        };
+      });
+    return {
+      ...base,
+      others,
+      entityChoices,
+      ...buildWhoamiTurnPayload(room),
+    };
+  }
+
+  if (room.status === 'whoami_reveal') {
+    return {
+      ...base,
+      result: room.whoamiLastResult,
+      readyCount: room.readyPlayers.size,
+      totalPlayers: room.players.size,
+      readyTimeoutMs: READY_TIMEOUT_MS,
+      alreadyReady: room.readyPlayers.has(pid),
+    };
+  }
+
   return base;
 }
 
@@ -453,9 +590,56 @@ module.exports = function registerSocketHandlers(io) {
         if (room.mode === 'quiz') {
           await gm.startQuizRound(code);
           broadcastQuizQuestion(io, room);
+        } else if (room.mode === 'whoami') {
+          await gm.startWhoamiRound(code);
+          sendPersonalizedWhoamiStart(io, room);
         } else {
           await gm.startRound(code);
           sendPersonalizedGameStart(io, room);
+        }
+      })
+    );
+
+    socket.on(
+      'whoamiAskQuestion',
+      safe(socket, ({ targetId, question } = {}) => {
+        const code = socket.data.roomCode;
+        if (!code) throw new Error('คุณยังไม่ได้อยู่ในห้อง');
+        const room = gm.askQuestion(code, socket.data.pid, targetId, question);
+        clearWhoamiTurnTimer(code);
+        broadcastWhoamiTurnUpdate(io, room, { type: 'question' });
+        scheduleWhoamiTurnTimer(io, code);
+      })
+    );
+
+    socket.on(
+      'whoamiAnswerQuestion',
+      safe(socket, async (answer) => {
+        const code = socket.data.roomCode;
+        if (!code) throw new Error('คุณยังไม่ได้อยู่ในห้อง');
+        const { room, roundFinished } = gm.answerQuestion(code, socket.data.pid, answer);
+        clearWhoamiTurnTimer(code);
+        if (roundFinished) {
+          await finishWhoamiRound(io, code);
+        } else {
+          broadcastWhoamiTurnUpdate(io, room, { type: 'answer' });
+          scheduleWhoamiTurnTimer(io, code);
+        }
+      })
+    );
+
+    socket.on(
+      'whoamiSubmitGuess',
+      safe(socket, async (entityId) => {
+        const code = socket.data.roomCode;
+        if (!code) throw new Error('คุณยังไม่ได้อยู่ในห้อง');
+        const { room, correct, points, finished } = gm.submitGuess(code, socket.data.pid, entityId);
+        clearWhoamiTurnTimer(code);
+        if (finished) {
+          await finishWhoamiRound(io, code);
+        } else {
+          broadcastWhoamiTurnUpdate(io, room, { type: correct ? 'guess_correct' : 'guess_wrong', pid: socket.data.pid, points });
+          scheduleWhoamiTurnTimer(io, code);
         }
       })
     );
@@ -534,7 +718,11 @@ module.exports = function registerSocketHandlers(io) {
         if (allReady) {
           clearReadyTimer(code);
           await gm.continueToNextRound(code);
-          sendPersonalizedGameStart(io, room);
+          if (room.mode === 'whoami') {
+            sendPersonalizedWhoamiStart(io, room);
+          } else {
+            sendPersonalizedGameStart(io, room);
+          }
         }
       })
     );
@@ -551,6 +739,7 @@ module.exports = function registerSocketHandlers(io) {
         clearReadyTimer(code);
         clearQuestionTimer(code);
         clearQuestionRevealTimer(code);
+        clearWhoamiTurnTimer(code);
         gm.backToLobby(code);
         io.to(code).emit('backToLobby', { players: room.playerList() });
       })

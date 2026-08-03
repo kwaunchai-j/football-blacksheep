@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { Card, Input, Button, Typography, Space, Segmented } from 'antd';
 import { PlusCircleOutlined, LoginOutlined } from '@ant-design/icons';
 import { useGameActions } from '../GameContext';
-import { NEON_GOLD, NEON_GREEN, NEON_BLUE } from '../theme';
+import { NEON_GOLD, NEON_GREEN, NEON_BLUE, NEON_PINK } from '../theme';
 
 const { Title, Paragraph, Text } = Typography;
 
 const GAME_MODES = [
-  { value: 'blacksheep', emoji: '🐑', label: 'แกะดำฟุตบอล', desc: 'ใบ้คำ แล้วจับให้ได้ว่าใครไม่เหมือนคนอื่น' },
-  { value: 'quiz', emoji: '⚽', label: 'ทายคำถามฟุตบอล', desc: 'ตอบคำถามฟุตบอลแข่งกับเพื่อน ใครตอบถูกเร็วได้แต้มเยอะกว่า' },
+  { value: 'blacksheep', emoji: '🐑', label: 'แกะดำฟุตบอล', desc: 'ใบ้คำ แล้วจับให้ได้ว่าใครไม่เหมือนคนอื่น', color: NEON_GREEN },
+  { value: 'quiz', emoji: '⚽', label: 'ทายคำถามฟุตบอล', desc: 'ตอบคำถามฟุตบอลแข่งกับเพื่อน ใครตอบถูกเร็วได้แต้มเยอะกว่า', color: NEON_BLUE },
+  { value: 'whoami', emoji: '🕵️', label: 'ใครคือใคร', desc: 'ทุกคนเห็นตัวตนคุณ ยกเว้นตัวคุณเอง ถามคำถาม yes/no ไขให้ได้ว่าคุณคือใคร', color: NEON_PINK },
 ];
 
 export default function HomeScreen() {
@@ -60,10 +61,9 @@ export default function HomeScreen() {
         {tab === 'create' ? (
           <Space direction="vertical" style={{ width: '100%' }} size={12}>
             <Text style={{ color: 'rgba(255,255,255,0.7)' }}>เลือกโหมดเกม</Text>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
               {GAME_MODES.map((m) => {
                 const selected = gameMode === m.value;
-                const color = m.value === 'blacksheep' ? NEON_GREEN : NEON_BLUE;
                 return (
                   <div
                     key={m.value}
@@ -74,9 +74,9 @@ export default function HomeScreen() {
                       borderRadius: 14,
                       padding: '14px 10px',
                       textAlign: 'center',
-                      border: `2px solid ${selected ? color : 'rgba(255,255,255,0.12)'}`,
-                      background: selected ? `${color}22` : 'rgba(255,255,255,0.03)',
-                      boxShadow: selected ? `0 0 20px -4px ${color}` : 'none',
+                      border: `2px solid ${selected ? m.color : 'rgba(255,255,255,0.12)'}`,
+                      background: selected ? `${m.color}22` : 'rgba(255,255,255,0.03)',
+                      boxShadow: selected ? `0 0 20px -4px ${m.color}` : 'none',
                     }}
                   >
                     <div style={{ fontSize: 28 }}>{m.emoji}</div>

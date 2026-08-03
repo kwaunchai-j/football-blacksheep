@@ -22,6 +22,8 @@ const initialState = {
   quiz: null,
   quizReveal: null,
   quizFinal: null,
+  whoami: null,
+  whoamiReveal: null,
 };
 
 function clueFromGameStarted(data) {
@@ -146,12 +148,18 @@ function reducer(state, action) {
       };
 
     case 'READY_PROGRESS':
-      if (!state.result) return state;
-      return { ...state, result: { ...state.result, readyCount: action.readyCount, totalPlayers: action.totalPlayers } };
+      if (state.result) {
+        return { ...state, result: { ...state.result, readyCount: action.readyCount, totalPlayers: action.totalPlayers } };
+      }
+      if (state.whoamiReveal) {
+        return { ...state, whoamiReveal: { ...state.whoamiReveal, readyCount: action.readyCount, totalPlayers: action.totalPlayers } };
+      }
+      return state;
 
     case 'MARK_READY_LOCAL':
-      if (!state.result) return state;
-      return { ...state, result: { ...state.result, alreadyReady: true } };
+      if (state.result) return { ...state, result: { ...state.result, alreadyReady: true } };
+      if (state.whoamiReveal) return { ...state, whoamiReveal: { ...state.whoamiReveal, alreadyReady: true } };
+      return state;
 
     case 'BACK_TO_LOBBY': {
       const me = action.players.find((p) => p.id === state.pid);
@@ -166,11 +174,23 @@ function reducer(state, action) {
         quiz: null,
         quizReveal: null,
         quizFinal: null,
+        whoami: null,
+        whoamiReveal: null,
       };
     }
 
     case 'ROUND_ABORTED':
-      return { ...state, screen: 'lobby', clue: null, voting: null, result: null, quiz: null, quizReveal: null };
+      return {
+        ...state,
+        screen: 'lobby',
+        clue: null,
+        voting: null,
+        result: null,
+        quiz: null,
+        quizReveal: null,
+        whoami: null,
+        whoamiReveal: null,
+      };
 
     case 'QUIZ_QUESTION':
       return {
@@ -204,6 +224,60 @@ function reducer(state, action) {
 
     case 'QUIZ_FINISHED':
       return { ...state, screen: 'quizFinished', quizFinal: { scoreboard: action.scoreboard } };
+
+    case 'WHOAMI_ROUND_STARTED':
+      return {
+        ...state,
+        screen: 'whoamiTurn',
+        whoamiReveal: null,
+        whoami: {
+          others: action.others,
+          entityChoices: action.entityChoices,
+          currentTurnId: action.currentTurnId,
+          currentTurnNickname: action.currentTurnNickname,
+          nextTargetId: action.nextTargetId,
+          nextTargetNickname: action.nextTargetNickname,
+          pendingQuestion: action.pendingQuestion,
+          questionLog: action.questionLog,
+          finishedPids: action.finishedPids,
+          turnsTaken: action.turnsTaken,
+          maxTurns: action.maxTurns,
+          turnTimeoutMs: action.turnTimeoutMs,
+          deadline: Date.now() + action.turnTimeoutMs,
+        },
+      };
+
+    case 'WHOAMI_TURN_UPDATE':
+      if (!state.whoami) return state;
+      return {
+        ...state,
+        whoami: {
+          ...state.whoami,
+          currentTurnId: action.currentTurnId,
+          currentTurnNickname: action.currentTurnNickname,
+          nextTargetId: action.nextTargetId,
+          nextTargetNickname: action.nextTargetNickname,
+          pendingQuestion: action.pendingQuestion,
+          questionLog: action.questionLog,
+          finishedPids: action.finishedPids,
+          turnsTaken: action.turnsTaken,
+          deadline: Date.now() + action.turnTimeoutMs,
+        },
+      };
+
+    case 'WHOAMI_REVEAL':
+      return {
+        ...state,
+        screen: 'whoamiReveal',
+        whoami: null,
+        whoamiReveal: {
+          ...action.data,
+          readyCount: 0,
+          totalPlayers: state.players.length,
+          alreadyReady: false,
+          deadline: Date.now() + action.data.readyTimeoutMs,
+        },
+      };
 
     case 'REJOINED': {
       const { data } = action;
@@ -287,6 +361,41 @@ function reducer(state, action) {
       }
       if (data.status === 'quiz_over') {
         return { ...base, screen: 'quizFinished', quizFinal: { scoreboard: data.scoreboard } };
+      }
+      if (data.status === 'whoami_turn') {
+        return {
+          ...base,
+          screen: 'whoamiTurn',
+          whoami: {
+            others: data.others,
+            entityChoices: data.entityChoices,
+            currentTurnId: data.currentTurnId,
+            currentTurnNickname: data.currentTurnNickname,
+            nextTargetId: data.nextTargetId,
+            nextTargetNickname: data.nextTargetNickname,
+            pendingQuestion: data.pendingQuestion,
+            questionLog: data.questionLog,
+            finishedPids: data.finishedPids,
+            turnsTaken: data.turnsTaken,
+            maxTurns: data.maxTurns,
+            turnTimeoutMs: data.turnTimeoutMs,
+            deadline: Date.now() + data.turnTimeoutMs,
+          },
+        };
+      }
+      if (data.status === 'whoami_reveal') {
+        return {
+          ...base,
+          screen: 'whoamiReveal',
+          whoamiReveal: {
+            ...data.result,
+            readyTimeoutMs: data.readyTimeoutMs,
+            readyCount: data.readyCount,
+            totalPlayers: data.totalPlayers,
+            alreadyReady: data.alreadyReady,
+            deadline: Date.now() + data.readyTimeoutMs,
+          },
+        };
       }
       return base;
     }
@@ -452,6 +561,19 @@ export function GameProvider({ children }) {
       dispatch({ type: 'QUIZ_FINISHED', scoreboard });
     }
 
+    function onWhoamiRoundStarted(data) {
+      clearStartRoundGuard();
+      dispatch({ type: 'WHOAMI_ROUND_STARTED', ...data });
+    }
+
+    function onWhoamiTurnUpdate(data) {
+      dispatch({ type: 'WHOAMI_TURN_UPDATE', ...data });
+    }
+
+    function onWhoamiReveal(data) {
+      dispatch({ type: 'WHOAMI_REVEAL', data });
+    }
+
     socket.on('connect', onConnect);
     socket.on('rejoinFailed', onRejoinFailed);
     socket.on('rejoined', onRejoined);
@@ -475,6 +597,9 @@ export function GameProvider({ children }) {
     socket.on('answerProgress', onAnswerProgress);
     socket.on('quizQuestionReveal', onQuizQuestionReveal);
     socket.on('quizFinished', onQuizFinished);
+    socket.on('whoamiRoundStarted', onWhoamiRoundStarted);
+    socket.on('whoamiTurnUpdate', onWhoamiTurnUpdate);
+    socket.on('whoamiReveal', onWhoamiReveal);
 
     return () => {
       socket.off('connect', onConnect);
@@ -500,6 +625,9 @@ export function GameProvider({ children }) {
       socket.off('answerProgress', onAnswerProgress);
       socket.off('quizQuestionReveal', onQuizQuestionReveal);
       socket.off('quizFinished', onQuizFinished);
+      socket.off('whoamiRoundStarted', onWhoamiRoundStarted);
+      socket.off('whoamiTurnUpdate', onWhoamiTurnUpdate);
+      socket.off('whoamiReveal', onWhoamiReveal);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -541,6 +669,10 @@ export function GameProvider({ children }) {
     socket.emit('submitAnswer', choice);
   }, []);
 
+  const askQuestion = useCallback((targetId, question) => socket.emit('whoamiAskQuestion', { targetId, question }), []);
+  const answerQuestion = useCallback((answer) => socket.emit('whoamiAnswerQuestion', answer), []);
+  const submitGuess = useCallback((entityId) => socket.emit('whoamiSubmitGuess', entityId), []);
+
   const playAgain = useCallback(() => socket.emit('playAgain'), []);
 
   const leaveRoom = useCallback(() => {
@@ -562,6 +694,9 @@ export function GameProvider({ children }) {
     skipTurn,
     submitVote,
     submitAnswer,
+    askQuestion,
+    answerQuestion,
+    submitGuess,
     markReady,
     leaveRoom,
     playAgain,

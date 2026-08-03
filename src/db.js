@@ -167,6 +167,16 @@ async function deleteQuizQuestion(id) {
   await pool.query('DELETE FROM quiz_questions WHERE id = $1', [id]);
 }
 
+// สุ่ม entity มา count ตัวสำหรับโหมด whoami (ไม่ต้อง join entity_pairs เพราะแค่ต้องการ "ตัวตน" เดี่ยวๆ ให้แต่ละคน)
+async function getRandomEntities(count) {
+  const { rows } = await pool.query(
+    `SELECT id, entity_type, name_en, name_th, category, difficulty
+     FROM entities WHERE is_active ORDER BY random() LIMIT $1`,
+    [count]
+  );
+  return rows;
+}
+
 module.exports = {
   pool,
   getRandomEntityPair,
@@ -185,4 +195,5 @@ module.exports = {
   insertQuizQuestion,
   updateQuizQuestion,
   deleteQuizQuestion,
+  getRandomEntities,
 };

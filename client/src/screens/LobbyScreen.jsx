@@ -9,6 +9,7 @@ const MIN_PLAYERS = 3;
 const MODE_LABEL = {
   blacksheep: { emoji: '🐑', text: 'แกะดำฟุตบอล' },
   quiz: { emoji: '⚽', text: 'ทายคำถามฟุตบอล' },
+  whoami: { emoji: '🕵️', text: 'ใครคือใคร' },
 };
 
 export default function LobbyScreen() {
