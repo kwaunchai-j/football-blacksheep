@@ -54,12 +54,12 @@ function scheduleClueTimer(io, code) {
   clueTimers.set(code, timer);
 }
 
-async function handleClueTimeout(io, code) {
-  clueTimers.delete(code);
-  const result = gm.skipClueTurn(code);
+// ใช้ร่วมกันระหว่างหมดเวลาอัตโนมัติ (handleClueTimeout) และกดข้ามตาเอง (skipTurn) เพราะ broadcast เหมือนกันทุกอย่าง
+// ต่างแค่ข้อความ toast (ดู voluntary flag ที่ client)
+function broadcastClueSkipResult(io, code, result) {
   if (!result) return;
-  const { room, roundDone, skippedNickname } = result;
-  io.to(code).emit('clueTimedOut', { skippedNickname });
+  const { room, roundDone, skippedNickname, voluntary } = result;
+  io.to(code).emit('clueTimedOut', { skippedNickname, voluntary });
   if (roundDone) {
     io.to(code).emit('cluePhaseComplete', { clues: room.clues, players: room.playerList() });
   } else {
@@ -72,6 +72,12 @@ async function handleClueTimeout(io, code) {
     });
     scheduleClueTimer(io, code);
   }
+}
+
+async function handleClueTimeout(io, code) {
+  clueTimers.delete(code);
+  const result = gm.skipClueTurn(code, 'timeout');
+  broadcastClueSkipResult(io, code, result);
 }
 
 function clearReadyTimer(code) {
@@ -300,6 +306,7 @@ function buildRejoinPayload(room, pid) {
     isHost: pid === room.hostId,
     players: room.playerList(),
     status: room.status,
+    clueRoundsRequired: room.initialClueRounds,
   };
 
   if (room.status === 'clue') {
@@ -368,17 +375,24 @@ module.exports = function registerSocketHandlers(io) {
   io.on('connection', (socket) => {
     socket.on(
       'createRoom',
-      safe(socket, ({ nickname: nicknameRaw, pid: pidRaw, mode: modeRaw } = {}) => {
+      safe(socket, ({ nickname: nicknameRaw, pid: pidRaw, mode: modeRaw, clueRounds: clueRoundsRaw } = {}) => {
         const nickname = String(nicknameRaw || '').trim().slice(0, 20);
         const pid = sanitizePid(pidRaw);
         const mode = ROOM_MODES.includes(modeRaw) ? modeRaw : 'blacksheep';
+        const clueRounds = Number.isInteger(clueRoundsRaw) ? clueRoundsRaw : undefined;
         if (!nickname) throw new Error('กรุณาใส่ชื่อเล่น');
         if (!pid) throw new Error('เซสชันไม่ถูกต้อง กรุณารีเฟรชหน้า');
-        const room = gm.createRoom(pid, socket.id, nickname, mode);
+        const room = gm.createRoom(pid, socket.id, nickname, mode, clueRounds);
         socket.join(room.code);
         socket.data.roomCode = room.code;
         socket.data.pid = pid;
-        socket.emit('roomCreated', { code: room.code, players: room.playerList(), isHost: true, mode: room.mode });
+        socket.emit('roomCreated', {
+          code: room.code,
+          players: room.playerList(),
+          isHost: true,
+          mode: room.mode,
+          clueRoundsRequired: room.initialClueRounds,
+        });
       })
     );
 
@@ -398,6 +412,7 @@ module.exports = function registerSocketHandlers(io) {
           players: room.playerList(),
           isHost: pid === room.hostId,
           mode: room.mode,
+          clueRoundsRequired: room.initialClueRounds,
         });
         socket.to(room.code).emit('playerListUpdate', { players: room.playerList() });
       })
@@ -477,6 +492,21 @@ module.exports = function registerSocketHandlers(io) {
           });
           scheduleClueTimer(io, code);
         }
+      })
+    );
+
+    socket.on(
+      'skipTurn',
+      safe(socket, () => {
+        const code = socket.data.roomCode;
+        if (!code) throw new Error('คุณยังไม่ได้อยู่ในห้อง');
+        const room = gm.getRoom(code);
+        if (!room) throw new Error('ไม่พบห้องนี้');
+        if (room.status !== 'clue') throw new Error('ยังไม่ถึงรอบให้คำใบ้');
+        if (room.turnOrder[room.currentTurnIndex] !== socket.data.pid) throw new Error('ยังไม่ถึงตาคุณ');
+        clearClueTimer(code);
+        const result = gm.skipClueTurn(code, 'voluntary');
+        broadcastClueSkipResult(io, code, result);
       })
     );
 

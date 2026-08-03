@@ -3,7 +3,9 @@ const db = require('./db');
 
 const MIN_PLAYERS = 3;
 const MAX_PLAYERS = 12;
-const INITIAL_CLUE_ROUNDS = 5;
+const INITIAL_CLUE_ROUNDS = 3; // ค่าเริ่มต้น (host ปรับได้ตอนสร้างห้อง)
+const MIN_CLUE_ROUNDS = 1;
+const MAX_CLUE_ROUNDS = 10;
 const EXTRA_CLUE_ROUNDS_ON_INCONCLUSIVE = 2;
 const CLUE_TURN_TIMEOUT_MS = 30000;
 const READY_TIMEOUT_MS = 30000;
@@ -28,7 +30,7 @@ function shuffle(arr) {
 // ไม่ใช่ socket.id ของ connection ปัจจุบัน เพื่อให้ผู้เล่นกลับเข้าห้องเดิมได้หลังเน็ตหลุด/รีเฟรช
 // (ดู room.connections สำหรับ mapping pid -> socket.id ที่ต่ออยู่ตอนนี้)
 class Room {
-  constructor(code, hostId, hostNickname, hostSocketId, mode = 'blacksheep') {
+  constructor(code, hostId, hostNickname, hostSocketId, mode = 'blacksheep', initialClueRounds = INITIAL_CLUE_ROUNDS) {
     this.code = code;
     this.mode = mode; // 'blacksheep' | 'quiz' — คงที่ตลอดอายุห้อง เลือกตอนสร้างห้อง
     this.hostId = hostId;
@@ -44,7 +46,8 @@ class Room {
     this.turnOrder = [];
     this.currentTurnIndex = 0;
     this.clueRoundsCompleted = 0;
-    this.clueRoundsRequired = INITIAL_CLUE_ROUNDS;
+    this.initialClueRounds = initialClueRounds; // จำนวนรอบใบ้ที่ host ตั้งไว้ตอนสร้างห้อง คงที่ตลอดอายุห้อง
+    this.clueRoundsRequired = initialClueRounds; // ค่านี้จะขยับขึ้นชั่วคราวถ้าโหวตไม่ชี้ขาด แล้ว reset กลับ initialClueRounds ทุกรอบใหม่
     this.clues = [];
     this.votes = new Map();
     this.readyPlayers = new Set(); // pid ที่กดพร้อมเล่นรอบถัดไปแล้ว
@@ -90,12 +93,15 @@ class GameManager {
     this.rooms = new Map(); // code -> Room
   }
 
-  createRoom(pid, socketId, nickname, mode = 'blacksheep') {
+  createRoom(pid, socketId, nickname, mode = 'blacksheep', initialClueRounds) {
     let code;
     do {
       code = genCode();
     } while (this.rooms.has(code));
-    const room = new Room(code, pid, nickname, socketId, mode);
+    const clueRounds = Number.isInteger(initialClueRounds)
+      ? Math.min(MAX_CLUE_ROUNDS, Math.max(MIN_CLUE_ROUNDS, initialClueRounds))
+      : INITIAL_CLUE_ROUNDS;
+    const room = new Room(code, pid, nickname, socketId, mode, clueRounds);
     this.rooms.set(code, room);
     return room;
   }
@@ -217,7 +223,7 @@ class GameManager {
     room.turnOrder = [];
     room.currentTurnIndex = 0;
     room.clueRoundsCompleted = 0;
-    room.clueRoundsRequired = INITIAL_CLUE_ROUNDS;
+    room.clueRoundsRequired = room.initialClueRounds;
     room.clues = [];
     room.votes = new Map();
     room.readyPlayers = new Set();
@@ -262,7 +268,7 @@ class GameManager {
     room.turnOrder = shuffle(ids);
     room.currentTurnIndex = 0;
     room.clueRoundsCompleted = 0;
-    room.clueRoundsRequired = INITIAL_CLUE_ROUNDS;
+    room.clueRoundsRequired = room.initialClueRounds;
     room.clues = [];
     room.votes = new Map();
     room.readyPlayers = new Set();
@@ -434,16 +440,18 @@ class GameManager {
   }
 
   // เรียกจากตัวจับเวลาฝั่ง server เมื่อผู้เล่นไม่พิมพ์คำใบ้ทันภายในเวลาที่กำหนด
-  skipClueTurn(code) {
+  // reason: 'timeout' (หมดเวลา 30 วิอัตโนมัติ) หรือ 'voluntary' (เจ้าตัวกดข้ามตาเอง)
+  skipClueTurn(code, reason = 'timeout') {
     const room = this.getRoom(code);
     if (!room || room.status !== 'clue') return null;
     const skippedId = room.turnOrder[room.currentTurnIndex];
     const skippedNickname = room.nicknameOf(skippedId);
-    room.clues.push({ id: skippedId, nickname: skippedNickname, clue: '(หมดเวลา)', skipped: true });
+    const label = reason === 'voluntary' ? '(ข้ามตา)' : '(หมดเวลา)';
+    room.clues.push({ id: skippedId, nickname: skippedNickname, clue: label, skipped: true });
     this.advanceClueTurn(room);
 
     const roundDone = room.status === 'voting';
-    return { room, roundDone, skippedNickname };
+    return { room, roundDone, skippedNickname, voluntary: reason === 'voluntary' };
   }
 
   submitVote(code, voterId, targetId) {

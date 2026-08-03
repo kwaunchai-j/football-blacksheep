@@ -12,7 +12,7 @@ const MODE_LABEL = {
 };
 
 export default function LobbyScreen() {
-  const { code, players, isHost, mode } = useGameState();
+  const { code, players, isHost, mode, clueRoundsSetting } = useGameState();
   const { startRound } = useGameActions();
 
   const canStart = players.length >= MIN_PLAYERS;
@@ -23,7 +23,10 @@ export default function LobbyScreen() {
       <Title level={3} style={{ color: '#fff' }}>
         ห้อง: <Text code copyable style={{ fontSize: '1.1em', letterSpacing: 3, color: NEON_GOLD }}>{code}</Text>
       </Title>
-      <Tag style={{ marginBottom: 8 }}>{modeInfo.emoji} โหมด: {modeInfo.text}</Tag>
+      <Space style={{ marginBottom: 8 }}>
+        <Tag>{modeInfo.emoji} โหมด: {modeInfo.text}</Tag>
+        {mode === 'blacksheep' && <Tag>รอบใบ้: {clueRoundsSetting}</Tag>}
+      </Space>
       <Paragraph type="secondary">ชวนเพื่อนใส่รหัสนี้เพื่อเข้าร่วม (ต้องมีอย่างน้อย {MIN_PLAYERS} คน)</Paragraph>
 
       <List

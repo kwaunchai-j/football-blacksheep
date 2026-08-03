@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Card, Typography, Progress, Input, Button, Timeline, Space, Tag } from 'antd';
-import { SoundOutlined } from '@ant-design/icons';
+import { SoundOutlined, StepForwardOutlined } from '@ant-design/icons';
 import { useGameState, useGameActions } from '../GameContext';
 import { NEON_GOLD, NEON_GREEN } from '../theme';
 import CountdownRing from '../components/CountdownRing';
@@ -9,7 +9,7 @@ const { Text, Paragraph } = Typography;
 
 export default function ClueScreen() {
   const { clue, turnTimeoutMs } = useGameState();
-  const { submitClue } = useGameActions();
+  const { submitClue, skipTurn } = useGameActions();
   const [value, setValue] = useState('');
 
   if (!clue) return null;
@@ -52,20 +52,25 @@ export default function ClueScreen() {
       </Space>
 
       {clue.isYourTurn && (
-        <Space.Compact style={{ width: '100%', marginBottom: 16 }}>
-          <Input
-            size="large"
-            placeholder="พิมพ์คำใบ้..."
-            maxLength={60}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            onPressEnter={handleSubmit}
-            autoFocus
-          />
-          <Button type="primary" size="large" onClick={handleSubmit} style={{ color: '#04140a' }}>
-            ส่งคำใบ้
+        <>
+          <Space.Compact style={{ width: '100%', marginBottom: 8 }}>
+            <Input
+              size="large"
+              placeholder="พิมพ์คำใบ้..."
+              maxLength={60}
+              value={value}
+              onChange={(e) => setValue(e.target.value)}
+              onPressEnter={handleSubmit}
+              autoFocus
+            />
+            <Button type="primary" size="large" onClick={handleSubmit} style={{ color: '#04140a' }}>
+              ส่งคำใบ้
+            </Button>
+          </Space.Compact>
+          <Button block icon={<StepForwardOutlined />} onClick={skipTurn} style={{ marginBottom: 16 }}>
+            ข้ามตานี้
           </Button>
-        </Space.Compact>
+        </>
       )}
 
       <Timeline

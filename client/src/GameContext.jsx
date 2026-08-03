@@ -10,6 +10,7 @@ const initialState = {
   screen: 'home',
   code: null,
   mode: null, // 'blacksheep' | 'quiz' — ตั้งตอนสร้าง/เข้าห้อง คงที่ตลอดอายุห้อง
+  clueRoundsSetting: 3, // จำนวนรอบใบ้ที่ host ตั้งไว้ (เฉพาะโหมดแกะดำ) คนละตัวกับ clue.roundsRequired ที่อาจขยับชั่วคราวตอนโหวตไม่ชี้ขาด
   isHost: false,
   players: [],
   myNickname: null,
@@ -48,6 +49,7 @@ function reducer(state, action) {
         screen: 'lobby',
         code: action.code,
         mode: action.mode,
+        clueRoundsSetting: action.clueRoundsRequired ?? state.clueRoundsSetting,
         isHost: true,
         players: action.players,
       };
@@ -58,6 +60,7 @@ function reducer(state, action) {
         screen: 'lobby',
         code: action.code,
         mode: action.mode,
+        clueRoundsSetting: action.clueRoundsRequired ?? state.clueRoundsSetting,
         isHost: action.isHost,
         players: action.players,
       };
@@ -208,6 +211,7 @@ function reducer(state, action) {
         ...state,
         code: data.code,
         mode: data.mode,
+        clueRoundsSetting: data.clueRoundsRequired ?? state.clueRoundsSetting,
         isHost: data.isHost,
         players: data.players,
       };
@@ -397,8 +401,8 @@ export function GameProvider({ children }) {
       dispatch({ type: 'CLUE_SUBMITTED', ...data });
     }
 
-    function onClueTimedOut({ skippedNickname }) {
-      message.info(`${skippedNickname} หมดเวลาใบ้ ข้ามไปคนถัดไป`);
+    function onClueTimedOut({ skippedNickname, voluntary }) {
+      message.info(voluntary ? `${skippedNickname} ข้ามตาตัวเอง` : `${skippedNickname} หมดเวลาใบ้ ข้ามไปคนถัดไป`);
     }
 
     function onCluePhaseComplete({ clues, players }) {
@@ -500,10 +504,10 @@ export function GameProvider({ children }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const createRoom = useCallback((nickname, mode) => {
+  const createRoom = useCallback((nickname, mode, clueRounds) => {
     nicknameRef.current = nickname;
     dispatch({ type: 'SET_NICKNAME', nickname });
-    socket.emit('createRoom', { nickname, pid: state.pid, mode });
+    socket.emit('createRoom', { nickname, pid: state.pid, mode, clueRounds });
   }, [state.pid]);
 
   const joinRoom = useCallback((code, nickname) => {
@@ -519,6 +523,8 @@ export function GameProvider({ children }) {
   }, []);
 
   const submitClue = useCallback((clue) => socket.emit('submitClue', clue), []);
+
+  const skipTurn = useCallback(() => socket.emit('skipTurn'), []);
 
   const submitVote = useCallback((targetId) => {
     dispatch({ type: 'CAST_VOTE_LOCAL', targetId });
@@ -553,6 +559,7 @@ export function GameProvider({ children }) {
     joinRoom,
     startRound,
     submitClue,
+    skipTurn,
     submitVote,
     submitAnswer,
     markReady,

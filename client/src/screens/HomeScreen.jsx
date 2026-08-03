@@ -15,6 +15,7 @@ export default function HomeScreen() {
   const { createRoom, joinRoom } = useGameActions();
   const [tab, setTab] = useState('create');
   const [gameMode, setGameMode] = useState('blacksheep');
+  const [clueRounds, setClueRounds] = useState(3);
   const [createNickname, setCreateNickname] = useState('');
   const [joinCode, setJoinCode] = useState('');
   const [joinNickname, setJoinNickname] = useState('');
@@ -22,7 +23,7 @@ export default function HomeScreen() {
   const handleCreate = () => {
     const nickname = createNickname.trim();
     if (!nickname) return;
-    createRoom(nickname, gameMode);
+    createRoom(nickname, gameMode, gameMode === 'blacksheep' ? clueRounds : undefined);
   };
 
   const handleJoin = () => {
@@ -85,6 +86,23 @@ export default function HomeScreen() {
                 );
               })}
             </div>
+
+            {gameMode === 'blacksheep' && (
+              <>
+                <Text style={{ color: 'rgba(255,255,255,0.7)' }}>จำนวนรอบใบ้ (ก่อนเปิดโหวต)</Text>
+                <Segmented
+                  block
+                  value={clueRounds}
+                  onChange={setClueRounds}
+                  options={[
+                    { label: '3 รอบ', value: 3 },
+                    { label: '5 รอบ', value: 5 },
+                    { label: '7 รอบ', value: 7 },
+                  ]}
+                />
+              </>
+            )}
+
             <Input
               size="large"
               placeholder="ชื่อเล่นของคุณ"
