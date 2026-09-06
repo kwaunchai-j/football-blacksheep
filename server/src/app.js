@@ -1,0 +1,65 @@
+const fs = require('fs');
+const express = require('express');
+const cors = require('cors');
+const helmet = require('helmet');
+const cookieParser = require('cookie-parser');
+const apiRoutes = require('./api/routes');
+const { attachUser } = require('./api/middlewares/requireAuth');
+const { apiLimiter } = require('./api/middlewares/rateLimiters');
+const { notFoundHandler, errorHandler } = require('./api/middlewares/errorHandler');
+const { env } = require('./config/env');
+const logger = require('./shared/logger');
+
+// สร้าง express app (ไม่ listen เอง) — ทำให้เอาไปทดสอบด้วย supertest ได้โดยไม่ต้องเปิดพอร์ตจริง
+function createApp() {
+  const app = express();
+
+  // crossOriginEmbedderPolicy/crossOriginResourcePolicy ปิดไว้ เพราะเสิร์ฟรูป/ไฟล์ static ให้หน้าอื่น embed ได้ปกติ
+  // CSP default ของ helmet (script-src/connect-src/frame-src 'self') บล็อกปุ่ม Google Sign-In
+  // (สคริปต์ accounts.google.com/gsi/client + XHR + iframe ยืนยันตัวตนของมัน) ต้องเปิดเฉพาะโดเมนนี้เพิ่ม
+  app.use(
+    helmet({
+      crossOriginEmbedderPolicy: false,
+      crossOriginResourcePolicy: false,
+      contentSecurityPolicy: {
+        // ต้องใช้ชื่อ directive แบบ dash-case ให้ตรงกับที่ getDefaultDirectives() คืนมา
+        // (ผสม scriptSrc แบบ camelCase เข้าไปด้วยจะกลายเป็นคนละ key แล้ว helmet โยน "duplicate directive")
+        directives: {
+          ...helmet.contentSecurityPolicy.getDefaultDirectives(),
+          'script-src': ["'self'", 'https://accounts.google.com'],
+          'connect-src': ["'self'", 'https://accounts.google.com'],
+          'frame-src': ["'self'", 'https://accounts.google.com'],
+        },
+      },
+    })
+  );
+
+  if (env.corsOrigins.length > 0) {
+    app.use(cors({ origin: env.corsOrigins, credentials: true }));
+  }
+  app.use(express.json());
+  app.use(cookieParser());
+  app.use(attachUser);
+
+  // REST API ทั้งหมดอยู่ใต้ /api — ที่เหลือเป็นไฟล์ static ของ frontend
+  // ด่านกว้างกันยิงถล่มแบบไม่เจาะจง route ที่มี limiter ของตัวเอง (เช่น authLimiter/adminLimiter) ยังทำงานซ้อนทับต่อไป
+  app.use('/api', apiLimiter, apiRoutes);
+  app.use('/api', notFoundHandler);
+
+  serveClientBuild(app);
+
+  app.use(errorHandler);
+  return app;
+}
+
+// deploy จริงเสิร์ฟ frontend ที่ build แล้วจากโดเมนเดียวกับ API
+// ตอน dev ปกติจะไม่มีโฟลเดอร์นี้ (ใช้ vite dev server แทน แล้ว proxy /api กับ /socket.io มาที่นี่)
+function serveClientBuild(app) {
+  if (!fs.existsSync(env.clientDistDir)) {
+    logger.warn(`ยังไม่มีไฟล์ build ของ frontend ที่ ${env.clientDistDir} (รัน "npm run build" ก่อน deploy)`);
+    return;
+  }
+  app.use(express.static(env.clientDistDir));
+}
+
+module.exports = createApp;

@@ -40,6 +40,8 @@ CREATE TABLE players (
   games_won INT NOT NULL DEFAULT 0,
   times_as_blacksheep INT NOT NULL DEFAULT 0,
   blacksheep_wins INT NOT NULL DEFAULT 0,
+  -- true = สร้างจากผู้เล่นที่ไม่ได้ล็อกอิน (guest mode) — กันออกจากตารางคะแนน และลบทิ้งตอนปิด session
+  is_guest BOOLEAN NOT NULL DEFAULT false,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

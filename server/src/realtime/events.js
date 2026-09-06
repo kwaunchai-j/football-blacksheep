@@ -1,0 +1,57 @@
+// สัญญา (contract) ของช่องทาง realtime ระหว่าง client กับ server อยู่ที่ไฟล์นี้ที่เดียว
+// ชื่อ event ต้องตรงกับที่ client ใช้ใน client/src/GameContext.jsx เป๊ะๆ
+
+// client -> server
+const CLIENT_EVENTS = {
+  CREATE_ROOM: 'createRoom',
+  JOIN_ROOM: 'joinRoom',
+  REJOIN_ROOM: 'rejoinRoom',
+  LEAVE_ROOM: 'leaveRoom',
+  DISCONNECT: 'disconnect',
+  START_ROUND: 'startRound',
+  READY_FOR_NEXT_ROUND: 'readyForNextRound',
+  PLAY_AGAIN: 'playAgain',
+  // โหมดแกะดำ
+  SUBMIT_CLUE: 'submitClue',
+  SKIP_TURN: 'skipTurn',
+  SUBMIT_VOTE: 'submitVote',
+  // โหมดทายคำถาม
+  SUBMIT_ANSWER: 'submitAnswer',
+  // โหมดใครคือใคร
+  WHOAMI_ASK_QUESTION: 'whoamiAskQuestion',
+  WHOAMI_ANSWER_QUESTION: 'whoamiAnswerQuestion',
+  WHOAMI_SUBMIT_GUESS: 'whoamiSubmitGuess',
+};
+
+// server -> client
+const SERVER_EVENTS = {
+  ROOM_CREATED: 'roomCreated',
+  ROOM_JOINED: 'roomJoined',
+  REJOINED: 'rejoined',
+  REJOIN_FAILED: 'rejoinFailed',
+  PLAYER_LIST_UPDATE: 'playerListUpdate',
+  PLAYER_DISCONNECTED: 'playerDisconnected',
+  GAME_ERROR: 'gameError',
+  ROUND_ABORTED: 'roundAborted',
+  BACK_TO_LOBBY: 'backToLobby',
+  READY_PROGRESS: 'readyProgress',
+  // โหมดแกะดำ
+  GAME_STARTED: 'gameStarted',
+  CLUE_SUBMITTED: 'clueSubmitted',
+  CLUE_TIMED_OUT: 'clueTimedOut',
+  CLUE_PHASE_COMPLETE: 'cluePhaseComplete',
+  VOTE_PROGRESS: 'voteProgress',
+  VOTING_INCONCLUSIVE: 'votingInconclusive',
+  ROUND_RESULT: 'roundResult',
+  // โหมดทายคำถาม
+  QUIZ_QUESTION: 'quizQuestion',
+  QUIZ_QUESTION_REVEAL: 'quizQuestionReveal',
+  QUIZ_FINISHED: 'quizFinished',
+  ANSWER_PROGRESS: 'answerProgress',
+  // โหมดใครคือใคร
+  WHOAMI_ROUND_STARTED: 'whoamiRoundStarted',
+  WHOAMI_TURN_UPDATE: 'whoamiTurnUpdate',
+  WHOAMI_REVEAL: 'whoamiReveal',
+};
+
+module.exports = { CLIENT_EVENTS, SERVER_EVENTS };

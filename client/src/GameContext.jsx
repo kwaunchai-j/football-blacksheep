@@ -1,12 +1,15 @@
 import { createContext, useContext, useEffect, useReducer, useRef, useCallback } from 'react';
 import { message } from 'antd';
-import { socket, getOrCreatePid, saveSession, loadSession, clearSession } from './socket';
+import { socket, getOrCreatePid, saveSession, loadSession, clearSession, reconnectSocket } from './socket';
+import { fetchMe, logout as logoutRequest } from './auth';
 
 const GameStateContext = createContext(null);
 const GameActionsContext = createContext(null);
 
 const initialState = {
   pid: getOrCreatePid(),
+  user: null, // { id, email, displayName, coins } — null = ยังไม่ได้ล็อกอิน (guest)
+  authChecked: false, // true หลังเช็ค /api/auth/me ครั้งแรกจบแล้ว (กันปุ่มกระพริบตอนโหลดหน้า)
   screen: 'home',
   code: null,
   mode: null, // 'blacksheep' | 'quiz' — ตั้งตอนสร้าง/เข้าห้อง คงที่ตลอดอายุห้อง
@@ -16,6 +19,19 @@ const initialState = {
   myNickname: null,
   votedFor: null,
   turnTimeoutMs: 30000,
+  clue: null,
+  voting: null,
+  result: null,
+  quiz: null,
+  quizReveal: null,
+  quizFinal: null,
+  whoami: null,
+  whoamiReveal: null,
+};
+
+// state ของ "รอบที่กำลังเล่น" ทุกโหมด — ต้องล้างพร้อมกันทุกตัวเสมอเวลากลับห้องรอ/ออกห้อง/รอบถูกยกเลิก
+// (ลืมล้างตัวใดตัวหนึ่ง = หน้าจอของโหมดเก่าค้างข้ามห้อง)
+const CLEARED_ROUND_STATE = {
   clue: null,
   voting: null,
   result: null,
@@ -45,6 +61,9 @@ function reducer(state, action) {
     case 'SET_NICKNAME':
       return { ...state, myNickname: action.nickname };
 
+    case 'SET_USER':
+      return { ...state, user: action.user, authChecked: true };
+
     case 'ROOM_CREATED':
       return {
         ...state,
@@ -54,6 +73,7 @@ function reducer(state, action) {
         clueRoundsSetting: action.clueRoundsRequired ?? state.clueRoundsSetting,
         isHost: true,
         players: action.players,
+        user: action.coinBalance != null && state.user ? { ...state.user, coins: action.coinBalance } : state.user,
       };
 
     case 'ROOM_JOINED':
@@ -165,32 +185,16 @@ function reducer(state, action) {
       const me = action.players.find((p) => p.id === state.pid);
       return {
         ...state,
+        ...CLEARED_ROUND_STATE,
         screen: 'lobby',
         players: action.players,
         isHost: me ? me.isHost : state.isHost,
-        clue: null,
-        voting: null,
-        result: null,
-        quiz: null,
-        quizReveal: null,
-        quizFinal: null,
-        whoami: null,
-        whoamiReveal: null,
+        votedFor: null,
       };
     }
 
     case 'ROUND_ABORTED':
-      return {
-        ...state,
-        screen: 'lobby',
-        clue: null,
-        voting: null,
-        result: null,
-        quiz: null,
-        quizReveal: null,
-        whoami: null,
-        whoamiReveal: null,
-      };
+      return { ...state, ...CLEARED_ROUND_STATE, screen: 'lobby', votedFor: null };
 
     case 'QUIZ_QUESTION':
       return {
@@ -290,7 +294,7 @@ function reducer(state, action) {
         players: data.players,
       };
       if (data.status === 'lobby') {
-        return { ...base, screen: 'lobby', clue: null, voting: null, result: null };
+        return { ...base, ...CLEARED_ROUND_STATE, screen: 'lobby', votedFor: null };
       }
       if (data.status === 'clue') {
         return {
@@ -409,18 +413,13 @@ function reducer(state, action) {
     case 'LEAVE_ROOM':
       return {
         ...state,
+        ...CLEARED_ROUND_STATE,
         screen: 'home',
         code: null,
         mode: null,
         isHost: false,
         players: [],
         votedFor: null,
-        clue: null,
-        voting: null,
-        result: null,
-        quiz: null,
-        quizReveal: null,
-        quizFinal: null,
       };
 
     default:
@@ -438,14 +437,22 @@ export function GameProvider({ children }) {
     codeRef.current = state.code;
   }, [state.code]);
 
+  // เช็ค session ค้างตอนเปิดเว็บ (ล็อกอินด้วย Google ไว้แล้ว cookie ยังไม่หมดอายุ)
+  useEffect(() => {
+    fetchMe()
+      .then(({ user }) => dispatch({ type: 'SET_USER', user }))
+      .catch(() => dispatch({ type: 'SET_USER', user: null }));
+  }, []);
+
   // เผื่อ event ตอบกลับ (เช่น gameStarted) หลุดหายไประหว่างทาง (เน็ตกระตุก/race condition อื่นๆ)
   // ถ้ากดเริ่มเกมแล้วไม่มีอะไรเกิดขึ้นภายในเวลานี้ ให้ sync สถานะจริงจากเซิร์ฟเวอร์เองแทนที่จะค้างรอเฉยๆ
   function scheduleStartRoundGuard() {
     clearStartRoundGuard();
     startRoundGuardRef.current = setTimeout(() => {
       startRoundGuardRef.current = null;
-      if (codeRef.current) {
-        socket.emit('rejoinRoom', { code: codeRef.current, pid: state.pid });
+      const saved = loadSession();
+      if (codeRef.current && saved) {
+        socket.emit('rejoinRoom', { code: codeRef.current, pid: state.pid, rejoinToken: saved.rejoinToken });
       }
     }, 5000);
   }
@@ -463,7 +470,7 @@ export function GameProvider({ children }) {
       if (!saved) return;
       nicknameRef.current = saved.nickname;
       dispatch({ type: 'SET_NICKNAME', nickname: saved.nickname });
-      socket.emit('rejoinRoom', { code: saved.code, pid: state.pid });
+      socket.emit('rejoinRoom', { code: saved.code, pid: state.pid, rejoinToken: saved.rejoinToken });
     }
 
     function onRejoinFailed({ message: msg }) {
@@ -482,14 +489,14 @@ export function GameProvider({ children }) {
       message.warning(`${nickname} หลุดการเชื่อมต่อ กำลังรอกลับมา...`);
     }
 
-    function onRoomCreated({ code, players, mode }) {
-      saveSession(code, nicknameRef.current);
-      dispatch({ type: 'ROOM_CREATED', code, players, mode });
+    function onRoomCreated({ code, players, mode, clueRoundsRequired, rejoinToken }) {
+      saveSession(code, nicknameRef.current, rejoinToken);
+      dispatch({ type: 'ROOM_CREATED', code, players, mode, clueRoundsRequired });
     }
 
-    function onRoomJoined({ code, players, isHost, mode }) {
-      saveSession(code, nicknameRef.current);
-      dispatch({ type: 'ROOM_JOINED', code, players, isHost, mode });
+    function onRoomJoined({ code, players, isHost, mode, clueRoundsRequired, rejoinToken }) {
+      saveSession(code, nicknameRef.current, rejoinToken);
+      dispatch({ type: 'ROOM_JOINED', code, players, isHost, mode, clueRoundsRequired });
     }
 
     function onError({ message: msg }) {
@@ -686,6 +693,22 @@ export function GameProvider({ children }) {
   const goLeaderboard = useCallback(() => dispatch({ type: 'GO_LEADERBOARD' }), []);
   const goHome = useCallback(() => dispatch({ type: 'GO_HOME' }), []);
 
+  // เรียกตอนเพิ่งล็อกอินสำเร็จ — ต้องต่อ socket ใหม่ให้ handshake อ่าน cookie ที่เพิ่งได้มา
+  // ไม่งั้น socket.data.user ฝั่ง server จะยังเป็น null จนกว่าจะรีเฟรชหน้า (สร้างห้องไม่ได้ทั้งที่ UI บอกว่าล็อกอินแล้ว)
+  const setUser = useCallback((user) => {
+    dispatch({ type: 'SET_USER', user });
+    reconnectSocket();
+  }, []);
+
+  const logout = useCallback(async () => {
+    try {
+      await logoutRequest();
+    } finally {
+      dispatch({ type: 'SET_USER', user: null });
+      reconnectSocket(); // เช่นเดียวกับตอนล็อกอิน — กัน socket.data.user ค้างเป็นบัญชีเดิมหลัง logout
+    }
+  }, []);
+
   const actions = {
     createRoom,
     joinRoom,
@@ -702,6 +725,8 @@ export function GameProvider({ children }) {
     playAgain,
     goLeaderboard,
     goHome,
+    setUser,
+    logout,
   };
 
   return (

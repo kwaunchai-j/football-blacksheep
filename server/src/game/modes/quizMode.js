@@ -1,0 +1,123 @@
+const quizQuestionRepository = require('../../db/repositories/quizQuestionRepository');
+const gameRepository = require('../../db/repositories/gameRepository');
+const { GameError } = require('../../shared/errors');
+const {
+  ROOM_STATUS,
+  QUIZ_CHOICES,
+  QUIZ_QUESTION_COUNT,
+  QUIZ_QUESTION_TIMEOUT_MS,
+} = require('../constants');
+
+// โหมดทายคำถามฟุตบอล: ทุกคนเห็นคำถามเดียวกัน ตอบถูก + ตอบไวกว่า = ได้แต้มมากกว่า
+
+const REVEAL_STATUS = null; // โหมดนี้ไม่มีเฟส "กดพร้อมเล่นรอบถัดไป"
+
+async function startRound(room) {
+  const questions = await quizQuestionRepository.findRandomMany(QUIZ_QUESTION_COUNT);
+  if (questions.length === 0) throw new GameError('ไม่พบคำถามในระบบ กรุณาเพิ่มคำถามในหน้าแอดมินก่อน');
+
+  if (!room.gameId) {
+    room.gameId = await gameRepository.createGame(room.code);
+  }
+
+  room.quizQuestions = questions;
+  room.quizIndex = 0;
+  room.quizAnswers = new Map();
+  room.quizQuestionStartedAt = Date.now();
+  room.roundNumber += 1;
+  room.status = ROOM_STATUS.QUESTION;
+}
+
+function currentQuestion(room) {
+  return room.quizQuestions[room.quizIndex] || null;
+}
+
+function submitAnswer(room, pid, choice) {
+  if (room.status !== ROOM_STATUS.QUESTION) throw new GameError('ยังไม่ถึงเวลาตอบคำถาม');
+  if (!QUIZ_CHOICES.includes(choice)) throw new GameError('ตัวเลือกไม่ถูกต้อง');
+  if (!room.has(pid)) throw new GameError('คุณไม่อยู่ในห้องนี้แล้ว');
+  if (room.quizAnswers.has(pid)) throw new GameError('คุณตอบไปแล้ว');
+
+  room.quizAnswers.set(pid, { choice, answeredAt: Date.now() });
+  return { allAnswered: room.quizAnswers.size >= room.playerCount() };
+}
+
+// ปิดรับคำตอบข้อปัจจุบัน คิดคะแนน (ตอบถูก + ไวกว่า = แต้มมากกว่า) แล้วสรุปเฉลย
+function resolveQuestion(room) {
+  const question = currentQuestion(room);
+  if (!question) throw new GameError('ไม่พบคำถามปัจจุบัน');
+
+  const correct = question.correct_choice;
+  const startedAt = room.quizQuestionStartedAt || Date.now();
+  const results = [];
+
+  for (const pid of room.players.keys()) {
+    const answer = room.quizAnswers.get(pid);
+    const isCorrect = !!answer && answer.choice === correct;
+    let points = 0;
+    if (isCorrect) {
+      points = scoreBySpeed(answer.answeredAt - startedAt);
+      room.addPoints(pid, points);
+    }
+    results.push({
+      pid,
+      nickname: room.nicknameOf(pid),
+      choice: answer ? answer.choice : null,
+      correct: isCorrect,
+      points,
+    });
+  }
+
+  const reveal = {
+    questionIndex: room.quizIndex,
+    totalQuestions: room.quizQuestions.length,
+    question: question.question_th,
+    choices: { a: question.choice_a, b: question.choice_b, c: question.choice_c, d: question.choice_d },
+    correctChoice: correct,
+    category: question.category,
+    results,
+    scoreboard: room.scoreboard(),
+  };
+  room.quizLastReveal = reveal;
+  room.status = ROOM_STATUS.QUESTION_REVEAL;
+  return reveal;
+}
+
+// ตอบถูกได้ 500 แต้มพื้นฐาน + อีกสูงสุด 500 แต้มตามเวลาที่เหลือ
+function scoreBySpeed(elapsedMs) {
+  const elapsed = Math.max(0, elapsedMs);
+  const remainingFraction = Math.max(0, Math.min(1, (QUIZ_QUESTION_TIMEOUT_MS - elapsed) / QUIZ_QUESTION_TIMEOUT_MS));
+  return Math.round(500 + 500 * remainingFraction);
+}
+
+// เรียกหลังโชว์เฉลยครบเวลาแล้ว ไปข้อถัดไป หรือจบเกมถ้าหมดคำถามในชุดนี้
+function advanceQuestion(room) {
+  room.quizIndex += 1;
+  room.quizAnswers = new Map();
+  if (room.quizIndex >= room.quizQuestions.length) {
+    room.status = ROOM_STATUS.QUIZ_OVER;
+    room.quizLastReveal = null;
+    return { finished: true };
+  }
+  room.quizQuestionStartedAt = Date.now();
+  room.status = ROOM_STATUS.QUESTION;
+  return { finished: false };
+}
+
+function handlePlayerRemoved(room, pid) {
+  if (room.status !== ROOM_STATUS.QUESTION) return {};
+  room.quizAnswers.delete(pid);
+  return {
+    quizQuestionNowComplete: room.playerCount() > 0 && room.quizAnswers.size >= room.playerCount(),
+  };
+}
+
+module.exports = {
+  REVEAL_STATUS,
+  startRound,
+  currentQuestion,
+  submitAnswer,
+  resolveQuestion,
+  advanceQuestion,
+  handlePlayerRemoved,
+};

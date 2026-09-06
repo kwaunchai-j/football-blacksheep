@@ -8,14 +8,16 @@
 
 ## สแต็กเทคโนโลยี
 
-- Backend: Node.js + Express + Socket.io (ห้องเกม/สถานะเกมเก็บใน memory)
+- Backend: Node.js + Express + Socket.io อยู่ที่ `server/` (ห้องเกม/สถานะเกมเก็บใน memory)
 - Database: PostgreSQL (คลังคำ, ประวัติเกม, ตารางคะแนนสะสม)
-- Frontend: React + Ant Design (Vite) อยู่ที่ `client/` — build แล้ว output เป็น static ไฟล์ไปที่ `public/` ให้ Express เสิร์ฟ
-  (หน้าแอดมินที่ `public/admin.html` ยังเป็น HTML/JS ธรรมดาแยกต่างหาก ไม่ได้เป็น React)
+- Frontend: React + Ant Design (Vite) อยู่ที่ `client/` — build แล้ว output เป็น static ไฟล์ไปที่ `client/dist/` ให้ Express เสิร์ฟ
+  (หน้าแอดมินที่ `client/public/admin.html` ยังเป็น HTML/JS ธรรมดาแยกต่างหาก ไม่ได้เป็น React)
+
+`server/` กับ `client/` แยกขาดจากกันเป็นคนละ workspace (คนละ `package.json` คนละ dependency) คุยกันผ่าน REST API `/api/*` กับ Socket.io เท่านั้น
 
 ## เริ่มต้นใช้งาน (dev)
 
-1. ติดตั้ง dependencies (ติดตั้งทั้ง backend และ `client/` ในคำสั่งเดียวผ่าน npm workspaces):
+1. ติดตั้ง dependencies (ติดตั้งทั้ง `server/` และ `client/` ในคำสั่งเดียวผ่าน npm workspaces):
    ```
    npm install
    ```
@@ -23,6 +25,8 @@
    ```
    cp .env.example .env
    ```
+   **ต้องตั้ง `GOOGLE_CLIENT_ID` กับ `JWT_SECRET` ด้วยเสมอ** — ถ้าไม่ตั้งจะล็อกอินไม่ได้เลย และ
+   ระบบไม่มี dev fallback ให้สร้างห้องได้โดยไม่ล็อกอิน (ดูหัวข้อ "ระบบสมาชิก" ด้านล่างว่าต้องตั้งค่าไหนบ้าง)
 3. เปิด PostgreSQL ด้วย Docker:
    ```
    docker compose up -d
@@ -58,15 +62,29 @@ npm run dev          # terminal 1: backend ที่ :3000
 npm run dev:client   # terminal 2: Vite dev server ที่ :5173 (hot reload, proxy /api และ /socket.io ไปที่ :3000 ให้อัตโนมัติ)
 ```
 
-แล้วเปิด [http://localhost:5173](http://localhost:5173) แทน อย่าลืมรัน `npm run build` อีกครั้งก่อน `npm start` ตอนจะรันจริง เพราะ `public/index.html` และ `public/assets/` ที่ Express เสิร์ฟเป็นไฟล์ที่ build ไว้ล่วงหน้า ไม่ได้ auto-rebuild ตอน `npm start`
+แล้วเปิด [http://localhost:5173](http://localhost:5173) แทน อย่าลืมรัน `npm run build` อีกครั้งก่อน `npm start` ตอนจะรันจริง เพราะไฟล์ใน `client/dist/` ที่ Express เสิร์ฟเป็นไฟล์ที่ build ไว้ล่วงหน้า ไม่ได้ auto-rebuild ตอน `npm start`
 
 ## ก่อน deploy จริง
 
-- รัน **`npm run build`** ก่อนเสมอ (หลัง `npm install`) — เซิร์ฟเวอร์เสิร์ฟไฟล์ที่ build ไว้ล่วงหน้าจาก `public/` ไม่ได้ auto-build ตอน `npm start`
+- รัน **`npm run build`** ก่อนเสมอ (หลัง `npm install`) — เซิร์ฟเวอร์เสิร์ฟไฟล์ที่ build ไว้ล่วงหน้าจาก `client/dist/` ไม่ได้ auto-build ตอน `npm start`
 - **ตั้ง `ADMIN_KEY` เป็นค่าสุ่มที่คาดเดายากของตัวเอง** (ค่าใน `.env.example` เป็นแค่ placeholder ห้ามใช้จริง) หน้าแอดมินไม่มีการล็อกอินอื่นนอกจากคีย์นี้
 - ตั้ง `CORS_ORIGIN` เป็นโดเมนจริงที่ deploy (เช่น `https://yourdomain.com`) ถ้าไม่ตั้งค่านี้ ระบบจะไม่เปิด CORS ข้ามโดเมนให้เลย (ปลอดภัยสุดถ้าเสิร์ฟหน้าเว็บกับ API จากโดเมนเดียวกัน ซึ่งเป็นค่าเริ่มต้นของโปรเจกต์นี้อยู่แล้ว)
 - state ของห้อง/เกมทั้งหมดเก็บอยู่ใน memory ของ Node process เดียว **ไม่รองรับการรันหลาย instance พร้อมกัน** (เช่น behind load balancer แบบ round-robin หรือ auto-scaling) เพราะแต่ละ instance จะเห็นห้องคนละชุดกัน ถ้าต้อง scale ต้องทำ session affinity (sticky session) และ/หรือย้าย state ไปเก็บที่ shared store (เช่น Redis) ก่อน
 - รีสตาร์ทเซิร์ฟเวอร์ = ห้อง/เกมที่กำลังเล่นอยู่ทั้งหมดหายทันที (เฉพาะสถิติผู้เล่นใน Postgres เท่านั้นที่รอด)
+- **ต้องตั้ง `GOOGLE_CLIENT_ID` และ `JWT_SECRET`** (ดูหัวข้อ "ระบบสมาชิก" ด้านล่าง) ไม่มี dev fallback — ถ้าลืมตั้งค่า จะไม่มีใครสร้างห้องได้เลยทั้งระบบ (เข้าร่วมห้องคนอื่นแบบ guest ยังทำได้ปกติ)
+
+## ระบบสมาชิก (ล็อกอิน Google + guest mode + เหรียญ)
+
+- **ล็อกอินด้วย Google เท่านั้น** — ไม่มีระบบ email/password ของตัวเอง สมัครสมาชิกอัตโนมัติตอนล็อกอินครั้งแรก
+  ต้องสร้าง OAuth Client ID ที่ [Google Cloud Console](https://console.cloud.google.com/apis/credentials)
+  (เลือกประเภท "Web application" แล้วเพิ่มโดเมนที่รันจริงกับ `http://localhost:3000`/`:5173` ไว้ใน Authorized JavaScript origins)
+  แล้วเอาค่ามาใส่ `GOOGLE_CLIENT_ID` ทั้งฝั่ง server (verify token) และฝั่ง client (ปุ่ม Sign-in) ใช้ค่าเดียวกัน
+- `JWT_SECRET` ใช้เซ็น session cookie หลังล็อกอินสำเร็จ — ต้องตั้งเป็นค่าสุ่มยาวอย่างน้อย 32 ตัวอักษรของตัวเองก่อน deploy จริง
+- **Guest mode**: ไม่ล็อกอินก็เข้าร่วมห้องคนอื่นได้ฟรี (ชื่อเล่นสุ่มให้อัตโนมัติ ไม่ต้องพิมพ์เอง) แต่ **สร้างห้องเองไม่ได้**
+  เพราะสร้างห้องเสียเหรียญ (guest ไม่มีกระเป๋าเหรียญ) — สถิติของ guest จะไม่ขึ้นตารางคะแนน และถูกลบทิ้งทันทีที่ออกจากห้อง/หลุดการเชื่อมต่อเกิน grace period
+- **เหรียญ**: ล็อกอินครั้งแรกได้โบนัส (ค่าเริ่มต้น `COIN_SIGNUP_BONUS` เหรียญ) สร้างห้อง 1 ครั้งหักเหรียญตาม `COIN_ROOM_COST`
+  (ดูค่า default ที่ `server/src/config/env.js`) ถ้าสร้างห้องแล้วไม่มีใครเริ่มเกมเลยสักรอบก่อนห้องถูกทิ้ง (ทุกคนออกหมด) จะได้เหรียญคืนอัตโนมัติ
+  ระบบเติมเงินจริง (Omise) และแลกเหรียญจากโฆษณายังไม่ได้ต่อเข้าระบบ (มีแค่ schema/data model เตรียมไว้)
 
 ## วิธีเล่น
 
@@ -110,12 +128,50 @@ npm run dev:client   # terminal 2: Vite dev server ที่ :5173 (hot reload, 
 
 ## โครงสร้างโปรเจกต์
 
+แยก backend กับ frontend ออกจากกันชัดเจนที่ระดับบนสุด (npm workspaces) โดย root มีแค่ไฟล์ config ของโปรเจกต์รวม:
+
 ```
-db/            schema.sql (ตาราง entities/entity_pairs/quiz_questions + seed), init.js (สคริปต์รัน schema)
-src/           server.js, db.js, gameManager.js (ตรรกะเกม), socketHandlers.js (Socket.io events)
-client/        React + Ant Design source ของหน้าเว็บเกม (build ด้วย `npm run build` -> output ไปที่ public/)
-public/        admin.html, style.css (หน้าแอดมิน static เดิม) + index.html, assets/ (generated จาก client/ ห้าม commit)
+package.json          workspace root — สคริปต์ทั้งหมดสั่งต่อไปที่ server/ หรือ client/ (ไม่มี dependency ของตัวเอง)
+docker-compose.yml    Postgres สำหรับ dev
+.env                  ค่า config ของ backend (PORT, DATABASE_URL, ADMIN_KEY, CORS_ORIGIN)
+
+server/                          ⚙️ backend ทั้งหมด
+  scripts/                       สคริปต์ CLI (db-init.js, db-seed.js)
+  src/
+    index.js                     entrypoint: ประกอบ express + socket.io แล้ว listen
+    app.js                       สร้าง express app (ไม่ listen เอง — เอาไปเทสต์ได้)
+    config/env.js                จุดเดียวที่อ่าน process.env
+    shared/                      errors.js (AppError/GameError...), logger.js
+    api/                         🌐 ชั้น HTTP
+      routes/                    แผนผัง endpoint (/leaderboard, /entities, /entity-pairs, /quiz-questions)
+      controllers/               รับ request -> เรียก repository -> ตอบ JSON
+      validators/                ตรวจ + แปลง body ก่อนถึง controller
+      middlewares/               requireAdmin, asyncHandler, errorHandler
+    realtime/                    🔌 ชั้น Socket.io
+      index.js                   สร้าง io + ctx { io, rooms, timers } แล้วลงทะเบียน handler
+      events.js                  ชื่อ event ทั้งหมด (contract กับ client)
+      handlers/                  socket.on(...) แยกตามโหมด (room/blacksheep/quiz/whoami)
+      flows/                     ลำดับการ broadcast + ตั้งเวลา ของแต่ละโหมด
+      payloads.js                แปลงสถานะห้อง -> ข้อมูลที่ client ใช้วาดหน้าจอ
+      timers.js                  ทะเบียน setTimeout ทั้งหมดของเกม
+    game/                        🎮 ตรรกะเกมล้วนๆ (ไม่รู้จัก socket/express/SQL)
+      RoomManager.js             วงจรชีวิตห้อง: สร้าง/เข้า/กลับเข้า/ออก/เริ่มรอบ
+      Room.js                    สถานะของห้องหนึ่งห้อง
+      constants.js               ค่าคงที่ของกติกาทั้งหมด
+      modes/                     กติกาแยกตามโหมด (blacksheepMode, quizMode, whoamiMode)
+    db/                          🗄️ ชั้นข้อมูล
+      pool.js                    connection pool เดียวของทั้งแอป
+      repositories/              SQL ทั้งหมดอยู่ในนี้ แยกตามตาราง
+      migrations/schema.sql      โครงสร้างตาราง
+      seeds/seed.sql             คลังคำเริ่มต้น
+
+client/                          🖥️ frontend ทั้งหมด
+  src/                           React + Ant Design source ของหน้าเว็บเกม
+  public/                        admin.html, style.css (หน้าแอดมิน static — ถูกก๊อปเข้า dist/ ตอน build)
+  dist/                          ผลลัพธ์ `npm run build` ที่ Express เสิร์ฟ (generated ห้าม commit)
 ```
+
+ทิศทางการพึ่งพาไหลทางเดียวเสมอ: `realtime`/`api` → `game` → `db` — ชั้นล่างไม่รู้จักชั้นบน เช่น `game/` ไม่มีการ `emit` และ `db/` ไม่รู้เรื่องกติกาเกม
 
 ## เพิ่ม/แก้คลังคำและคำถาม
 
@@ -128,7 +184,7 @@ public/        admin.html, style.css (หน้าแอดมิน static เ�
 
 ### แก้ผ่านไฟล์ SQL โดยตรง (ทางเลือก)
 
-หรือจะแก้ตรงไฟล์ `db/seed.sql` เพิ่มแถวใหม่ในตาราง `entities` แล้วจับคู่ใน `entity_pairs` ก็ได้ เช่น:
+หรือจะแก้ตรงไฟล์ `server/src/db/seeds/seed.sql` เพิ่มแถวใหม่ในตาราง `entities` แล้วจับคู่ใน `entity_pairs` ก็ได้ เช่น:
 
 ```sql
 INSERT INTO entities (entity_type, name_en, name_th, category, difficulty) VALUES

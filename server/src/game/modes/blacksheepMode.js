@@ -1,0 +1,273 @@
+const entityPairRepository = require('../../db/repositories/entityPairRepository');
+const gameRepository = require('../../db/repositories/gameRepository');
+const playerRepository = require('../../db/repositories/playerRepository');
+const logger = require('../../shared/logger');
+const { GameError } = require('../../shared/errors');
+const { shuffle, pickRandom } = require('../random');
+const {
+  ROOM_STATUS,
+  EXTRA_CLUE_ROUNDS_ON_INCONCLUSIVE,
+  MAX_CLUE_LENGTH,
+} = require('../constants');
+
+// โหมดแกะดำ: ทุกคนได้คำเดียวกันยกเว้น "แกะดำ" หนึ่งคนที่ได้คำใกล้เคียง
+// ผลัดกันให้คำใบ้ครบตามจำนวนรอบที่ตั้งไว้ แล้วโหวตหาว่าใครคือแกะดำ
+
+const REVEAL_STATUS = ROOM_STATUS.REVEAL;
+
+async function startRound(room) {
+  const entityPair = await entityPairRepository.findRandomPair();
+  if (!entityPair) throw new GameError('ไม่พบคลังคำในระบบ กรุณาตั้งค่าฐานข้อมูลก่อน');
+
+  if (!room.gameId) {
+    room.gameId = await gameRepository.createGame(room.code);
+  }
+
+  const ids = room.playerIds();
+  room.entityPair = entityPair;
+  room.entityPairId = entityPair.id;
+  room.blacksheepId = pickRandom(ids);
+  room.turnOrder = shuffle(ids);
+  room.currentTurnIndex = 0;
+  room.clueRoundsCompleted = 0;
+  room.clueRoundsRequired = room.initialClueRounds;
+  room.clues = [];
+  room.votes = new Map();
+  room.readyPlayers = new Set();
+  room.lastResult = null;
+  room.roundNumber += 1;
+  room.status = ROOM_STATUS.CLUE;
+}
+
+// เรียกหลังขยับ currentTurnIndex (submitClue/skipTurn) หรือหลังตัดผู้เล่นออกจาก turnOrder
+// เพื่อเช็คว่าครบ 1 รอบเวียนหรือยัง ถ้าครบและถึงจำนวนรอบที่ต้องการแล้วค่อยเปิดโหวต
+function handleTurnIndexWrap(room) {
+  if (room.currentTurnIndex >= room.turnOrder.length) {
+    room.currentTurnIndex = 0;
+    room.clueRoundsCompleted += 1;
+    if (room.clueRoundsCompleted >= room.clueRoundsRequired) {
+      room.status = ROOM_STATUS.VOTING;
+    }
+  }
+}
+
+function advanceClueTurn(room) {
+  room.currentTurnIndex += 1;
+  handleTurnIndexWrap(room);
+}
+
+function currentTurnId(room) {
+  return room.turnOrder[room.currentTurnIndex];
+}
+
+function submitClue(room, pid, clue) {
+  if (room.status !== ROOM_STATUS.CLUE) throw new GameError('ยังไม่ถึงรอบให้คำใบ้');
+  if (currentTurnId(room) !== pid) throw new GameError('ยังไม่ถึงตาคุณ');
+  const trimmed = (clue || '').trim();
+  if (!trimmed) throw new GameError('กรุณาพิมพ์คำใบ้');
+  if (trimmed.length > MAX_CLUE_LENGTH) throw new GameError('คำใบ้ยาวเกินไป');
+
+  room.clues.push({ id: pid, nickname: room.nicknameOf(pid), clue: trimmed, skipped: false });
+  advanceClueTurn(room);
+
+  return { roundDone: room.status === ROOM_STATUS.VOTING };
+}
+
+// เจ้าตัวกดข้ามตาเอง — ต้องเป็นตาของคนที่กดจริงเท่านั้น
+function skipOwnTurn(room, pid) {
+  if (room.status !== ROOM_STATUS.CLUE) throw new GameError('ยังไม่ถึงรอบให้คำใบ้');
+  if (currentTurnId(room) !== pid) throw new GameError('ยังไม่ถึงตาคุณ');
+  return skipTurn(room, 'voluntary');
+}
+
+// reason: 'timeout' (หมดเวลา 30 วิอัตโนมัติ) หรือ 'voluntary' (เจ้าตัวกดข้ามตาเอง)
+function skipTurn(room, reason = 'timeout') {
+  if (room.status !== ROOM_STATUS.CLUE) return null;
+  const skippedId = currentTurnId(room);
+  const skippedNickname = room.nicknameOf(skippedId);
+  const voluntary = reason === 'voluntary';
+  room.clues.push({
+    id: skippedId,
+    nickname: skippedNickname,
+    clue: voluntary ? '(ข้ามตา)' : '(หมดเวลา)',
+    skipped: true,
+  });
+  advanceClueTurn(room);
+
+  return { roundDone: room.status === ROOM_STATUS.VOTING, skippedNickname, voluntary };
+}
+
+function submitVote(room, voterId, targetId) {
+  if (room.status !== ROOM_STATUS.VOTING) throw new GameError('ยังไม่ถึงรอบโหวต');
+  if (targetId === voterId) throw new GameError('โหวตตัวเองไม่ได้');
+  if (targetId !== 'skip' && !room.has(targetId)) throw new GameError('ผู้เล่นที่โหวตไม่อยู่ในห้องแล้ว');
+  room.votes.set(voterId, targetId);
+  return { allVoted: room.votes.size >= room.turnOrder.length };
+}
+
+function tallyVotes(room) {
+  const counts = new Map();
+  for (const targetId of room.votes.values()) {
+    counts.set(targetId, (counts.get(targetId) || 0) + 1);
+  }
+  let topId = null;
+  let topCount = -1;
+  let tie = false;
+  for (const [id, count] of counts.entries()) {
+    if (count > topCount) {
+      topCount = count;
+      topId = id;
+      tie = false;
+    } else if (count === topCount) {
+      tie = true;
+    }
+  }
+  return { eliminatedId: tie ? null : topId, counts };
+}
+
+async function resolveRound(room) {
+  const { eliminatedId, counts } = tallyVotes(room);
+  const voteCounts = [...counts.entries()].map(([id, count]) => ({
+    nickname: id === 'skip' ? 'ข้ามโหวต' : room.nicknameOf(id),
+    count,
+  }));
+
+  // เสมอ หรือ "ข้าม" ได้คะแนนสูงสุด -> ยังชี้ขาดไม่ได้ ไปให้คำใบ้กันต่ออีก 2 รอบแล้วโหวตใหม่
+  if (eliminatedId === null || eliminatedId === 'skip') {
+    room.clueRoundsRequired += EXTRA_CLUE_ROUNDS_ON_INCONCLUSIVE;
+    room.status = ROOM_STATUS.CLUE;
+    room.votes = new Map();
+    return {
+      inconclusive: true,
+      voteCounts,
+      clues: room.clues,
+      clueRoundNumber: room.clueRoundsCompleted + 1,
+      clueRoundsRequired: room.clueRoundsRequired,
+      currentTurnNickname: room.nicknameOf(currentTurnId(room)),
+      currentTurnId: currentTurnId(room),
+    };
+  }
+
+  const eliminatedIsBlacksheep = eliminatedId === room.blacksheepId;
+  const outcome = eliminatedIsBlacksheep ? 'villagers_win' : 'blacksheep_win_survived';
+  const pointsAwarded = awardPoints(room, eliminatedIsBlacksheep);
+
+  room.status = ROOM_STATUS.REVEAL;
+  room.readyPlayers = new Set();
+  await persistOutcome(room, eliminatedId, outcome);
+
+  const result = {
+    inconclusive: false,
+    eliminatedId,
+    eliminatedNickname: room.nicknameOf(eliminatedId),
+    blacksheepId: room.blacksheepId,
+    blacksheepNickname: room.nicknameOf(room.blacksheepId),
+    majorityWord: room.entityPair.majorityWord,
+    blacksheepWord: room.entityPair.blacksheepWord,
+    category: room.entityPair.category,
+    voteCounts,
+    outcome,
+    pointsAwarded,
+    scoreboard: room.scoreboard(),
+  };
+  room.lastResult = result;
+  return result;
+}
+
+// จับแกะดำได้ -> คนที่โหวตถูกได้คนละ 1 แต้ม
+// จับไม่ได้ (โหวตผิดคนแบบชี้ขาด) -> แกะดำได้แต้มเท่ากับจำนวนคนที่ "ไม่ได้" โหวตถูก
+function awardPoints(room, eliminatedIsBlacksheep) {
+  const pointsAwarded = [];
+  if (eliminatedIsBlacksheep) {
+    for (const [voterId, targetId] of room.votes.entries()) {
+      if (targetId === room.blacksheepId) {
+        room.addPoints(voterId, 1);
+        pointsAwarded.push({ nickname: room.nicknameOf(voterId), points: 1 });
+      }
+    }
+    return pointsAwarded;
+  }
+
+  let correctVoterCount = 0;
+  for (const targetId of room.votes.values()) {
+    if (targetId === room.blacksheepId) correctVoterCount += 1;
+  }
+  const blacksheepPoints = room.turnOrder.length - correctVoterCount;
+  room.addPoints(room.blacksheepId, blacksheepPoints);
+  pointsAwarded.push({ nickname: room.nicknameOf(room.blacksheepId), points: blacksheepPoints });
+  return pointsAwarded;
+}
+
+// สถิติเป็นข้อมูลรอง — เขียนไม่สำเร็จก็ไม่ควรทำให้เกมที่กำลังเล่นอยู่พัง
+async function persistOutcome(room, eliminatedId, outcome) {
+  const blacksheepWon = outcome === 'blacksheep_win_survived';
+  try {
+    await gameRepository.recordRound({
+      gameId: room.gameId,
+      roundNumber: room.roundNumber,
+      entityPairId: room.entityPairId,
+      playerCount: room.turnOrder.length,
+      blacksheepNickname: room.nicknameOf(room.blacksheepId),
+      eliminatedNickname: eliminatedId ? room.nicknameOf(eliminatedId) : null,
+      outcome,
+    });
+
+    await Promise.all(
+      room.turnOrder.map((id) => {
+        const isBlacksheep = id === room.blacksheepId;
+        return playerRepository.upsertStats(room.nicknameOf(id), {
+          won: isBlacksheep ? blacksheepWon : !blacksheepWon,
+          wasBlacksheep: isBlacksheep,
+          blacksheepWon,
+          isGuest: !room.players.get(id)?.userId,
+        });
+      })
+    );
+  } catch (err) {
+    logger.error('Failed to persist round outcome:', err.message);
+  }
+}
+
+// ผู้เล่นออกจากห้องกลางรอบ (ห้องยังมีคนพอเล่นต่อ) — คืน side effect ที่ชั้น realtime ต้องกระจายต่อ
+function handlePlayerRemoved(room, pid) {
+  if (room.status === ROOM_STATUS.CLUE) {
+    const wasCurrentTurn = currentTurnId(room) === pid;
+    const removedIndex = room.turnOrder.indexOf(pid);
+    room.turnOrder = room.turnOrder.filter((id) => id !== pid);
+    if (!wasCurrentTurn && removedIndex !== -1 && removedIndex < room.currentTurnIndex) {
+      room.currentTurnIndex -= 1;
+    }
+    handleTurnIndexWrap(room);
+
+    if (room.status === ROOM_STATUS.VOTING) {
+      // ตาสุดท้ายในเฟสให้คำใบ้หลุดออกไป ข้ามไปเฟสโหวตทันที
+      return { cluePhaseJustEnded: true };
+    }
+    return { cluePhaseUpdate: true };
+  }
+
+  if (room.status === ROOM_STATUS.VOTING) {
+    room.turnOrder = room.turnOrder.filter((id) => id !== pid);
+    room.votes.delete(pid);
+    return { votingNowComplete: room.turnOrder.length > 0 && room.votes.size >= room.turnOrder.length };
+  }
+
+  if (room.status === ROOM_STATUS.REVEAL) {
+    room.readyPlayers.delete(pid);
+    return { readyNowComplete: room.readyPlayers.size >= room.playerCount() };
+  }
+
+  return {};
+}
+
+module.exports = {
+  REVEAL_STATUS,
+  startRound,
+  currentTurnId,
+  submitClue,
+  skipTurn,
+  skipOwnTurn,
+  submitVote,
+  resolveRound,
+  handlePlayerRemoved,
+};

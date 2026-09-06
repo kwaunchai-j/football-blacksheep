@@ -1,0 +1,26 @@
+{
+  "name": "football-blacksheep-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Backend (REST API + Socket.IO realtime) ของเกมแกะดำธีมฟุตบอล",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "db:init": "node scripts/db-init.js",
+    "db:seed": "node scripts/db-seed.js"
+  },
+  "dependencies": {
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "express-rate-limit": "^8.6.2",
+    "google-auth-library": "^9.15.0",
+    "helmet": "^8.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "nanoid": "^3.3.18",
+    "pg": "^8.12.0",
+    "socket.io": "^4.7.5"
+  }
+}
