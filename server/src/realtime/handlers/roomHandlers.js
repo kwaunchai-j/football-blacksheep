@@ -13,6 +13,7 @@ const {
 } = require('../socketContext');
 const { GameError } = require('../../shared/errors');
 const walletRepository = require('../../db/repositories/walletRepository');
+const guestPassStore = require('../../ads/guestPassStore');
 const { env } = require('../../config/env');
 const { generateSecretToken } = require('../../game/random');
 
@@ -21,22 +22,27 @@ const { generateSecretToken } = require('../../game/random');
 function registerRoomHandlers(ctx, socket) {
   socket.on(
     CLIENT_EVENTS.CREATE_ROOM,
-    safeHandler(socket, async ({ nickname: rawNickname, pid: rawPid, mode, clueRounds } = {}) => {
+    safeHandler(socket, async ({ nickname: rawNickname, pid: rawPid, mode, clueRounds, roomPass } = {}) => {
       const nickname = sanitizeNickname(rawNickname);
       const pid = sanitizePid(rawPid);
       if (!nickname) throw new GameError('กรุณาใส่ชื่อเล่น');
       if (!pid) throw new GameError('เซสชันไม่ถูกต้อง กรุณารีเฟรชหน้า');
-      // สร้างห้องเสียเหรียญ ต้องล็อกอินด้วย Google ก่อน (guest เข้าร่วมห้องคนอื่นได้ฟรี แต่สร้างเองไม่ได้)
+      // สร้างห้องมีต้นทุนเสมอ แต่จ่ายได้สองทาง: สมาชิกจ่ายด้วยเหรียญ, guest จ่ายด้วยการดูโฆษณา 1 คลิป
+      // (บัตรผ่านที่แลกมาจากโฆษณา — ดู ads/guestPassStore.js) การเข้าร่วมห้องคนอื่นยังฟรีทั้งสองแบบ
       // ต้อง await ให้ session ถอดคุกกี้เสร็จก่อนเสมอ — ถ้าอ่าน socket.data.user ตรงๆ อาจยังไม่เซ็ต
       // ถ้า event นี้มาถึงไวกว่า query DB ตอน connect (โดยเฉพาะหลัง reconnectSocket() ตอนเพิ่งล็อกอิน)
       const user = await socket.data.userReady;
       const userId = user?.id ?? null;
-      if (!userId) throw new GameError('กรุณาเข้าสู่ระบบด้วย Google ก่อนสร้างห้อง');
 
       // reference ต้องไม่ซ้ำต่อการสร้างห้อง "หนึ่งครั้ง" — pid อยู่ถาวรใน localStorage ของ client
       // ถ้าใช้ pid เป็น reference ตรงๆ จะหักเหรียญได้แค่ครั้งแรกในชีวิตของ pid นั้น (ตัวกันซ้ำใน
       // coin_transactions ตาม UNIQUE(reason, reference) จะมองว่าเป็นการหักซ้ำตลอดไป)
-      const { balance } = await walletRepository.debit(userId, env.coins.roomCost, 'room_create', generateSecretToken(16));
+      let balance = null;
+      if (userId) {
+        ({ balance } = await walletRepository.debit(userId, env.coins.roomCost, 'room_create', generateSecretToken(16)));
+      } else {
+        guestPassStore.consumePass({ pid, pass: roomPass });
+      }
 
       const { room, rejoinToken } = ctx.rooms.createRoom({
         pid,
@@ -153,7 +159,16 @@ function registerRoomHandlers(ctx, socket) {
       ctx.timers.clear(TIMER.DISCONNECT, code, pid);
       socket.leave(code);
       socket.data.roomCode = null;
-      await roomFlow.applyRemovalOutcome(ctx, code, ctx.rooms.removePlayer(code, pid));
+      const outcome = ctx.rooms.removePlayer(code, pid);
+      await roomFlow.applyRemovalOutcome(ctx, code, outcome);
+
+      // คู่ขนานกับการคืนเหรียญให้สมาชิก (ดู roomFlow.applyRemovalOutcome): guest ที่สร้างห้องด้วย
+      // การดูโฆษณาแล้วปิดห้องทิ้งก่อนเริ่มเกม ควรได้สิทธิ์คืนแทนที่จะต้องดูโฆษณาใหม่
+      // ทำที่นี่ไม่ใช่ใน flow เพราะบัตรผ่านใหม่เป็นความลับที่ส่งให้เจ้าตัวคนเดียว — ต้องมี socket ของคนที่ออก
+      // (กรณีเน็ตหลุดจนเกิน grace period จึงไม่คืนให้ ซึ่งตรงกับกติกา "จบเซสชัน guest แล้วไม่เหลืออะไร")
+      if (outcome?.deleted && outcome.refundEligible && !outcome.creatorUserId && outcome.creatorPid === pid) {
+        socket.emit(SERVER_EVENTS.GUEST_PASS_RESTORED, { pass: guestPassStore.grantPass(pid) });
+      }
     })
   );
 

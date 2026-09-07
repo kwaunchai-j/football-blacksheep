@@ -35,6 +35,7 @@ const SERVER_EVENTS = {
   ROUND_ABORTED: 'roundAborted',
   BACK_TO_LOBBY: 'backToLobby',
   READY_PROGRESS: 'readyProgress',
+  GUEST_PASS_RESTORED: 'guestPassRestored',
   // โหมดแกะดำ
   GAME_STARTED: 'gameStarted',
   CLUE_SUBMITTED: 'clueSubmitted',

@@ -123,6 +123,7 @@ class RoomManager {
         removedPlayer,
         refundEligible: room.roundNumber === 0,
         creatorUserId: room.creatorUserId,
+        creatorPid: room.creatorPid,
       };
     }
 

@@ -14,6 +14,13 @@ const logger = require('./shared/logger');
 function createApp() {
   const app = express();
 
+  // ต้องตั้งก่อน middleware ที่อ่าน req.ip ทุกตัว (rate limiter, ตั๋วโฆษณาที่บันทึก IP)
+  // ค่าเริ่มต้น 0 = ไม่เชื่อ X-Forwarded-For เลย ปลอดภัยเมื่อรันตรงๆ ไม่มี proxy หน้า
+  // (ถ้าเชื่อทั้งที่ไม่มี proxy ใครก็ปลอม header นี้เพื่อหนี rate limit ได้)
+  // ตั้ง TRUST_PROXY ให้เท่าจำนวนชั้น proxy จริงตอน deploy ไม่งั้น limiter จะเห็น IP ของ proxy
+  // เหมือนกันหมด = ผู้ใช้ทุกคนใช้โควตาถังเดียวกัน
+  app.set('trust proxy', env.trustProxy);
+
   // crossOriginEmbedderPolicy/crossOriginResourcePolicy ปิดไว้ เพราะเสิร์ฟรูป/ไฟล์ static ให้หน้าอื่น embed ได้ปกติ
   // CSP default ของ helmet (script-src/connect-src/frame-src 'self') บล็อกปุ่ม Google Sign-In
   // (สคริปต์ accounts.google.com/gsi/client + XHR + iframe ยืนยันตัวตนของมัน) ต้องเปิดเฉพาะโดเมนนี้เพิ่ม

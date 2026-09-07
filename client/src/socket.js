@@ -41,6 +41,18 @@ export function clearSession() {
   localStorage.removeItem('fbs_room');
 }
 
+// สิทธิ์สร้างห้องของ guest ที่แลกมาจากการดูโฆษณา — เก็บไว้ข้ามการรีเฟรชหน้า
+// ไม่งั้นเผลอกด F5 ระหว่างนั้นทีเดียว โฆษณาที่ดูไปทั้งคลิปก็สูญเปล่า
+// (ฝั่ง server ผูกบัตรผ่านใบนี้กับ pid ที่อยู่ใน localStorage เดียวกันอยู่แล้ว)
+export function saveGuestRoomPass(pass) {
+  if (pass) localStorage.setItem('fbs_guest_pass', pass);
+  else localStorage.removeItem('fbs_guest_pass');
+}
+
+export function loadGuestRoomPass() {
+  return localStorage.getItem('fbs_guest_pass');
+}
+
 const GUEST_ADJECTIVES = ['ลึกลับ', 'ไม่ระบุตัว', 'จรจัด', 'มาเยือน', 'นิรนาม'];
 
 // guest ไม่พิมพ์ชื่อเอง — ระบบสุ่มให้ (ยังไม่ได้ยืนยันรูปแบบกับ BA เป็นทางการ ใช้ค่านี้ไปพลางก่อน)

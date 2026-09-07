@@ -1,8 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
-import { Card, Input, Button, Typography, Space, Segmented, Tag } from 'antd';
-import { PlusCircleOutlined, LoginOutlined, LogoutOutlined } from '@ant-design/icons';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Card, Input, Button, Typography, Space, Segmented, Tag, message } from 'antd';
+import { PlusCircleOutlined, LoginOutlined, LogoutOutlined, PlayCircleOutlined } from '@ant-design/icons';
 import { useGameActions, useGameState } from '../GameContext';
 import { fetchAuthConfig, loginWithGoogle, renderGoogleButton } from '../auth';
+import {
+  fetchAdConfig,
+  requestAdTicket,
+  claimAdReward,
+  requestGuestRoomTicket,
+  claimGuestRoomPass,
+} from '../wallet';
+import RewardedAdModal from '../components/RewardedAdModal';
 import { generateGuestNickname } from '../socket';
 import { NEON_GOLD, NEON_GREEN, NEON_BLUE, NEON_PINK } from '../theme';
 
@@ -42,9 +50,59 @@ function GoogleSignInButton() {
   return <div ref={containerRef} />;
 }
 
+// ตัวเลือกโหมด + จำนวนรอบใบ้ ใช้ร่วมกันทั้งทางของสมาชิกและทางของ guest
+function RoomOptions({ gameMode, setGameMode, clueRounds, setClueRounds }) {
+  return (
+    <>
+      <Text style={{ color: 'rgba(255,255,255,0.7)' }}>เลือกโหมดเกม</Text>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
+        {GAME_MODES.map((m) => {
+          const selected = gameMode === m.value;
+          return (
+            <div
+              key={m.value}
+              className="selectable-card"
+              onClick={() => setGameMode(m.value)}
+              style={{
+                cursor: 'pointer',
+                borderRadius: 14,
+                padding: '14px 10px',
+                textAlign: 'center',
+                border: `2px solid ${selected ? m.color : 'rgba(255,255,255,0.12)'}`,
+                background: selected ? `${m.color}22` : 'rgba(255,255,255,0.03)',
+                boxShadow: selected ? `0 0 20px -4px ${m.color}` : 'none',
+              }}
+            >
+              <div style={{ fontSize: 28 }}>{m.emoji}</div>
+              <div style={{ fontWeight: 700, color: '#fff', marginTop: 4 }}>{m.label}</div>
+              <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)', marginTop: 4 }}>{m.desc}</div>
+            </div>
+          );
+        })}
+      </div>
+
+      {gameMode === 'blacksheep' && (
+        <>
+          <Text style={{ color: 'rgba(255,255,255,0.7)' }}>จำนวนรอบใบ้ (ก่อนเปิดโหวต)</Text>
+          <Segmented
+            block
+            value={clueRounds}
+            onChange={setClueRounds}
+            options={[
+              { label: '3 รอบ', value: 3 },
+              { label: '5 รอบ', value: 5 },
+              { label: '7 รอบ', value: 7 },
+            ]}
+          />
+        </>
+      )}
+    </>
+  );
+}
+
 export default function HomeScreen() {
-  const { createRoom, joinRoom } = useGameActions();
-  const { user, authChecked } = useGameState();
+  const { createRoom, joinRoom, setCoins, setGuestRoomPass } = useGameActions();
+  const { user, authChecked, guestRoomPass, pid } = useGameState();
   const [tab, setTab] = useState('create');
   const [gameMode, setGameMode] = useState('blacksheep');
   const [clueRounds, setClueRounds] = useState(3);
@@ -52,15 +110,52 @@ export default function HomeScreen() {
   const [joinCode, setJoinCode] = useState('');
   const [joinNickname, setJoinNickname] = useState('');
   const [guestNickname, setGuestNickname] = useState(generateGuestNickname);
+  const [adConfig, setAdConfig] = useState(null);
+  const [adPurpose, setAdPurpose] = useState(null); // null | 'coins' | 'guest-room'
 
   useEffect(() => {
     if (user) setCreateNickname((prev) => prev || user.displayName);
   }, [user]);
 
+  useEffect(() => {
+    fetchAdConfig()
+      .then(setAdConfig)
+      .catch(() => setAdConfig(null));
+  }, []);
+
+  // provider = null แปลว่าปิดระบบโฆษณาไว้ ต้องซ่อนทุกปุ่มที่พาไปทางตัน
+  const adsAvailable = Boolean(adConfig?.provider);
+
+  const requestTicket = useCallback(
+    () => (adPurpose === 'coins' ? requestAdTicket() : requestGuestRoomTicket(pid)),
+    [adPurpose, pid]
+  );
+
+  const claimTicket = useCallback(
+    (ticket) => (adPurpose === 'coins' ? claimAdReward(ticket) : claimGuestRoomPass(pid, ticket)),
+    [adPurpose, pid]
+  );
+
+  const handleAdSuccess = (result) => {
+    if (adPurpose === 'coins') {
+      setCoins(result.balance);
+      message.success(`ได้รับ ${result.coins} เหรียญ (คงเหลือ ${result.balance})`);
+    } else {
+      setGuestRoomPass(result.pass);
+      message.success('ได้สิทธิ์สร้างห้องแล้ว กดสร้างห้องได้เลย');
+    }
+    setAdPurpose(null);
+  };
+
   const handleCreate = () => {
     const nickname = createNickname.trim();
     if (!nickname) return;
     createRoom(nickname, gameMode, gameMode === 'blacksheep' ? clueRounds : undefined);
+  };
+
+  // guest ไม่พิมพ์ชื่อเอง — ใช้ชื่อที่ระบบสุ่มให้ (กติกาเดียวกับตอนเข้าร่วมห้อง)
+  const handleGuestCreate = () => {
+    createRoom(guestNickname, gameMode, gameMode === 'blacksheep' ? clueRounds : undefined);
   };
 
   const handleJoin = () => {
@@ -89,7 +184,19 @@ export default function HomeScreen() {
             <Text style={{ color: '#fff' }}>
               👋 {user.displayName} <Tag color="gold">{user.coins} เหรียญ</Tag>
             </Text>
-            <GameActionsLogout />
+            <Space size={8}>
+              {adsAvailable && (
+                <Button
+                  size="small"
+                  icon={<PlayCircleOutlined />}
+                  onClick={() => setAdPurpose('coins')}
+                  style={{ borderColor: NEON_GOLD, color: NEON_GOLD }}
+                >
+                  ดูโฆษณา +{adConfig.coins}
+                </Button>
+              )}
+              <GameActionsLogout />
+            </Space>
           </Space>
         </Card>
       )}
@@ -112,56 +219,58 @@ export default function HomeScreen() {
             // รอเช็ค /api/auth/me ให้จบก่อน — กันจอกระพริบ "ต้องเข้าสู่ระบบก่อน" ให้คนที่ล็อกอินค้างอยู่แล้วเห็นแวบนึงทุกครั้ง
             <div style={{ padding: '24px 0' }} />
           ) : !user ? (
-            <Space direction="vertical" size={12} style={{ width: '100%', alignItems: 'center', padding: '12px 0' }}>
-              <Text style={{ color: 'rgba(255,255,255,0.7)', textAlign: 'center' }}>
-                ต้องเข้าสู่ระบบด้วย Google ก่อนถึงจะสร้างห้องได้ (เข้าร่วมห้องคนอื่นได้ฟรีโดยไม่ต้องล็อกอิน)
-              </Text>
-              <GoogleSignInButton />
+            <Space direction="vertical" style={{ width: '100%' }} size={12}>
+              <RoomOptions
+                gameMode={gameMode}
+                setGameMode={setGameMode}
+                clueRounds={clueRounds}
+                setClueRounds={setClueRounds}
+              />
+
+              <Space align="center" style={{ width: '100%', justifyContent: 'space-between' }}>
+                <Text style={{ color: 'rgba(255,255,255,0.7)' }}>
+                  สร้างในชื่อ <Text strong style={{ color: NEON_GOLD }}>{guestNickname}</Text>
+                </Text>
+                <Button size="small" onClick={() => setGuestNickname(generateGuestNickname())}>
+                  สุ่มชื่อใหม่
+                </Button>
+              </Space>
+
+              {!adsAvailable ? (
+                <Text style={{ color: 'rgba(255,255,255,0.7)', textAlign: 'center' }}>
+                  ตอนนี้ต้องเข้าสู่ระบบด้วย Google ก่อนถึงจะสร้างห้องได้ (เข้าร่วมห้องคนอื่นได้ฟรีโดยไม่ต้องล็อกอิน)
+                </Text>
+              ) : guestRoomPass ? (
+                <Button type="primary" size="large" block onClick={handleGuestCreate} style={{ color: '#04140a' }}>
+                  สร้างห้องใหม่ (ใช้สิทธิ์จากโฆษณา)
+                </Button>
+              ) : (
+                <Button
+                  size="large"
+                  block
+                  icon={<PlayCircleOutlined />}
+                  onClick={() => setAdPurpose('guest-room')}
+                  style={{ borderColor: NEON_GOLD, color: NEON_GOLD }}
+                >
+                  ดูโฆษณา 1 คลิป เพื่อสร้างห้องฟรี
+                </Button>
+              )}
+
+              <Space direction="vertical" size={8} style={{ width: '100%', alignItems: 'center', paddingTop: 4 }}>
+                <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12, textAlign: 'center' }}>
+                  หรือเข้าสู่ระบบด้วย Google เพื่อใช้เหรียญสร้างห้อง เก็บสถิติ และขึ้นกระดานผู้นำ
+                </Text>
+                <GoogleSignInButton />
+              </Space>
             </Space>
           ) : (
             <Space direction="vertical" style={{ width: '100%' }} size={12}>
-              <Text style={{ color: 'rgba(255,255,255,0.7)' }}>เลือกโหมดเกม</Text>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
-                {GAME_MODES.map((m) => {
-                  const selected = gameMode === m.value;
-                  return (
-                    <div
-                      key={m.value}
-                      className="selectable-card"
-                      onClick={() => setGameMode(m.value)}
-                      style={{
-                        cursor: 'pointer',
-                        borderRadius: 14,
-                        padding: '14px 10px',
-                        textAlign: 'center',
-                        border: `2px solid ${selected ? m.color : 'rgba(255,255,255,0.12)'}`,
-                        background: selected ? `${m.color}22` : 'rgba(255,255,255,0.03)',
-                        boxShadow: selected ? `0 0 20px -4px ${m.color}` : 'none',
-                      }}
-                    >
-                      <div style={{ fontSize: 28 }}>{m.emoji}</div>
-                      <div style={{ fontWeight: 700, color: '#fff', marginTop: 4 }}>{m.label}</div>
-                      <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)', marginTop: 4 }}>{m.desc}</div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {gameMode === 'blacksheep' && (
-                <>
-                  <Text style={{ color: 'rgba(255,255,255,0.7)' }}>จำนวนรอบใบ้ (ก่อนเปิดโหวต)</Text>
-                  <Segmented
-                    block
-                    value={clueRounds}
-                    onChange={setClueRounds}
-                    options={[
-                      { label: '3 รอบ', value: 3 },
-                      { label: '5 รอบ', value: 5 },
-                      { label: '7 รอบ', value: 7 },
-                    ]}
-                  />
-                </>
-              )}
+              <RoomOptions
+                gameMode={gameMode}
+                setGameMode={setGameMode}
+                clueRounds={clueRounds}
+                setClueRounds={setClueRounds}
+              />
 
               <Input
                 size="large"
@@ -216,6 +325,15 @@ export default function HomeScreen() {
           </Space>
         )}
       </Card>
+
+      <RewardedAdModal
+        open={adPurpose !== null}
+        purpose={adPurpose}
+        onCancel={() => setAdPurpose(null)}
+        onSuccess={handleAdSuccess}
+        requestTicket={requestTicket}
+        claimReward={claimTicket}
+      />
     </Space>
   );
 }

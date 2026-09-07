@@ -12,8 +12,10 @@ class Room {
     this.mode = mode; // 'blacksheep' | 'quiz' | 'whoami' — คงที่ตลอดอายุห้อง เลือกตอนสร้างห้อง
     this.hostId = hostId;
     // คนละตัวกับ hostId — hostId ย้ายไปคนอื่นได้ตอนหัวห้องออก (ดู RoomManager.removePlayer)
-    // แต่ creatorUserId ต้องคงที่ตลอดอายุห้อง ใช้ตัดสินใจตอนคืนเหรียญถ้าห้องถูกทิ้งก่อนเริ่มเกม
+    // แต่สองค่านี้ต้องคงที่ตลอดอายุห้อง ใช้ตัดสินใจตอนคืนค่าสร้างห้องถ้าห้องถูกทิ้งก่อนเริ่มเกม
+    // (สมาชิกได้เหรียญคืน, guest ได้สิทธิ์ที่แลกมาจากโฆษณาคืน จึงต้องรู้ pid ของคนสร้างด้วย)
     this.creatorUserId = hostUserId;
+    this.creatorPid = hostId;
     this.createdAt = Date.now();
     // pid -> { nickname, rejoinToken, userId }
     // rejoinToken = ความลับที่ส่งให้เจ้าตัวคนเดียวตอนเข้าห้อง ใช้ยืนยันตัวตนตอนกลับเข้าห้อง

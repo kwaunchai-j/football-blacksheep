@@ -4,12 +4,16 @@ const entityRoutes = require('./entityRoutes');
 const entityPairRoutes = require('./entityPairRoutes');
 const quizQuestionRoutes = require('./quizQuestionRoutes');
 const authRoutes = require('./authRoutes');
+const walletRoutes = require('./walletRoutes');
+const adRoutes = require('./adRoutes');
 
 // แผนผัง REST API ทั้งหมดของระบบอยู่ในไฟล์นี้ไฟล์เดียว
 const router = Router();
 
 router.get('/health', (req, res) => res.json({ status: 'ok', uptime: process.uptime() }));
 router.use('/auth', authRoutes);
+router.use('/wallet', walletRoutes);
+router.use('/ads', adRoutes);
 router.use('/leaderboard', leaderboardRoutes);
 router.use('/entities', entityRoutes);
 router.use('/entity-pairs', entityPairRoutes);
