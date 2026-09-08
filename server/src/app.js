@@ -1,6 +1,9 @@
 const fs = require('fs');
 const express = require('express');
 const cors = require('cors');
+// helmet ประกาศชนิดไว้แบบ ESM (default export) ทำให้ tsc มองว่า require() ได้ namespace ที่เรียกไม่ได้
+// ทั้งที่ตัว CJS จริงคือฟังก์ชัน — เป็นปัญหาของ declaration ไม่ใช่ของโค้ดนี้ จึงตัดชนิดทิ้งที่จุดเดียว
+/** @type {any} */
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
 const apiRoutes = require('./api/routes');

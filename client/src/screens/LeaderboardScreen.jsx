@@ -5,6 +5,7 @@ import { useGameActions } from '../GameContext';
 const { Title } = Typography;
 const MEDALS = ['🥇', '🥈', '🥉'];
 
+/** @type {import('antd').TableProps<any>['columns']} */
 const COLUMNS = [
   {
     title: '#',

@@ -50,6 +50,10 @@ class TooManyRequestsError extends AppError {
 // เหรียญไม่พอ — แยกออกมาเป็นชนิดของตัวเองเพราะ client ต้องรู้ว่าให้เด้งหน้าเติมเหรียญ
 // (ไม่ใช่แค่โชว์ข้อความ error เฉยๆ) และ 402 สื่อความหมายนี้ตรงตัว
 class InsufficientCoinsError extends AppError {
+  /**
+   * @param {string} message
+   * @param {{ required?: number, balance?: number }} [details]
+   */
   constructor(message, { required, balance } = {}) {
     super(message, 402);
     this.code = 'INSUFFICIENT_COINS';

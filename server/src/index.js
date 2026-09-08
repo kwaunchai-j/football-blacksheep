@@ -33,14 +33,14 @@ function registerShutdownHooks(server, io) {
       // ปิด socket.io ก่อนเสมอ — ไม่งั้น WebSocket connection ที่ยังต่ออยู่จะกัน server.close()
       // ไม่ให้ callback ทำงานเลย (Node ไม่ตัด connection ที่เปิดค้างให้เองตอน .close())
       await new Promise((resolve) => io.close(resolve));
-      await new Promise((resolve) => {
+      await /** @type {Promise<void>} */ (new Promise((resolve) => {
         server.close(resolve);
         // เผื่อ keep-alive connection ธรรมดา (เช่น REST client) ที่ไม่ยอมปิดเองภายในเวลาอันควร
         setTimeout(() => {
           server.closeAllConnections?.();
           resolve();
         }, 5000);
-      });
+      }));
 
       try {
         await closePool();

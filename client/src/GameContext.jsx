@@ -728,7 +728,6 @@ export function GameProvider({ children }) {
     socket.emit('leaveRoom');
     clearSession();
     dispatch({ type: 'LEAVE_ROOM' });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const goLeaderboard = useCallback(() => dispatch({ type: 'GO_LEADERBOARD' }), []);

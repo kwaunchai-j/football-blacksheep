@@ -3,8 +3,9 @@ import { Progress } from 'antd';
 import { NEON_GREEN, NEON_GOLD, NEON_PINK } from '../theme';
 
 // นาฬิกานับถอยหลังแบบวงแหวน สีจะไล่จากเขียว -> ทอง -> ชมพู ตามเวลาที่เหลือ (ยิ่งใกล้หมดเวลายิ่งเข้ม)
-export default function CountdownRing({ deadline, totalMs, size = 72, label }) {
-  const [remainingMs, setRemainingMs] = useState(Math.max(0, deadline - Date.now()));
+export default function CountdownRing({ deadline, totalMs, size = 72, label = null }) {
+  // lazy initializer: Date.now() ต้องไม่ถูกเรียกระหว่าง render (ไม่งั้นค่าเริ่มต้นต่างกันทุกครั้งที่ React ลอง render ซ้ำ)
+  const [remainingMs, setRemainingMs] = useState(() => Math.max(0, deadline - Date.now()));
 
   useEffect(() => {
     setRemainingMs(Math.max(0, deadline - Date.now()));

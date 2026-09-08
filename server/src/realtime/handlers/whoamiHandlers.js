@@ -7,7 +7,7 @@ const { safeHandler, requireSocketSession } = require('../socketContext');
 function registerWhoamiHandlers(ctx, socket) {
   socket.on(
     CLIENT_EVENTS.WHOAMI_ASK_QUESTION,
-    safeHandler(socket, async ({ targetId, question } = {}) => {
+    safeHandler(socket, async ({ targetId, question } = /** @type {{ targetId?: string, question?: string }} */ ({})) => {
       const { code, pid } = requireSocketSession(socket);
       const room = ctx.rooms.requireRoom(code);
       whoamiMode.askQuestion(room, pid, targetId, question);

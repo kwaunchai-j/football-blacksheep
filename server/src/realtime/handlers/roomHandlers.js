@@ -22,7 +22,8 @@ const { generateSecretToken } = require('../../game/random');
 function registerRoomHandlers(ctx, socket) {
   socket.on(
     CLIENT_EVENTS.CREATE_ROOM,
-    safeHandler(socket, async ({ nickname: rawNickname, pid: rawPid, mode, clueRounds, roomPass } = {}) => {
+    safeHandler(socket, async ({ nickname: rawNickname, pid: rawPid, mode, clueRounds, roomPass } =
+      /** @type {{ nickname?: string, pid?: string, mode?: string, clueRounds?: number, roomPass?: string }} */ ({})) => {
       const nickname = sanitizeNickname(rawNickname);
       const pid = sanitizePid(rawPid);
       if (!nickname) throw new GameError('กรุณาใส่ชื่อเล่น');
@@ -67,7 +68,8 @@ function registerRoomHandlers(ctx, socket) {
 
   socket.on(
     CLIENT_EVENTS.JOIN_ROOM,
-    safeHandler(socket, async ({ code, nickname: rawNickname, pid: rawPid } = {}) => {
+    safeHandler(socket, async ({ code, nickname: rawNickname, pid: rawPid } =
+      /** @type {{ code?: string, nickname?: string, pid?: string }} */ ({})) => {
       const nickname = sanitizeNickname(rawNickname);
       const pid = sanitizePid(rawPid);
       if (!nickname) throw new GameError('กรุณาใส่ชื่อเล่น');
@@ -95,7 +97,8 @@ function registerRoomHandlers(ctx, socket) {
   );
 
   // ไม่ใช้ safeHandler เพราะฝั่ง client รอ event rejoinFailed เป็นการเฉพาะ (ไม่ใช่ gameError ทั่วไป)
-  socket.on(CLIENT_EVENTS.REJOIN_ROOM, ({ code, pid: rawPid, rejoinToken } = {}) => {
+  socket.on(CLIENT_EVENTS.REJOIN_ROOM, ({ code, pid: rawPid, rejoinToken } =
+    /** @type {{ code?: string, pid?: string, rejoinToken?: string }} */ ({})) => {
     const pid = sanitizePid(rawPid);
     const roomCode = sanitizeRoomCode(code);
     if (!pid || !roomCode || !rejoinToken) {

@@ -2,6 +2,7 @@ const { Server } = require('socket.io');
 const RoomManager = require('../game/RoomManager');
 const { TimerRegistry } = require('./timers');
 const registerRoomHandlers = require('./handlers/roomHandlers');
+const { registerRateLimit } = require('./rateLimit');
 const registerBlacksheepHandlers = require('./handlers/blacksheepHandlers');
 const registerQuizHandlers = require('./handlers/quizHandlers');
 const registerWhoamiHandlers = require('./handlers/whoamiHandlers');
@@ -32,6 +33,10 @@ function createRealtimeServer(httpServer) {
       socket.data.user = null;
       return null;
     });
+
+    // ต้องมาก่อน handler ทุกตัว: middleware ของ socket ทำงานกับทุก packet ที่เข้ามา
+    // ไม่ว่าจะมี handler รออยู่หรือไม่ (ดู realtime/rateLimit.js)
+    registerRateLimit(socket);
 
     registerRoomHandlers(ctx, socket);
     registerBlacksheepHandlers(ctx, socket);

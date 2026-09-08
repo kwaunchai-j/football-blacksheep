@@ -1,4 +1,4 @@
-const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const { TooManyRequestsError } = require('../../shared/errors');
 
 // ทุก limiter ในระบบรวมไว้ที่ไฟล์นี้ที่เดียว จะได้เห็นภาพรวมว่าอะไรถูกจำกัดแค่ไหน
@@ -7,6 +7,9 @@ const { TooManyRequestsError } = require('../../shared/errors');
 // ถ้า deploy หลัง reverse proxy ต้องตั้ง TRUST_PROXY ให้ตรงจำนวนชั้น (ดู config/env.js)
 // ไม่งั้น express จะเห็น IP ของ proxy เหมือนกันหมด = ผู้ใช้ทุกคนใช้โควตาร่วมถังเดียว
 
+/**
+ * @param {{ windowMs: number, limit: number, message: string, keyGenerator?: (req: any) => string }} options
+ */
 function createLimiter({ windowMs, limit, message, keyGenerator }) {
   return rateLimit({
     windowMs,
@@ -57,14 +60,8 @@ const adRewardLimiter = createLimiter({
   message: 'ขอรับเหรียญจากโฆษณาถี่เกินไป กรุณารอสักครู่',
 });
 
-// เปิดห้อง = เสียเหรียญจริง ถ้าปล่อยให้ยิงรัวได้จะหักเหรียญพลาดได้ง่ายตอนเน็ตกระตุก
-// ipKeyGenerator จัดการ IPv6 ให้ถูกต้อง (นับเป็น /64 ไม่ใช่รายที่อยู่) — อย่าเขียน req.ip เองตรงๆ
-const roomCreateLimiter = createLimiter({
-  windowMs: 60 * 1000,
-  limit: 10,
-  message: 'สร้างห้องถี่เกินไป กรุณารอสักครู่',
-  keyGenerator: (req) => (req.user ? `user:${req.user.id}` : ipKeyGenerator(req.ip)),
-});
+// การสร้างห้องไม่ได้อยู่ที่นี่: มันเกิดบน socket ไม่ใช่ HTTP route — เพดานของมันอยู่ที่ realtime/rateLimit.js
+// (เคยมี roomCreateLimiter เขียนไว้ตรงนี้แต่ไม่เคยถูกใช้เลย เพราะ express ครอบช่องทาง socket ไม่ได้)
 
 module.exports = {
   apiLimiter,
@@ -72,5 +69,4 @@ module.exports = {
   adminLimiter,
   paymentLimiter,
   adRewardLimiter,
-  roomCreateLimiter,
 };
