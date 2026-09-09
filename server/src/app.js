@@ -27,10 +27,18 @@ function createApp() {
   // crossOriginEmbedderPolicy/crossOriginResourcePolicy ปิดไว้ เพราะเสิร์ฟรูป/ไฟล์ static ให้หน้าอื่น embed ได้ปกติ
   // CSP default ของ helmet (script-src/connect-src/frame-src 'self') บล็อกปุ่ม Google Sign-In
   // (สคริปต์ accounts.google.com/gsi/client + XHR + iframe ยืนยันตัวตนของมัน) ต้องเปิดเฉพาะโดเมนนี้เพิ่ม
+  //
+  // COOP ต้องเป็น same-origin-allow-popups ห้ามใช้ค่า default ของ helmet (same-origin):
+  // ปุ่ม Google Sign-In เปิด popup ไป accounts.google.com แล้วส่ง id_token กลับด้วย
+  // window.opener.postMessage — COOP: same-origin ตัดสาย opener ของ popup ข้ามโดเมนทิ้ง ทำให้ opener
+  // เป็น null ฝั่ง Google โยน "Cannot read properties of null (reading 'postMessage')" ที่หน้า
+  // accounts.google.com/gsi/transform แล้วค้างเป็นหน้าขาวถาวร โดยที่ฝั่งเราไม่เห็น error อะไรเลย
+  // same-origin-allow-popups ยังกันหน้าอื่นเปิดเราแล้วถือ opener ไว้เหมือนเดิม ต่างกันแค่ popup ที่เราเปิดเอง
   app.use(
     helmet({
       crossOriginEmbedderPolicy: false,
       crossOriginResourcePolicy: false,
+      crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
       contentSecurityPolicy: {
         // ต้องใช้ชื่อ directive แบบ dash-case ให้ตรงกับที่ getDefaultDirectives() คืนมา
         // (ผสม scriptSrc แบบ camelCase เข้าไปด้วยจะกลายเป็นคนละ key แล้ว helmet โยน "duplicate directive")

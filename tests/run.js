@@ -13,6 +13,7 @@ const SUITES = [
   { file: 'socket-ratelimit.test.js', needsDb: false, name: 'เพดานความถี่บน socket' },
   { file: 'socket-ratelimit-extra.test.js', needsDb: false, name: 'เพดานความถี่ — เคสขอบ' },
   { file: 'shutdown.test.js', needsDb: false, name: 'เส้นทางปิดเซิร์ฟเวอร์' },
+  { file: 'security-headers.test.js', needsDb: false, name: 'header ที่ปุ่ม Google Sign-In ต้องพึ่ง (COOP/CSP)' },
   { file: 'coins-regression.test.js', needsDb: true, name: 'regression เหรียญ/ตั๋ว/บัตรผ่าน/เกมเต็มรอบ' },
 ];
 
