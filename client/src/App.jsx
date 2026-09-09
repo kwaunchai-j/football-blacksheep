@@ -12,7 +12,7 @@ import QuizRevealScreen from './screens/QuizRevealScreen';
 import QuizFinishedScreen from './screens/QuizFinishedScreen';
 import WhoamiTurnScreen from './screens/WhoamiTurnScreen';
 import WhoamiRevealScreen from './screens/WhoamiRevealScreen';
-import { NEON_PINK } from './theme';
+import { DANGER } from './theme';
 
 const SCREENS = {
   home: HomeScreen,
@@ -37,7 +37,7 @@ export default function App() {
   const confirmLeave = () => {
     Modal.confirm({
       title: 'ออกจากห้องนี้?',
-      icon: <ExclamationCircleFilled style={{ color: NEON_PINK }} />,
+      icon: <ExclamationCircleFilled style={{ color: DANGER }} />,
       content: 'คุณจะออกจากห้องและกลับไปหน้าแรก ถ้ากำลังเล่นอยู่รอบนี้จะดำเนินต่อไปโดยไม่มีคุณ',
       okText: 'ออกจากห้อง',
       okButtonProps: { danger: true },
@@ -53,12 +53,13 @@ export default function App() {
           <span className="ball">⚽</span> แกะดำฟุตบอล
         </h1>
         <Space>
+          {/* ghost = พื้นโปร่งตัวอักษรขาว ออกแบบมาสำหรับพื้นมืด — บนพื้นครีมของธีมใหม่มันจมหายไปเลย */}
           {inRoom && (
-            <Button ghost danger icon={<LogoutOutlined />} onClick={confirmLeave}>
+            <Button danger icon={<LogoutOutlined />} onClick={confirmLeave}>
               ออกจากห้อง
             </Button>
           )}
-          <Button ghost icon={<TrophyOutlined />} onClick={goLeaderboard}>
+          <Button icon={<TrophyOutlined />} onClick={goLeaderboard}>
             ตารางคะแนน
           </Button>
         </Space>

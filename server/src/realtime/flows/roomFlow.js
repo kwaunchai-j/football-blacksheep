@@ -5,7 +5,6 @@ const quizFlow = require('./quizFlow');
 const whoamiFlow = require('./whoamiFlow');
 const { clearReadyTimer } = require('./readyFlow');
 const { MIN_PLAYERS, RECONNECT_GRACE_MS } = require('../../game/constants');
-const playerRepository = require('../../db/repositories/playerRepository');
 const walletRepository = require('../../db/repositories/walletRepository');
 const { generateSecretToken } = require('../../game/random');
 const { env } = require('../../config/env');
@@ -38,13 +37,8 @@ async function finalizeDisconnect(ctx, code, pid) {
 async function applyRemovalOutcome(ctx, code, outcome) {
   if (!outcome) return;
 
-  // ปิด session ของ guest จริงแล้ว (ออกเอง หรือหลุดเกิน grace period) — ลบ record ชั่วคราวทิ้งตามที่ตกลงไว้
-  // ทำก่อนเช็ค outcome.room เพราะห้องอาจถูกลบไปแล้วถ้าเป็นคนสุดท้ายที่ออก แต่ก็ยังต้อง cleanup guest ได้
-  if (outcome.removedPlayer && !outcome.removedPlayer.userId) {
-    playerRepository
-      .deleteGuestPlayer(outcome.removedPlayer.nickname)
-      .catch((err) => logger.error('ลบ record ของ guest ไม่สำเร็จ:', err.message));
-  }
+  // เดิมตรงนี้ลบ record สถิติชั่วคราวของ guest ทิ้งตอนปิด session — ไม่ต้องทำแล้ว
+  // เพราะสถิติผูกกับบัญชี (user_id) guest จึงไม่เคยถูกเขียนลง DB ตั้งแต่แรก ไม่มีอะไรให้เก็บกวาด
 
   // ห้องถูกทิ้งทั้งที่ยังไม่มีใครเริ่มเกมสักรอบ — คืนเหรียญค่าสร้างห้องให้คนสร้าง (ยืนยันกับผู้ใช้แล้ว)
   if (outcome.deleted && outcome.refundEligible && outcome.creatorUserId) {

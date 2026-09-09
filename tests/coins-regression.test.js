@@ -67,7 +67,8 @@ async function post(port, path, body, cookie) {
 
 const createdUserIds = [];
 const createdPids = [];
-const TEST_NICKNAMES = ['เจ้าบ้าน', 'ผู้เล่นสอง', 'ผู้เล่นสาม', 'แขกหนึ่ง'];
+// เดิมมี TEST_NICKNAMES ไว้ลบแถวใน players ตอน cleanup — ตารางนั้นถูกยกเลิกแล้ว และสถิติฤดูกาล
+// ถูกลบตาม users เองด้วย ON DELETE CASCADE จึงไม่มีอะไรต้องเก็บกวาดด้วยชื่อเล่นอีก
 
 (async () => {
   const server = http.createServer(createApp());
@@ -232,16 +233,30 @@ const TEST_NICKNAMES = ['เจ้าบ้าน', 'ผู้เล่นสอ
   check('เกมจริงยิง event ต่ำกว่าเพดาน 120/นาที มาก', Math.max(host.eventCounter, p2.eventCounter, p3.eventCounter) < 40,
     `สูงสุด ${Math.max(host.eventCounter, p2.eventCounter, p3.eventCounter)}`);
 
-  // ── 10) record ของ guest ถูกลบตอนออก ────────────────────────────────────
-  console.log('\n[10] ลบ record ของ guest ตอนออกจากห้อง');
-  const guestRowBefore = await query('select is_guest from players where nickname=$1', ['ผู้เล่นสอง']);
-  check('guest มีแถวใน players ระหว่างเล่น และ is_guest = true', guestRowBefore.rowCount === 1 && guestRowBefore.rows[0].is_guest === true, JSON.stringify(guestRowBefore.rows));
+  // ── 10) สถิติผูกกับบัญชี ไม่ใช่ชื่อเล่น ──────────────────────────────────
+  // เดิมข้อนี้ยืนยันว่า guest มีแถวใน players แล้วถูกลบตอนออก — ตารางนั้นถูกยกเลิกไปแล้ว
+  // (สถิติย้ายไป player_season_stats ที่คีย์ด้วย user_id + season_id) ข้อนี้จึงกลับด้าน:
+  // guest ต้องไม่มีสถิติที่ไหนเลยตั้งแต่แรก และของสมาชิกต้องลงฤดูกาลที่เปิดอยู่
+  console.log('\n[10] สถิติผูกกับบัญชี ไม่ใช่ชื่อเล่น');
+  const seasonRow = await query('select id from seasons where ended_at is null');
+  check('มีฤดูกาลเปิดอยู่ 1 ฤดูกาลพอดี', seasonRow.rowCount === 1, `เจอ ${seasonRow.rowCount} แถว`);
+
+  const hostStats = await query(
+    'select games_played, games_won from player_season_stats where user_id=$1 and season_id=$2',
+    [createdUserIds[0], seasonRow.rows[0]?.id]
+  );
+  check('สถิติของสมาชิกลงที่ (user_id, season_id) จริง',
+    hostStats.rowCount === 1 && hostStats.rows[0].games_played >= 1, JSON.stringify(hostStats.rows));
+
+  const guestStatCount = async () => (await query(
+    'select count(*)::int c from player_season_stats s join users u on u.id = s.user_id where u.display_name = $1',
+    ['ผู้เล่นสอง']
+  )).rows[0].c;
+  check('guest ไม่มีสถิติเลย (ไม่ใช่เขียนแล้วลบ แต่ไม่เคยเขียน)', (await guestStatCount()) === 0, 'ต้องเป็น 0');
+
   p2.emit('leaveRoom');
   await sleep(800);
-  const guestRowAfter = await query('select 1 from players where nickname=$1', ['ผู้เล่นสอง']);
-  check('ออกจากห้องแล้ว record ของ guest ถูกลบจริง', guestRowAfter.rowCount === 0, `เหลือ ${guestRowAfter.rowCount} แถว`);
-  const hostRow = await query('select is_guest from players where nickname=$1', ['เจ้าบ้าน']);
-  check('แถวของสมาชิกยังอยู่ และ is_guest = false', hostRow.rowCount === 1 && hostRow.rows[0].is_guest === false, JSON.stringify(hostRow.rows));
+  check('guest ออกจากห้องแล้วก็ยังไม่มีสถิติ', (await guestStatCount()) === 0, 'ต้องเป็น 0 ทั้งก่อนและหลังออก');
 
   for (const s of [host, g1, p2, p3]) s.close();
   server.close();
@@ -249,7 +264,6 @@ const TEST_NICKNAMES = ['เจ้าบ้าน', 'ผู้เล่นสอ
 
   // ── cleanup ─────────────────────────────────────────────────────────────
   console.log('\n[cleanup] ลบข้อมูลทดสอบ');
-  await query('delete from players where nickname = any($1::text[])', [TEST_NICKNAMES]);
   await query('delete from coin_transactions where user_id = any($1::bigint[])', [createdUserIds]);
   await query('delete from ad_reward_tickets where user_id = any($1::bigint[])', [createdUserIds]);
   await query('delete from users where id = any($1::bigint[])', [createdUserIds]);
@@ -262,7 +276,6 @@ const TEST_NICKNAMES = ['เจ้าบ้าน', 'ผู้เล่นสอ
 })().catch(async (e) => {
   console.error('ล้มระหว่างเทสต์:', e);
   try {
-    await query('delete from players where nickname = any($1::text[])', [TEST_NICKNAMES]);
     await query('delete from coin_transactions where user_id = any($1::bigint[])', [createdUserIds]);
     await query('delete from ad_reward_tickets where user_id = any($1::bigint[])', [createdUserIds]);
     await query('delete from users where id = any($1::bigint[])', [createdUserIds]);

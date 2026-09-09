@@ -6,8 +6,10 @@ const logger = require('../src/shared/logger');
 const MIGRATIONS_DIR = path.join(__dirname, '..', 'src', 'db', 'migrations');
 
 // เรียงตามลำดับการรัน: schema.sql รีเซ็ตตารางเกม (ข้อมูลเดิมหาย)
-// ส่วน monetization.sql เป็น IF NOT EXISTS ล้วน จึงรันซ้ำได้โดยข้อมูลสมาชิก/เหรียญไม่หาย
-const MIGRATIONS = ['schema.sql', 'monetization.sql'];
+// ส่วน monetization.sql กับ profile-frames.sql เป็น IF NOT EXISTS/IF EXISTS ล้วน จึงรันซ้ำได้
+// โดยข้อมูลสมาชิก/เหรียญ/สถิติฤดูกาล/กรอบไม่หาย
+// profile-frames.sql ต้องอยู่หลัง monetization.sql เพราะอ้างถึงตาราง users กับ coin_transactions
+const MIGRATIONS = ['schema.sql', 'monetization.sql', 'profile-frames.sql'];
 
 async function main() {
   for (const file of MIGRATIONS) {

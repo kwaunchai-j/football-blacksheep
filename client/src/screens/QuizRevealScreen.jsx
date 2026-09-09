@@ -1,15 +1,15 @@
 import { Card, Typography, List, Space } from 'antd';
 import { CheckCircleFilled, CloseCircleFilled } from '@ant-design/icons';
 import { useGameState } from '../GameContext';
-import { NEON_GREEN, NEON_PINK, NEON_GOLD, NEON_BLUE } from '../theme';
+import { SUCCESS, HIGHLIGHT, INFO, DANGER, SURFACE_ALT, INK, INK_SUBTLE, ON_SOLID } from '../theme';
 
 const { Title, Text } = Typography;
 
 const CHOICE_META = {
-  a: { color: NEON_GREEN, label: 'A' },
-  b: { color: NEON_GOLD, label: 'B' },
-  c: { color: NEON_PINK, label: 'C' },
-  d: { color: NEON_BLUE, label: 'D' },
+  a: { color: SUCCESS, label: 'A' },
+  b: { color: HIGHLIGHT, label: 'B' },
+  c: { color: DANGER, label: 'C' },
+  d: { color: INFO, label: 'D' },
 };
 
 const MEDALS = ['🥇', '🥈', '🥉'];
@@ -24,11 +24,11 @@ export default function QuizRevealScreen() {
 
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
-      <Card className="glow-card accent-green">
+      <Card className="panel tone-accent">
         <Text type="secondary">
           ข้อ {quizReveal.questionIndex + 1} / {quizReveal.totalQuestions}
         </Text>
-        <Title level={4} style={{ color: '#fff', marginTop: 4 }}>
+        <Title level={4} style={{ color: INK, marginTop: 4 }}>
           {quizReveal.question}
         </Title>
         <div
@@ -45,7 +45,7 @@ export default function QuizRevealScreen() {
         >
           <span
             style={{
-              width: 24, height: 24, borderRadius: 6, background: correctMeta.color, color: '#04140a',
+              width: 24, height: 24, borderRadius: 6, background: correctMeta.color, color: ON_SOLID,
               fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13,
             }}
           >
@@ -57,22 +57,22 @@ export default function QuizRevealScreen() {
         </div>
       </Card>
 
-      <Card className="glow-card accent-gold">
-        <Text strong style={{ color: '#fff' }}>ผลข้อนี้</Text>
+      <Card className="panel tone-highlight">
+        <Text strong style={{ color: INK }}>ผลข้อนี้</Text>
         <List
           style={{ marginTop: 8 }}
           dataSource={sortedResults}
           renderItem={(r) => (
-            <List.Item style={{ borderColor: 'rgba(255,255,255,0.08)' }}>
+            <List.Item style={{ borderColor: SURFACE_ALT }}>
               <Space>
                 {r.correct ? (
-                  <CheckCircleFilled style={{ color: NEON_GREEN }} />
+                  <CheckCircleFilled style={{ color: SUCCESS }} />
                 ) : (
-                  <CloseCircleFilled style={{ color: NEON_PINK }} />
+                  <CloseCircleFilled style={{ color: DANGER }} />
                 )}
                 <Text>{r.nickname}</Text>
               </Space>
-              <Text strong style={{ color: r.correct ? NEON_GREEN : 'rgba(255,255,255,0.4)' }}>
+              <Text strong style={{ color: r.correct ? SUCCESS : INK_SUBTLE }}>
                 {r.correct ? `+${r.points}` : '0'} แต้ม
               </Text>
             </List.Item>
@@ -80,18 +80,18 @@ export default function QuizRevealScreen() {
         />
       </Card>
 
-      <Card className="glow-card accent-blue">
-        <Text strong style={{ color: '#fff' }}>คะแนนสะสม</Text>
+      <Card className="panel tone-info">
+        <Text strong style={{ color: INK }}>คะแนนสะสม</Text>
         <List
           style={{ marginTop: 8 }}
           dataSource={quizReveal.scoreboard}
           renderItem={(row, i) => (
-            <List.Item style={{ borderColor: 'rgba(255,255,255,0.08)' }}>
+            <List.Item style={{ borderColor: SURFACE_ALT }}>
               <Space>
                 <span style={{ fontSize: 16, width: 22, display: 'inline-block' }}>{MEDALS[i] || `#${i + 1}`}</span>
                 <Text>{row.nickname}</Text>
               </Space>
-              <Text strong style={{ color: NEON_GOLD }}>{row.points} แต้ม</Text>
+              <Text strong style={{ color: HIGHLIGHT }}>{row.points} แต้ม</Text>
             </List.Item>
           )}
         />

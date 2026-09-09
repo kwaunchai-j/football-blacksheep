@@ -215,11 +215,11 @@ async function persistOutcome(room, eliminatedId, outcome) {
     await Promise.all(
       room.turnOrder.map((id) => {
         const isBlacksheep = id === room.blacksheepId;
-        return playerRepository.upsertStats(room.nicknameOf(id), {
+        // guest (ไม่มี userId) ไม่มีสถิติ — upsertStats คืนทันทีเมื่อ userId เป็น null
+        return playerRepository.upsertStats(room.players.get(id)?.userId, {
           won: isBlacksheep ? blacksheepWon : !blacksheepWon,
           wasBlacksheep: isBlacksheep,
           blacksheepWon,
-          isGuest: !room.players.get(id)?.userId,
         });
       })
     );

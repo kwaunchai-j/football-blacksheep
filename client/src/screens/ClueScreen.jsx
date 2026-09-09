@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Card, Typography, Progress, Input, Button, Timeline, Space, Tag } from 'antd';
 import { SoundOutlined, StepForwardOutlined } from '@ant-design/icons';
 import { useGameState, useGameActions } from '../GameContext';
-import { NEON_GOLD, NEON_GREEN } from '../theme';
 import CountdownRing from '../components/CountdownRing';
+import { SUCCESS, HIGHLIGHT, INK_MUTED, BORDER } from '../theme';
 
 const { Text, Paragraph } = Typography;
 
@@ -24,17 +24,17 @@ export default function ClueScreen() {
   const percent = Math.round(((clue.roundNumber - 1) / clue.roundsRequired) * 100);
 
   return (
-    <Card className={`glow-card ${clue.isYourTurn ? 'accent-gold' : 'accent-green'}`}>
+    <Card className={`panel ${clue.isYourTurn ? 'tone-highlight' : 'tone-accent'}`}>
       <Text type="secondary">หมวด: {clue.category}</Text>
       <div style={{ margin: '8px 0 12px' }}>
-        <Text style={{ display: 'block', marginBottom: 6, color: 'rgba(255,255,255,0.7)' }}>คำของคุณ</Text>
+        <Text style={{ display: 'block', marginBottom: 6, color: INK_MUTED }}>คำของคุณ</Text>
         <span className="word-reveal">{clue.yourWord}</span>
       </div>
       <Paragraph type="secondary">
         พูดคำใบ้สั้นๆ ที่เกี่ยวกับคำของคุณ โดยไม่พูดคำนั้นตรงๆ (ถ้าคุณเป็นแกะดำ ให้ฟังคนอื่นแล้วเดาให้เนียนที่สุด!)
       </Paragraph>
 
-      <Progress percent={percent} showInfo={false} strokeColor={NEON_GREEN} trailColor="rgba(255,255,255,0.08)" style={{ marginBottom: 4 }} />
+      <Progress percent={percent} showInfo={false} strokeColor={SUCCESS} trailColor={BORDER} style={{ marginBottom: 4 }} />
       <Paragraph type="secondary" style={{ marginBottom: 16 }}>
         รอบใบ้ที่ {clue.roundNumber} / {clue.roundsRequired}
       </Paragraph>
@@ -63,7 +63,7 @@ export default function ClueScreen() {
               onPressEnter={handleSubmit}
               autoFocus
             />
-            <Button type="primary" size="large" onClick={handleSubmit} style={{ color: '#04140a' }}>
+            <Button type="primary" size="large" onClick={handleSubmit}>
               ส่งคำใบ้
             </Button>
           </Space.Compact>
@@ -77,7 +77,7 @@ export default function ClueScreen() {
         style={{ maxHeight: 260, overflowY: 'auto', paddingTop: 8 }}
         items={clue.clues.map((c, i) => ({
           key: i,
-          color: c.skipped ? 'gray' : NEON_GOLD,
+          color: c.skipped ? 'gray' : HIGHLIGHT,
           children: (
             <>
               <Text strong>{c.nickname}:</Text> {c.clue}

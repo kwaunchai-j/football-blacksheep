@@ -16,7 +16,7 @@
 |---|---|---|---|---|
 | 1 | Blocker (production) | ไม่มีทางได้เหรียญ/สิทธิ์สร้างห้องบน production เลย — ทางเดียวที่มีคือโฆษณา และ provider ที่แจกรางวัลได้จริงมีแค่ `mock` ซึ่งถูกบังคับปิดบน production (GAM ยังไม่มี SSV ดู `security.md` #3, Omise ยังไม่ได้ทำ) | `server/src/ads/adRewardService.js#requireProvider` | เปิด |
 | 2 | Blocker (production) | `ADMIN_KEY` ปัจจุบันยาว 14 ตัว < เกณฑ์ 16 ตัว → server จะ `process.exit(1)` ตั้งแต่บูตบน production | `.env`, `server/src/config/env.js#FATAL_IN_PRODUCTION` | **ปิด (2026-09-09)** — ตรวจ `.env` จริงแล้ว: `ADMIN_KEY` 32 ตัว, `JWT_SECRET` 48 ตัว ผ่านเกณฑ์ทั้งคู่ (ข้อนี้ค้างสถานะเก่าไว้ ทั้งที่ security.md #1 บันทึกการหมุนคีย์ไปตั้งแต่ 2026-09-08) |
-| 3 | Blocker (production) | `GOOGLE_CLIENT_ID` ยังว่าง → บูต production ไม่ผ่านเช่นกัน และล็อกอิน Google ยังไม่เคยถูกรันจริงสักครั้ง | `.env` | เปิด (รอผู้ใช้สร้าง OAuth client) |
+| 3 | Blocker (production) | `GOOGLE_CLIENT_ID` ยังว่าง → บูต production ไม่ผ่านเช่นกัน และล็อกอิน Google ยังไม่เคยถูกรันจริงสักครั้ง | `.env` | **ปิด (2026-09-10)** — ล็อกอิน Google สำเร็จจริงแล้วทั้งเส้น หลังแก้ #15 (COOP) · หลักฐาน: `GET /api/auth/me` คืน `200` พร้อม `displayName` และ `coins: 4` (โบนัสสมัคร 3 + โฆษณา 1) แปลว่า `verifyIdToken` → สร้าง user → เซ็น JWT → cookie ทำงานครบเส้น · ประวัติเดิม: **ลดระดับ (2026-09-09)** — ผู้ใช้สร้าง OAuth client แล้ว ค่าถูกย้ายจาก `.env.example` (ที่ขึ้น git) มาไว้ใน `.env` ตัวจริง (73 ตัวอักษร) · ยืนยันด้วยการรันจริง: `validateEnv` บน `NODE_ENV=production` ผ่านครบทุกด่านแล้ว (ไม่ `exit(1)`), บูต dev ไม่มี warning `GOOGLE_CLIENT_ID` อีก, และ `GET /api/auth/config` คืนค่า client id ให้ฝั่ง client จริง · **ครึ่งที่ยังเปิด**: การล็อกอิน Google ทั้งเส้น (ปุ่ม GIS → `POST /api/auth/google` → `verifyIdToken`) **ยังไม่เคยถูกรันจริงสักครั้ง** ต้องมีคนกดล็อกอินจริงบนเบราว์เซอร์ และ OAuth client ต้องตั้ง Authorized JavaScript origin ให้ครอบ `http://localhost:3000` ไม่งั้น GIS ตอบ `origin_mismatch` — ดู Unverified Behaviour #1 |
 | 4 | Important | ไม่มีเอกสาร `requirement.md` / `design.md` / `plan.md` / `test-plan.md` — ทั้งฟีเจอร์นี้ถูกสร้างจากข้อตกลงปากเปล่าที่บันทึกไว้เท่านั้น (ผู้ใช้อนุมัติให้ข้าม chain โดยรู้ตัว) | Knowledge repo | เปิด ดู [Knowledge sync](#knowledge-sync--three-repo-mode) |
 | 5 | Important | ไม่มีชุดทดสอบอัตโนมัติในโปรเจกต์ และ `npm run lint` / `npm run typecheck` ที่ `.agent-team/config.yaml` ประกาศไว้ **ไม่มีอยู่จริง** ใน `package.json` | root `package.json` | **ปิด (2026-09-09, หลังแก้ตามผล QA)** — `npm test` มีจริงแล้ว (`tests/run.js` 3 ชุดที่ไม่ต้องใช้ DB, 27 เคส) และ `npm run test:db` เพิ่มชุด regression ที่ต้องมี Postgres (39 เคส) รวม **66/66 ผ่าน** · `static-analysis-gate.js` ของโปรเจกต์รายงาน **PASS ทุกด่าน** แล้ว · สถานะเดิมก่อนแก้: **ยังเปิด (แก้สถานะโดย QA)** — `lint` มีจริงและเป็นด่านจริง (0 error / 6 warning) · `typecheck` มีจริงแต่**ครอบไม่ครบ** ดู #10 · `npm test` ที่ config ประกาศไว้ยัง**ไม่มีสคริปต์** ทำให้ `static-analysis-gate.js` ของโปรเจกต์รายงาน `FAIL (repo) :: test` และด่านกลไกทั้งชุดยังไม่ผ่าน — DEV เขียนว่า "ครึ่งหนึ่งปิด" ซึ่งเกินจริงไปหนึ่งขั้น |
 | 6 | Minor | `roomCreateLimiter` และ `paymentLimiter` ถูกนิยามไว้แต่ไม่เคยถูกใช้ที่ไหนเลย — การสร้างห้องวิ่งผ่าน socket ซึ่ง express limiter ครอบไม่ถึง | `server/src/api/middlewares/rateLimiters.js` | **ปิด (ยืนยันโดย QA 2026-09-09)** — `roomCreateLimiter` ถูกลบจริง ไม่เหลือ reference ที่ไหน และ `realtime/rateLimit.js` ครอบ socket ได้จริง (17/17 + 7/7 ผ่าน) · **แต่ตัวแทนที่มีช่องโหว่ของตัวเอง ดู #11/#12 ซึ่งเป็นข้อใหม่ ไม่ใช่การเปิด #6 ซ้ำ** |
@@ -27,6 +27,7 @@
 | 11 | Important 🔒 Security gate | **เพดานต่อ IP บน socket หลบได้ทั้งหมดบน IPv6** — `clientIp()` คืนที่อยู่ดิบ ไม่ได้ย่อเป็น /64 ผู้ใช้ที่ได้ prefix /64 (ปกติของ IPv6 ทั่วไป) สลับที่อยู่ต้นทางได้ไม่จำกัด → `createRoom` 10/นาที และ `joinRoom` 60/นาที ไร้ผล · `roomCreateLimiter` ที่ถูกลบไปเคยใช้ `ipKeyGenerator` จัดการเรื่องนี้ พร้อมคอมเมนต์เตือนว่า "อย่าเขียน req.ip เองตรงๆ" | `server/src/realtime/rateLimit.js#clientKey` | **Fix-claimed (2026-09-09)** — `clientKey()` ย่อผ่าน `ipKeyGenerator` ของ express-rate-limit (ฟังก์ชันเดียวกับที่ limiter ฝั่ง HTTP ใช้) IPv6 ถูกย่อเป็น /56, IPv4 และ IPv4-mapped คงเดิม · มีเทสต์กันถอยหลังใน `tests/socket-ratelimit-extra.test.js` [G] · **ยังต้องให้ agent `security` เป็นคนปิด** เกี่ยวโดยตรงกับ `security.md` #5 |
 | 12 | Minor | **`leaveRoom` ถูกด่านความถี่ทิ้งเมื่อโควตาต่อการเชื่อมต่อเต็ม (120/นาที)** — พิสูจน์แล้วว่า server ไม่เคยเห็น event ผลตามมา: `guestPassRestored` ไม่ยิง → guest ที่จ่ายด้วยการดูโฆษณาเสียบัตรผ่านฟรี และผู้เล่นค้างในห้องฝั่ง server ทั้งที่ UI ออกไปแล้ว (`disconnect` เก็บกวาดให้ทีหลังจึงไม่ค้างถาวร) · เกมจริงยิงแค่ 3-4 event/คน/รอบ โอกาสชนเพดานจึงต่ำมาก | `server/src/realtime/rateLimit.js`, `server/src/realtime/handlers/roomHandlers.js#LEAVE_ROOM` | **ปิด (2026-09-09)** — `leaveRoom` ได้ถังของตัวเอง (`PER_SOCKET_EVENT_RULES`, 60/นาทีต่อการเชื่อมต่อ) การยิง event อื่นรัวๆ เบียดจนไม่เหลือโควตาไม่ได้อีก · เทสต์ [C] กลับด้านมายืนยันพฤติกรรมใหม่แล้ว |
 | 13 | Minor | **`socket.use` ทิ้ง packet โดยไม่เรียก `next` → ack/callback ของ packet นั้นไม่ถูกเรียกเลย** (พิสูจน์แล้ว) วันนี้ยังไม่กระทบเพราะ client ไม่ได้ใช้ ack สักจุด แต่เป็นกับดักของโค้ดที่จะเขียนต่อ | `server/src/realtime/rateLimit.js` | **ปิด (2026-09-09)** — บันทึกไว้เหนือ `socket.use` ตรงๆ ว่าถ้ามี event ที่ใช้ ack ต้องเรียก callback ตัวสุดท้ายของ args ด้วย error ที่จุดนั้น ไม่งั้น client ค้าง · เทสต์ [E] ยังยืนยันพฤติกรรมปัจจุบันไว้ |
+| 15 | Blocker (dev + production) | **`Cross-Origin-Opener-Policy: same-origin` (ค่า default ของ helmet) ทำให้ล็อกอิน Google ค้างเป็นหน้าขาวถาวร** — Google ส่ง id_token กลับด้วย `window.opener.postMessage` แต่ COOP ตัดสาย opener ของ popup ข้ามโดเมนทิ้ง | `server/src/app.js` | **ปิด (2026-09-10)** — ตั้งเป็น `same-origin-allow-popups` ยืนยันด้วย `curl -I` แล้ว + ตรึงด้วย `tests/security-headers.test.js` ดู [รอบแก้ COOP](#รอบแก้-coop--2026-09-10-dev-ยังไม่ใช่รอบ-qa) · **แต่ยังไม่มีใครล็อกอินสำเร็จจริงหลังแก้** |
 | 14 | Minor | **`.env.example` ถูกแก้ในรอบ 2026-09-09 แบบไม่มีใครบันทึก**: URL ของ Google Cloud console ถูกลบออกจากคอมเมนต์ เหลือ `# สร้างที่ — ใช้ตัวเดียวกัน…` ที่ไม่ชี้ไปไหน ทั้งที่เป็นทางเดียวที่บอกผู้ใช้ว่าจะไปสร้าง OAuth client ที่ไหน (Open Issue #3 รออยู่) | `.env.example:11` | **ปิด (2026-09-09)** — ผู้ใช้คืนค่า URL เองแล้ว ตรวจกับไฟล์จริง: บรรทัด 11 มี `https://console.cloud.google.com/apis/credentials` ครบ และ `git diff` สะอาด · หมายเหตุ: **ไม่ใช่การแก้ของรอบ DEV/QA**: `git diff` ยืนยันว่าเป็นการแก้ใน working tree จากนอกไปป์ไลน์ (HEAD ยังมี URL ครบ) จึงไม่แตะให้เพราะอาจตั้งใจ · กู้ค่าเดิมได้จาก HEAD — **เป็นการตัดสินใจของผู้ใช้ และเป็นคำสั่ง git ที่ผู้ใช้ต้องรันเอง** |
 
 ---
@@ -315,15 +316,121 @@ IPv6 → `/56`, IPv4 และ IPv4-mapped (`::ffff:x.x.x.x`) คงเดิม
 
 ---
 
+## รอบแก้ COOP — 2026-09-10 (DEV, ยังไม่ใช่รอบ QA)
+
+### #15 — `Cross-Origin-Opener-Policy: same-origin` ทำให้ล็อกอิน Google ค้างเป็นหน้าขาวถาวร
+
+**อาการที่ผู้ใช้เจอ**: กดปุ่ม Sign in with Google แล้ว popup ค้างขาวที่ `accounts.google.com/gsi/transform`
+ไล่หา 3 รอบไปทาง "ตั้งค่า OAuth ผิด" (origin, Branding, test users) ซึ่งผิดทางทั้งหมด
+
+**ที่ตัดออกไปแล้วด้วยหลักฐาน** (ไม่ใช่การเดา — ตรวจในเบราว์เซอร์จริง):
+- origin ผ่าน — ปุ่มเรนเดอร์ได้ และ console ไม่มี `[GSI_LOGGER] The given origin is not allowed` เลย
+- consent screen ผ่าน — account chooser ขึ้นชื่อแอป "football black sheep" จริง และยิงตรงไปที่
+  `/o/oauth2/v2/auth` ได้ `Error 400: redirect_uri_mismatch` (ถ้า Branding ไม่ครบจะเป็น
+  "OAuth configuration incomplete" แทน)
+- test users ผ่าน — ผู้ใช้ยืนยันว่าใส่ครบทั้งสองบัญชีแล้ว
+- `/gsi/transform` **ไม่ใช่ด่านล็อกอิน** แต่เป็นขั้นสุดท้าย *หลัง* เลือกบัญชีเสร็จ ที่ Google ส่ง
+  id_token กลับ — พิสูจน์จาก query ของ URL ที่ GIS เปิด: `redirect_uri=gis_transform` + `response_mode=form_post`
+
+**สาเหตุจริง**: บังคับให้ GIS เปิดเป็นแท็บแทน popup แล้วอ่าน console ของหน้า transform ได้ error ตรงๆ:
+`Uncaught TypeError: Cannot read properties of null (reading 'postMessage')` ที่ `transform_layer_library`
+— Google เรียก `window.opener.postMessage` แต่ `opener` เป็น `null` เพราะ **helmet ตั้ง
+`Cross-Origin-Opener-Policy: same-origin` ให้เองเป็นค่า default** ซึ่งตัดสาย opener ของ popup ข้ามโดเมนทิ้ง
+ยืนยันด้วย `curl -I` ว่า header นั้นมาจากเซิร์ฟเวอร์เราจริง
+
+**สิ่งที่แก้**: `server/src/app.js` ตั้ง `crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' }`
+พร้อมคอมเมนต์อธิบายว่าห้ามกลับไปใช้ค่า default — ยังกันหน้าอื่นเปิดเราแล้วถือ opener ไว้เหมือนเดิม
+ต่างกันแค่ popup ที่เราเปิดเอง · ยืนยันหลังรีสตาร์ท: header เป็น `same-origin-allow-popups` แล้ว
+
+**ด่านกันถอยหลัง**: `tests/security-headers.test.js` (ใหม่, ไม่ต้องใช้ DB, 4 เคส) ยิง request จริงเข้า
+`createApp()` แล้วตรวจ COOP + CSP ทั้งสาม directive ที่ปุ่ม Google ต้องพึ่ง — อาการนี้หน้าตาเหมือน
+"ตั้งค่า OAuth ผิด" ทุกประการและกินเวลาไล่หลายรอบ จึงตรึงไว้ด้วยเทสต์ ไม่ใช่แค่คอมเมนต์
+
+**ที่ยังไม่ได้ยืนยัน**: ยังไม่มีใครล็อกอินสำเร็จจริงหลังแก้ — `POST /api/auth/google` ยังไม่เคยมี request
+สักครั้งใน log การกดเลือกบัญชีเป็นสิ่งที่ผู้ใช้ต้องทำเอง Unverified Behaviour #1 จึงยังเปิดอยู่
+
+### Deterministic sweep ของรอบนี้
+`npm test` **4/4 ชุดผ่าน** (รวมชุดใหม่ 4 เคส) · `npm run lint` **0 error / 6 warning** (warning เดิมทั้งหมด
+ไม่มีตัวใหม่ ดู Open Issue #8) · `npm run typecheck` **สะอาด** · `npm run test:db` ยังไม่ได้รันรอบนี้
+(ไม่ได้แตะเส้นเหรียญ/ตั๋ว/เกม แตะแค่ header ชั้น express)
+
+---
+
+## รอบ redesign UI — 2026-09-10 (DEV, ยังไม่ใช่รอบ QA)
+
+ผู้ใช้สั่ง redesign: เลิกใช้นีออน · การ์ดเลือกเกมให้กดง่าย · โปรไฟล์ให้ดูทันสมัย · **โทนมืด**
+(ระหว่างรอบมีการเปลี่ยนใจจากโทนสว่างเป็นโทนมืด ยืนยันกับผู้ใช้ก่อนทำ ไม่ได้เดาเอง)
+
+**สิ่งที่เปลี่ยน** — งานสี/เลย์เอาต์ล้วน ไม่แตะตรรกะธุรกิจสักบรรทัด:
+- `theme.js` เปลี่ยนจาก `NEON_*` เป็น token เชิงความหมาย (`ACCENT`/`SUCCESS`/`HIGHLIGHT`/`INFO`/`DANGER`/`PLUM`
+  + `BG_BASE`/`SURFACE`/`SURFACE_ALT`/`BORDER` + `INK`/`INK_MUTED`/`INK_SUBTLE`/`ON_SOLID`) — สีถูกใช้บอกสถานะ
+  เท่านั้น ไม่ใช่ประดับ · เปลี่ยนโทนทั้งแอปคราวหน้าจึงแก้ที่ไฟล์เดียว ซึ่งพิสูจน์แล้วในรอบนี้เอง
+  (สลับสว่าง→มืดใช้การแก้ `theme.js` + ตัวแปรใน `index.css` เท่านั้น)
+- `index.css` ตัด `bgPulse` (พื้นหลังไล่สีนีออน 3 จุดที่ขยับตลอดเวลา), เงาเรืองแสงทุกจุด และ `text-shadow`
+  ทิ้ง · `.glow-card` → `.panel`, `.accent-*` → `.tone-*`
+- `HomeScreen` — การ์ดเลือกเกมเป็นแถวเต็มความกว้าง 3 ใบ (อีโมจิ + ชื่อ + จำนวนคน + คำอธิบายบรรทัดเดียว)
+  และเป็น `<button aria-pressed>` จริง แทน `<div onClick>` เดิมที่คีย์บอร์ดกดไม่ได้ · หัวเรื่อง
+  "ใครคือแกะดำ?" ถูกตัด (พูดถึงโหมดเดียวจากสามโหมด และดันการ์ดตกใต้ fold บนมือถือ)
+- **การ์ดโปรไฟล์ใหม่** — เดิมเป็นข้อความบรรทัดเดียวปนกับปุ่ม ใหม่: อวาตาร์ตัวอักษรแรกสีคงที่ต่อชื่อ
+  (ใช้ `colorForName` ตัวเดิม เพราะ `users` ไม่ได้เก็บรูปจาก Google) + ชื่อ/อีเมล + ยอดเหรียญตัวใหญ่
+  + ปุ่มแถวล่างเต็มความกว้าง
+- `App.jsx` เลิกใช้ `<Button ghost>` (ออกแบบมาสำหรับพื้นมืดโปร่ง ตอนอยู่ธีมสว่างชั่วคราวมันจมหายทั้งปุ่ม)
+
+**ยืนยันด้วยตาจริงแล้ว**: หน้าแรก (ทั้งตอนล็อกอินอยู่และการ์ดเลือกเกม) + หน้าตารางคะแนน
+**ยังไม่ได้ดูด้วยตา**: 9 หน้าจอระหว่างเล่นเกม — ดู Unverified Behaviour ข้อ 11
+
+### Deterministic sweep ของรอบนี้
+`npm test` **4/4 ชุดผ่าน** · `npm run lint` **0 error / 6 warning** (warning เดิมทั้งหมด ไม่มีตัวใหม่) ·
+`npm run typecheck` **สะอาด** · `npm run build` ผ่าน · `npm run test:db` ไม่ได้รัน (ไม่ได้แตะโค้ดฝั่ง server)
+
+---
+
+## รอบ schema รูปโปรไฟล์+กรอบ — 2026-09-10 (DEV, ยังไม่ใช่รอบ QA)
+
+**สถานะ: ทำเสร็จเฉพาะชั้นข้อมูล ยังไม่มี UI และยังไม่มี API ให้ใช้**
+
+**ด่าน schema confirmation ผ่านแล้ว** — ผู้ใช้ตอบว่า "ถ้าไม่มี error ก็เอา" จึงซ้อมรัน DDL ทั้งชุดกับฐานข้อมูลจริง
+ใน transaction แล้ว `ROLLBACK` (สคริปต์อยู่ใน scratchpad ของ session **ไม่ได้ commit**) ก่อนเขียนไฟล์จริง
+รอบซ้อมนั้นจับบั๊กใน DDL ของ DEV เองได้ 1 จุด: `CHECK (price_coins > 0)` ปล่อยกรอบที่ไม่มีราคาผ่านได้
+เพราะ `NULL > 0` ให้ผลเป็น `NULL` และ **CHECK ปล่อยผ่านเมื่อผลเป็น NULL** — แก้เป็น `IS NOT NULL AND > 0`
+แล้วซ้อมซ้ำจนกติกาทุกข้อถูกบังคับจริง (8 เคส ผ่านหมด)
+
+**ตารางใหม่**: `seasons` (+ unique index กันฤดูกาลเปิดซ้อน) · `player_season_stats` (คีย์ `user_id, season_id`) ·
+`frames` · `user_frames` (PK กันได้กรอบซ้ำ → แจกรางวัลซ้ำกี่ครั้งก็ปลอดภัย) · `users` เพิ่ม
+`avatar_kind`/`avatar_ref`/`equipped_frame_code` · `coin_transactions.reason` เพิ่ม `frame_purchase`
+
+**ตาราง `players` ถูกลบ** (ผู้ใช้อนุมัติ) — ตอนลบมี **0 แถว** ตรวจแล้ว · `schema.sql` เลิกสร้างมันแล้ว
+ไม่งั้น `db:init` จะสร้างกลับมาทุกครั้ง · `game_rounds` เก็บชื่อเล่นเป็น TEXT ไม่เคยมี FK มาที่ `players`
+
+**สิ่งที่ตามมา**: สถิติ guest ไม่ถูกเขียนลง DB อีกต่อไป (เดิมเขียนแล้วลบทิ้ง ไม่มีใครอ่าน) → `deleteGuestPlayer`
+ถูกลบทั้งฟังก์ชันและจุดเรียกใน `roomFlow.js` · ตารางคะแนนแสดง `display_name` จากบัญชี ไม่ใช่ชื่อเล่น
+· กับดักเดิมที่ guest ตั้งชื่อชนบัญชีจริงแล้วลบสถิติของจริงทิ้งได้ หายไปทั้งคลาส
+
+**migration รันจริงกับฐานข้อมูล local แล้ว** และรันซ้ำได้ (พิสูจน์โดยรันสองครั้ง ผลเหมือนเดิม) ·
+ฤดูกาลที่ 1 เปิดอัตโนมัติ · กรอบตั้งต้น 8 แบบ (6 ซื้อด้วยเหรียญ 30/80/200 · 2 จากอันดับ)
+**ราคาเป็น `(สมมติฐาน — ยังไม่ยืนยัน)`** ตามที่ผู้ใช้บอกให้ใช้ไปก่อน
+
+### Deterministic sweep ของรอบนี้
+`npm test` **4/4** · `npm run test:db` **40/40 ผ่าน 5/5 ชุด** (ข้อ 10 เขียนใหม่ให้ยืนยันพฤติกรรมใหม่:
+สถิติลงที่ `(user_id, season_id)` และ guest ไม่มีสถิติเลย) · `lint` **0 error / 6 warning** · `typecheck` สะอาด · `build` ผ่าน
+
+### ยังไม่ได้ทำ (ฟีเจอร์ยังใช้ไม่ได้จริง)
+เก็บ `payload.picture` จาก Google · ส่ง avatar/frame ไปกับ `playerList()` · `<PlayerAvatar>` ฝั่ง client ·
+หน้าเลือก preset/กรอบ · API ซื้อกรอบ (ต้องลง `coin_transactions` reason `frame_purchase` reference = `frame_code`) ·
+สคริปต์ปิดฤดูกาล + cron (ผู้ใช้เลือก cron แทนปุ่มแอดมิน — ยังไม่ได้ออกแบบว่าจะเป็น node-cron ในโปรเซส
+หรือ cron ของ OS เรียกสคริปต์ ซึ่งต่างกันตอนรันหลาย instance)
+
+---
+
 ## Unverified Behaviour — undeployed phases
 
 `devops` ต้องเอารายการนี้ให้ผู้ใช้อ่านก่อน deploy จริง — ทั้งหมดนี้ "อ่านโค้ดแล้วดูถูก" แต่ไม่เคยมีอะไรรันจริง:
 
-1. **ล็อกอินด้วย Google จริงทั้งเส้น** — `googleVerify.js` (`OAuth2Client.verifyIdToken`), `POST /api/auth/google`, และปุ่ม Google Identity Services ฝั่ง client ยังไม่เคยทำงานสักครั้ง เพราะยังไม่มี `GOOGLE_CLIENT_ID` การทดสอบทั้งหมดข้ามด่านนี้ด้วยการเรียก `authService.loginWithGoogle()` ตรงๆ แล้วเซ็น JWT เอง
+1. ~~**ล็อกอินด้วย Google จริงทั้งเส้น**~~ — **ยืนยันแล้ว 2026-09-10 ไม่อยู่ในรายการนี้อีกต่อไป**: ล็อกอินสำเร็จจริงบน `http://localhost:3000` หลังแก้ #15 · `GET /api/auth/me` คืน `200` + `coins: 4` · เหลือที่ยังไม่ยืนยันเฉพาะ **บนโดเมนจริง/https** ซึ่งรวมอยู่ในข้อ 5 และ 6 แล้ว
 2. **โฆษณาจริงของ Google Ad Manager** — โค้ดฝั่ง client ที่จะเรียก GAM ยังไม่มีเลย (กล่องโฆษณาตอนนี้เป็นกล่องจำลองล้วน) และฝั่ง server จงใจปฏิเสธ provider `gam` อยู่
 3. **การเติมเงิน Omise ทั้งระบบ** — มีแค่ schema (`payments`) กับ `coinPackages.js` ที่ยังไม่มีใคร import
 4. **พฤติกรรมเมื่อรันหลาย instance** — ทั้งห้องเกมและบัตรผ่านของ guest อยู่ในหน่วยความจำของ process เดียว
-5. **การบูตบน `NODE_ENV=production`** — ยังไม่เคยลอง และตอนนี้จะ exit ทันทีจาก Open Issue #3 (`GOOGLE_CLIENT_ID` ว่าง)
+5. **การบูตบน `NODE_ENV=production`** — **อัปเดต 2026-09-09**: `validateEnv` ผ่านครบทุกด่านบน `NODE_ENV=production` แล้ว (รันจริง ไม่ `exit(1)`) แต่ที่รันเป็นแค่ตัว validate ตัวเดียว **ยังไม่เคยบูตทั้งเซิร์ฟเวอร์บน production จริง** — เส้นทางที่ยังไม่เคยผ่าน: cookie `secure: true` (ข้อ 6), CORS จริง, การต่อ DB จาก production, และ `AD_MOCK_REWARDED` ที่ต้องปิด (ตอน dev เปิดอยู่) ซึ่งจะทำให้ไม่มีทางได้เหรียญเลยตาม Open Issue #1
 6. **cookie `secure: true`** (เปิดเองเมื่อ production) ยังไม่เคยถูกทดสอบบน https จริง
 7. **เพดานความถี่บน socket บนสภาพแวดล้อมจริง** — ที่ทดสอบไปทั้งหมดเป็น 127.0.0.1 บน process เดียว
    ยังไม่เคยรันบน IPv6 จริง (Open Issue #11 พิสูจน์ที่ระดับ `clientIp()` เท่านั้น), ยังไม่เคยรันหลัง reverse proxy
@@ -333,6 +440,12 @@ IPv6 → `/56`, IPv4 และ IPv4-mapped (`::ffff:x.x.x.x`) คงเดิม
 10. **ไม่มีอะไรรันตรรกะทางธุรกิจซ้ำได้เองเลย** — `npm test` ไม่มีสคริปต์ หลักฐาน 39/39 และ 17/17 ของรอบนี้
     มาจากสคริปต์ใน scratchpad ของ session ที่**ไม่ได้ commit** เข้าโปรเจกต์ ครั้งหน้าที่จะ deploy จึงไม่มีอะไรให้กดรันซ้ำ
     — `devops` ต้องแจ้งข้อนี้กับผู้ใช้ตรงๆ ก่อน deploy
+    · **อัปเดต 2026-09-10**: ข้อนี้แก้ไปแล้วบางส่วน — `npm test`/`npm run test:db` มีจริงและชุดทดสอบถูก commit
+    เข้า `tests/` แล้ว (ดู Open Issue #5) ที่ยังจริงอยู่คือไม่มีเทสต์ที่ครอบตรรกะเกมทั้งรอบแบบ end-to-end
+11. **9 หน้าจอระหว่างเล่นเกมยังไม่เคยถูกดูด้วยตาหลัง redesign 2026-09-10** — `Lobby`, `Clue`, `Voting`,
+    `Result`, `Question`, `QuizReveal`, `QuizFinished`, `WhoamiTurn`, `WhoamiReveal` ผ่านแค่ `typecheck`/`lint`/`build`
+    ซึ่งจับได้แต่ error ทางไวยากรณ์ ไม่ได้บอกว่าสีอ่านออกหรือเลย์เอาต์ไม่แตก · การตรวจต้องเปิดห้องแล้วเล่นจนจบรอบจริง
+    (ต้องใช้ผู้เล่นหลายคน + เสียเหรียญ) ยังไม่ได้ทำ
 
 ---
 
@@ -350,6 +463,8 @@ workspace นี้เป็น `role: dev` จึงเขียน `requiremen
 | 4 | `test-planner` | `test-plan.md` | จุดที่ E2E สองชุดนี้ครอบแล้ว vs. ที่ยังไม่ครอบ (ดู Unverified Behaviour) |
 | 5 | `project-manager` | 🔒 Security gate บนเฟสนี้ตอนสร้าง `plan.md` | เฟสนี้มี auth (Google OAuth + JWT cookie), ข้อมูลส่วนบุคคล (อีเมล/ชื่อจาก Google), เส้นทางจ่ายเงินที่กำลังจะมี (Omise) และ input จากภายนอกทั้ง HTTP และ socket — QA เพิ่มด่านนี้ได้อย่างเดียว ถอดไม่ได้ และมีเพียง agent `security` ที่ปิด finding ได้ |
 | 6 | `system-analyst` | บันทึกการตัดสินใจเรื่องการนับ IP ลง `design.md` | เพดานต่อ IP บน socket นับจากที่อยู่ดิบ ทำให้ (ก) IPv6 หลบได้ทั้งหมด — Open Issue #11 (ข) ผู้ใช้หลัง CGNAT ของเครือข่ายมือถือไทยใช้โควตาถังเดียวกันทั้งพวง ซึ่งของเดิม (`roomCreateLimiter`) เคยแยกด้วย key `user:<id>` เมื่อล็อกอินอยู่ แต่บน socket อ่าน user ตอนเชื่อมต่อไม่ได้ (เป็น promise) — ต้องตัดสินใจว่าจะยอมรับ หรือย้ายไปนับหลัง `userReady` |
+| 8 | `business-analyst` | กติกา **รูปโปรไฟล์ + กรอบ** (ผู้ใช้เคาะแล้ว 2026-09-10 ระหว่าง session — ยังไม่มีเอกสารรองรับ) | รูปโปรไฟล์: default = รูปจาก Google · เปลี่ยนเป็น preset ได้ · guest = ตัวอักษร `G` พื้นสีตามชื่อเล่น (`colorForName`) · **ผู้เล่นเห็นรูป/กรอบของกันและกันในห้อง** · กรอบได้ 2 ทาง: ซื้อด้วยเหรียญ (ราคาต่างกันรายกรอบ) และติด top 10 ตอนปิดฤดูกาล · ฤดูกาลยาว ~30 วัน ปิดแล้ว re-rank แจกกรอบให้ top 10 **เก็บถาวร** · ราคา `30/80/200` เหรียญ **(สมมติฐาน — ผู้ใช้บอกให้ใช้ไปก่อน จะตั้งใหม่ทีหลัง)** |
+| 9 | `system-analyst` | **ย้ายสถิติของสมาชิกจากชื่อเล่นไปผูกกับบัญชี** (ผู้ใช้เลือก "ทาง ข" 2026-09-10) | เดิม `players.nickname UNIQUE` เก็บสถิติแยกตามชื่อเล่น ไม่มี `user_id` เลย → ตอนปิดฤดูกาลระบบไม่รู้ว่าจะให้กรอบกับบัญชีไหน · ใหม่: สถิติสมาชิกผูก `(user_id, season_id)` · ผลพลอยได้: กับดัก guest ตั้งชื่อชนกับบัญชีจริง (มีคอมเมนต์เตือนไว้ที่ `playerRepository.js:12-15`) หายไปทั้งคลาส · สถิติตลอดชีพ = ผลรวมทุกฤดูกาล ไม่ต้องเก็บแยก |
 | 7 | `business-analyst` | ยืนยันตัวเลขทางธุรกิจที่ยังไม่มีใครยืนยัน | ห้อง 3 เหรียญ · โบนัสสมัคร 3 · โฆษณา 1 เหรียญ · โควตา 10 ครั้ง/24 ชม. · cooldown 60 วิ · เวลาดูขั้นต่ำ 5 วิ · บัตรผ่าน guest หมดอายุ 30 นาที — ทั้งหมดเป็นค่า default ในโค้ดที่ QA อ่านมาเอง ต้องกำกับ `(สมมติฐาน — ยังไม่ยืนยัน)` จนกว่าผู้ใช้จะยืนยัน |
 
 
@@ -363,5 +478,9 @@ workspace นี้เป็น `role: dev` จึงเขียน `requiremen
 
 | วันที่ | ผู้แก้ | สิ่งที่เปลี่ยน |
 |---|---|---|
+| 2026-09-10 | DEV session | redesign UI ตามคำสั่งผู้ใช้ (เลิกนีออน → โทนมืดนุ่มตา, การ์ดเลือกเกมใหม่, การ์ดโปรไฟล์ใหม่) · `theme.js` เปลี่ยนเป็น token เชิงความหมาย · เพิ่ม `## รอบ redesign UI` และ Unverified ข้อ 11 |
+| 2026-09-10 | DEV session | ปิด #3 และ Unverified #1: ล็อกอิน Google สำเร็จจริงทั้งเส้นหลังแก้ #15 (`/api/auth/me` → 200 + coins 4) |
+| 2026-09-10 | DEV session | เปิด/ปิด #15 ในรอบเดียว: `Cross-Origin-Opener-Policy: same-origin` (ค่า default ของ helmet) ตัด `window.opener` ทำให้ popup ล็อกอิน Google ค้างขาวถาวรที่ `gsi/transform` — แก้เป็น `same-origin-allow-popups` + เพิ่ม `tests/security-headers.test.js` · เพิ่ม `## รอบแก้ COOP — 2026-09-10` |
+| 2026-09-09 | DEV session | ตั้งค่า `GOOGLE_CLIENT_ID` ตัวจริง: ย้ายค่าที่ผู้ใช้วางไว้ใน `.env.example` (ไฟล์ที่ขึ้น git และมีช่องว่างนำหน้าค่า) ไปไว้ที่ `.env` แล้วคืน `.env.example` กลับเป็น placeholder ว่าง (`git diff` สะอาด) · #3 ลดระดับจาก Blocker เหลือ "รอกดล็อกอินจริงหนึ่งครั้ง" · อัปเดต Unverified #1 และ #5 |
 | 2026-09-09 | DEV session | แก้ตามผล QA: ปิด #10 (tsconfig ครอบ client + error 10 ข้อ), #12 (`leaveRoom` มีถังของตัวเอง), #13 (บันทึกเรื่อง ack), #5 ส่วนที่เหลือ (`npm test`/`npm run test:db` + ย้ายชุดทดสอบเข้า `tests/`) · #11 เป็น Fix-claimed รอ `security` · เพิ่ม `## รอบแก้ตามผล QA — 2026-09-09` |
 | 2026-09-09 | `qa-engineer` | เพิ่ม `## Verify round — 2026-09-09 (FULL)` ผล **⚠️ Partial** · ย้ายรอบ verify 2026-09-08 ลง `review/phase-1.md` แบบ verbatim · เปิด Open Issue #10-#14 · แก้สถานะ #5 (จาก "ครึ่งหนึ่งปิด" กลับเป็น "ยังเปิด" เพราะด่านกลไกทั้งชุดยัง FAIL ที่ `test`), #6 (ยืนยันปิด พร้อมชี้ว่าตัวแทนมีช่องโหว่ของตัวเอง), #8 (แก้เลขบรรทัดและจำนวน warning ให้ตรงกับ lint จริง) · เติม Unverified Behaviour ข้อ 7-10 · เติม Knowledge sync แถว 5-7 รวม 🔒 Security gate |

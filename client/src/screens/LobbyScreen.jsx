@@ -1,7 +1,7 @@
 import { Card, Typography, List, Avatar, Tag, Button, Space } from 'antd';
 import { UserOutlined, CrownOutlined } from '@ant-design/icons';
 import { useGameState, useGameActions } from '../GameContext';
-import { colorForName, NEON_GOLD } from '../theme';
+import { HIGHLIGHT, SURFACE_ALT, INK, colorForName, ON_SOLID, INK_SUBTLE } from '../theme';
 
 const { Title, Text, Paragraph } = Typography;
 const MIN_PLAYERS = 3;
@@ -20,9 +20,9 @@ export default function LobbyScreen() {
   const modeInfo = MODE_LABEL[mode] || MODE_LABEL.blacksheep;
 
   return (
-    <Card className="glow-card accent-green">
-      <Title level={3} style={{ color: '#fff' }}>
-        ห้อง: <Text code copyable style={{ fontSize: '1.1em', letterSpacing: 3, color: NEON_GOLD }}>{code}</Text>
+    <Card className="panel tone-accent">
+      <Title level={3} style={{ color: INK }}>
+        ห้อง: <Text code copyable style={{ fontSize: '1.1em', letterSpacing: 3, color: HIGHLIGHT }}>{code}</Text>
       </Title>
       <Space style={{ marginBottom: 8 }}>
         <Tag>{modeInfo.emoji} โหมด: {modeInfo.text}</Tag>
@@ -33,12 +33,12 @@ export default function LobbyScreen() {
       <List
         dataSource={players}
         renderItem={(p) => (
-          <List.Item style={{ borderColor: 'rgba(255,255,255,0.08)' }}>
+          <List.Item style={{ borderColor: SURFACE_ALT }}>
             <Space>
               <Avatar
                 style={{
-                  backgroundColor: p.connected === false ? '#444' : colorForName(p.nickname),
-                  color: '#04140a',
+                  backgroundColor: p.connected === false ? INK_SUBTLE : colorForName(p.nickname),
+                  color: ON_SOLID,
                   fontWeight: 700,
                 }}
                 icon={p.connected === false ? <UserOutlined /> : undefined}
@@ -60,7 +60,7 @@ export default function LobbyScreen() {
 
       {isHost ? (
         <>
-          <Button type="primary" size="large" block disabled={!canStart} onClick={startRound} style={{ color: '#04140a' }}>
+          <Button type="primary" size="large" block disabled={!canStart} onClick={startRound}>
             เริ่มเกม
           </Button>
           {!canStart && (

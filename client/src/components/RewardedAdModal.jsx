@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Modal, Button, Typography, Space, Alert, Progress } from 'antd';
-import { NEON_GOLD } from '../theme';
+import { HIGHLIGHT, SURFACE_ALT, INK_MUTED, BORDER } from '../theme';
 
 const { Text, Paragraph } = Typography;
 
@@ -101,21 +101,21 @@ export default function RewardedAdModal({ open, purpose, onCancel, onSuccess, re
             style={{
               borderRadius: 14,
               padding: '28px 12px',
-              background: 'rgba(255,255,255,0.04)',
-              border: '1px dashed rgba(255,255,255,0.2)',
+              background: SURFACE_ALT,
+              border: `1px dashed ${BORDER}`,
             }}
           >
             <div style={{ fontSize: 40 }}>📺</div>
-            <Text strong style={{ color: NEON_GOLD }}>
+            <Text strong style={{ color: HIGHLIGHT }}>
               โฆษณาจำลอง (โหมดทดสอบ)
             </Text>
-            <Paragraph style={{ color: 'rgba(255,255,255,0.6)', margin: '6px 0 0', fontSize: 12 }}>
+            <Paragraph style={{ color: INK_MUTED, margin: '6px 0 0', fontSize: 12 }}>
               ของจริงจะเป็น rewarded ad ของ Google Ad Manager
             </Paragraph>
           </div>
 
-          <Progress percent={Math.round(watched)} showInfo={false} strokeColor={NEON_GOLD} />
-          <Text style={{ color: 'rgba(255,255,255,0.75)' }}>
+          <Progress percent={Math.round(watched)} showInfo={false} strokeColor={HIGHLIGHT} />
+          <Text style={{ color: INK_MUTED }}>
             {phase === 'loading' && 'กำลังเตรียมโฆษณา...'}
             {phase === 'watching' && `เหลืออีก ${secondsLeft} วินาที`}
             {phase === 'claiming' && `กำลัง${rewardLabel}...`}

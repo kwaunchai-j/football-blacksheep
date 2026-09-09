@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Progress } from 'antd';
-import { NEON_GREEN, NEON_GOLD, NEON_PINK } from '../theme';
+import { SUCCESS, HIGHLIGHT, DANGER, INK_MUTED, BORDER } from '../theme';
 
 // นาฬิกานับถอยหลังแบบวงแหวน สีจะไล่จากเขียว -> ทอง -> ชมพู ตามเวลาที่เหลือ (ยิ่งใกล้หมดเวลายิ่งเข้ม)
 export default function CountdownRing({ deadline, totalMs, size = 72, label = null }) {
@@ -17,7 +17,7 @@ export default function CountdownRing({ deadline, totalMs, size = 72, label = nu
 
   const percent = totalMs > 0 ? Math.max(0, Math.min(100, (remainingMs / totalMs) * 100)) : 0;
   const seconds = Math.ceil(remainingMs / 1000);
-  const color = percent > 50 ? NEON_GREEN : percent > 20 ? NEON_GOLD : NEON_PINK;
+  const color = percent > 50 ? SUCCESS : percent > 20 ? HIGHLIGHT : DANGER;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
@@ -26,10 +26,10 @@ export default function CountdownRing({ deadline, totalMs, size = 72, label = nu
         percent={percent}
         size={size}
         strokeColor={color}
-        trailColor="rgba(255,255,255,0.08)"
+        trailColor={BORDER}
         format={() => <span style={{ color, fontWeight: 700 }}>{seconds}</span>}
       />
-      {label && <span style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)' }}>{label}</span>}
+      {label && <span style={{ fontSize: 12, color: INK_MUTED }}>{label}</span>}
     </div>
   );
 }

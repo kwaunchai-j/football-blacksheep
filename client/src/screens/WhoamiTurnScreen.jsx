@@ -2,15 +2,15 @@ import { useState } from 'react';
 import { Card, Typography, List, Avatar, Input, Button, Select, Timeline, Space, Tag } from 'antd';
 import { QuestionCircleOutlined, BulbOutlined, SendOutlined } from '@ant-design/icons';
 import { useGameState, useGameActions } from '../GameContext';
-import { colorForName, NEON_GREEN, NEON_GOLD, NEON_PINK } from '../theme';
 import CountdownRing from '../components/CountdownRing';
+import { SUCCESS, HIGHLIGHT, DANGER, SURFACE_ALT, INK, colorForName, ON_SOLID } from '../theme';
 
 const { Title, Text, Paragraph } = Typography;
 
 const ANSWER_OPTIONS = [
-  { label: 'ใช่', value: 'yes', color: NEON_GREEN },
-  { label: 'ไม่ใช่', value: 'no', color: NEON_PINK },
-  { label: 'ไม่แน่ใจ', value: 'unsure', color: NEON_GOLD },
+  { label: 'ใช่', value: 'yes', color: SUCCESS },
+  { label: 'ไม่ใช่', value: 'no', color: DANGER },
+  { label: 'ไม่แน่ใจ', value: 'unsure', color: HIGHLIGHT },
 ];
 
 export default function WhoamiTurnScreen() {
@@ -42,10 +42,10 @@ export default function WhoamiTurnScreen() {
 
   return (
     <Space direction="vertical" size={16} style={{ width: '100%' }}>
-      <Card className="glow-card accent-pink">
+      <Card className="panel tone-danger">
         <Space align="center" style={{ width: '100%', justifyContent: 'space-between' }}>
           <div>
-            <Title level={4} style={{ color: '#fff', margin: 0 }}>
+            <Title level={4} style={{ color: INK, margin: 0 }}>
               🕵️ ใครคือใคร
             </Title>
             <Text type="secondary">ตาที่ {whoami.turnsTaken + 1} / {whoami.maxTurns}</Text>
@@ -54,36 +54,36 @@ export default function WhoamiTurnScreen() {
         </Space>
       </Card>
 
-      <Card className="glow-card accent-green">
-        <Text strong style={{ color: '#fff' }}>ตัวตนของเพื่อนๆ (ของคุณถูกซ่อนไว้)</Text>
+      <Card className="panel tone-accent">
+        <Text strong style={{ color: INK }}>ตัวตนของเพื่อนๆ (ของคุณถูกซ่อนไว้)</Text>
         <List
           style={{ marginTop: 8 }}
           dataSource={whoami.others}
           renderItem={(o) => {
             const finished = whoami.finishedPids.includes(o.pid);
             return (
-              <List.Item style={{ borderColor: 'rgba(255,255,255,0.08)' }}>
+              <List.Item style={{ borderColor: SURFACE_ALT }}>
                 <Space>
-                  <Avatar style={{ backgroundColor: colorForName(o.nickname), color: '#04140a', fontWeight: 700 }}>
+                  <Avatar style={{ backgroundColor: colorForName(o.nickname), color: ON_SOLID, fontWeight: 700 }}>
                     {o.nickname.slice(0, 1).toUpperCase()}
                   </Avatar>
                   <Text>{o.nickname}</Text>
                   {finished && <Tag color="gold">ทายถูกแล้ว</Tag>}
                 </Space>
-                <Text strong style={{ color: NEON_GOLD }}>{o.entity ? o.entity.nameTh : '?'}</Text>
+                <Text strong style={{ color: HIGHLIGHT }}>{o.entity ? o.entity.nameTh : '?'}</Text>
               </List.Item>
             );
           }}
         />
       </Card>
 
-      <Card className={`glow-card ${isMyAnswerToGive || isMyTurn ? 'accent-gold' : 'accent-blue'}`}>
+      <Card className={`panel ${isMyAnswerToGive || isMyTurn ? 'tone-highlight' : 'tone-info'}`}>
         {isMyAnswerToGive ? (
           <>
             <Tag icon={<QuestionCircleOutlined />} color="gold" className="pulse-ring" style={{ fontSize: 14, padding: '6px 12px', borderRadius: 999, marginBottom: 12 }}>
               {whoami.pendingQuestion.askerNickname} ถามคุณ
             </Tag>
-            <Title level={4} style={{ color: '#fff', marginTop: 0 }}>
+            <Title level={4} style={{ color: INK, marginTop: 0 }}>
               &ldquo;{whoami.pendingQuestion.question}&rdquo;
             </Title>
             <Paragraph type="secondary">คำถามนี้ถามเกี่ยวกับตัวตนของ {whoami.pendingQuestion.askerNickname} ที่คุณเห็นอยู่ ตอบตามจริงได้เลย</Paragraph>
@@ -107,7 +107,7 @@ export default function WhoamiTurnScreen() {
         ) : isMyTurn ? (
           guessMode ? (
             <>
-              <Text strong style={{ color: '#fff' }}>คุณคือใคร?</Text>
+              <Text strong style={{ color: INK }}>คุณคือใคร?</Text>
               <Select
                 showSearch
                 size="large"
@@ -122,7 +122,7 @@ export default function WhoamiTurnScreen() {
                 <Button block onClick={() => { setGuessMode(false); setGuessValue(null); }}>
                   ยกเลิก
                 </Button>
-                <Button type="primary" block disabled={guessValue == null} onClick={handleGuessSubmit} style={{ color: '#04140a' }}>
+                <Button type="primary" block disabled={guessValue == null} onClick={handleGuessSubmit}>
                   ยืนยันคำตอบ
                 </Button>
               </Space>
@@ -143,7 +143,7 @@ export default function WhoamiTurnScreen() {
                   onPressEnter={handleAsk}
                   autoFocus
                 />
-                <Button type="primary" size="large" onClick={handleAsk} style={{ color: '#04140a' }}>
+                <Button type="primary" size="large" onClick={handleAsk}>
                   ถาม
                 </Button>
               </Space.Compact>
@@ -160,18 +160,18 @@ export default function WhoamiTurnScreen() {
       </Card>
 
       {whoami.questionLog.length > 0 && (
-        <Card className="glow-card accent-green">
-          <Text strong style={{ color: '#fff' }}>ประวัติคำถาม</Text>
+        <Card className="panel tone-accent">
+          <Text strong style={{ color: INK }}>ประวัติคำถาม</Text>
           <Timeline
             style={{ maxHeight: 220, overflowY: 'auto', marginTop: 12 }}
             items={whoami.questionLog.map((q, i) => ({
               key: i,
-              color: q.answer === '(หมดเวลา)' || q.answer === '(ออกจากห้อง)' ? 'gray' : NEON_GREEN,
+              color: q.answer === '(หมดเวลา)' || q.answer === '(ออกจากห้อง)' ? 'gray' : SUCCESS,
               children: (
                 <>
                   <Text strong>{q.askerNickname}</Text> ถาม <Text strong>{q.targetNickname}</Text>: &ldquo;{q.question}&rdquo;
                   {' → '}
-                  <Text style={{ color: NEON_GOLD }}>{answerLabel(q.answer)}</Text>
+                  <Text style={{ color: HIGHLIGHT }}>{answerLabel(q.answer)}</Text>
                 </>
               ),
             }))}

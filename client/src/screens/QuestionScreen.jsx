@@ -1,15 +1,15 @@
 import { Card, Typography, Progress, Space, Tag } from 'antd';
 import { useGameState, useGameActions } from '../GameContext';
-import { NEON_GREEN, NEON_GOLD, NEON_PINK, NEON_BLUE } from '../theme';
 import CountdownRing from '../components/CountdownRing';
+import { SUCCESS, HIGHLIGHT, INFO, DANGER, SURFACE_ALT, BORDER, INK, ON_SOLID } from '../theme';
 
 const { Title, Text, Paragraph } = Typography;
 
 const CHOICE_META = {
-  a: { color: NEON_GREEN, label: 'A' },
-  b: { color: NEON_GOLD, label: 'B' },
-  c: { color: NEON_PINK, label: 'C' },
-  d: { color: NEON_BLUE, label: 'D' },
+  a: { color: SUCCESS, label: 'A' },
+  b: { color: HIGHLIGHT, label: 'B' },
+  c: { color: DANGER, label: 'C' },
+  d: { color: INFO, label: 'D' },
 };
 
 export default function QuestionScreen() {
@@ -22,16 +22,16 @@ export default function QuestionScreen() {
   const percent = Math.round((quiz.questionIndex / quiz.totalQuestions) * 100);
 
   return (
-    <Card className="glow-card accent-blue">
+    <Card className="panel tone-info">
       <Space align="center" style={{ width: '100%', justifyContent: 'space-between', marginBottom: 8 }}>
         <Text type="secondary">
           ข้อ {quiz.questionIndex + 1} / {quiz.totalQuestions} {quiz.category ? `· ${quiz.category}` : ''}
         </Text>
         <CountdownRing deadline={quiz.deadline} totalMs={quiz.timeoutMs} size={48} />
       </Space>
-      <Progress percent={percent} showInfo={false} strokeColor={NEON_BLUE} trailColor="rgba(255,255,255,0.08)" style={{ marginBottom: 16 }} />
+      <Progress percent={percent} showInfo={false} strokeColor={INFO} trailColor={BORDER} style={{ marginBottom: 16 }} />
 
-      <Title level={3} style={{ color: '#fff', marginBottom: 20 }}>
+      <Title level={3} style={{ color: INK, marginBottom: 20 }}>
         {quiz.question}
       </Title>
 
@@ -53,8 +53,8 @@ export default function QuestionScreen() {
                 display: 'flex',
                 alignItems: 'center',
                 gap: 10,
-                border: `2px solid ${selected ? meta.color : 'rgba(255,255,255,0.12)'}`,
-                background: selected ? `${meta.color}22` : 'rgba(255,255,255,0.03)',
+                border: `2px solid ${selected ? meta.color : BORDER}`,
+                background: selected ? `${meta.color}22` : SURFACE_ALT,
                 boxShadow: selected ? `0 0 20px -4px ${meta.color}` : 'none',
                 opacity: disabled && !selected ? 0.45 : 1,
               }}
@@ -66,7 +66,7 @@ export default function QuestionScreen() {
                   minWidth: 30,
                   borderRadius: 8,
                   background: meta.color,
-                  color: '#04140a',
+                  color: ON_SOLID,
                   fontWeight: 800,
                   display: 'flex',
                   alignItems: 'center',
@@ -75,7 +75,7 @@ export default function QuestionScreen() {
               >
                 {meta.label}
               </span>
-              <Text style={{ color: '#fff' }}>{quiz.choices[key]}</Text>
+              <Text style={{ color: INK }}>{quiz.choices[key]}</Text>
             </div>
           );
         })}

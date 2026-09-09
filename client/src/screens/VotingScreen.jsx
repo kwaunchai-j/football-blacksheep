@@ -1,7 +1,7 @@
 import { Card, Typography, Timeline, Avatar, Button } from 'antd';
 import { QuestionCircleOutlined } from '@ant-design/icons';
 import { useGameState, useGameActions } from '../GameContext';
-import { colorForName, NEON_GOLD, NEON_GREEN } from '../theme';
+import { SUCCESS, HIGHLIGHT, SURFACE_ALT, BORDER, INK, colorForName, ON_SOLID } from '../theme';
 
 const { Title, Paragraph, Text } = Typography;
 
@@ -15,8 +15,8 @@ export default function VotingScreen() {
   const choices = voting.players.filter((p) => p.id !== pid);
 
   return (
-    <Card className="glow-card accent-pink">
-      <Title level={3} style={{ color: '#fff' }}>
+    <Card className="panel tone-danger">
+      <Title level={3} style={{ color: INK }}>
         🔍 โหวตหาแกะดำ
       </Title>
       <Paragraph type="secondary">ดูจากคำใบ้ทั้งหมด แล้วโหวตว่าใครน่าจะเป็นแกะดำ (ข้ามได้ถ้ายังไม่แน่ใจ)</Paragraph>
@@ -25,7 +25,7 @@ export default function VotingScreen() {
         style={{ maxHeight: 200, overflowY: 'auto', marginBottom: 18 }}
         items={voting.clues.map((c, i) => ({
           key: i,
-          color: c.skipped ? 'gray' : NEON_GREEN,
+          color: c.skipped ? 'gray' : SUCCESS,
           children: (
             <>
               <Text strong>{c.nickname}:</Text> {c.clue}
@@ -55,12 +55,12 @@ export default function VotingScreen() {
                 borderRadius: 14,
                 padding: '14px 10px',
                 textAlign: 'center',
-                border: `2px solid ${selected ? color : 'rgba(255,255,255,0.1)'}`,
-                background: selected ? `${color}22` : 'rgba(255,255,255,0.03)',
+                border: `2px solid ${selected ? color : BORDER}`,
+                background: selected ? `${color}22` : SURFACE_ALT,
                 boxShadow: selected ? `0 0 20px -4px ${color}` : 'none',
               }}
             >
-              <Avatar size={44} style={{ backgroundColor: color, color: '#04140a', fontWeight: 700, marginBottom: 6 }}>
+              <Avatar size={44} style={{ backgroundColor: color, color: ON_SOLID, fontWeight: 700, marginBottom: 6 }}>
                 {p.nickname.slice(0, 1).toUpperCase()}
               </Avatar>
               <div>
@@ -75,7 +75,7 @@ export default function VotingScreen() {
         block
         icon={<QuestionCircleOutlined />}
         disabled={hasVoted}
-        style={votedFor === 'skip' ? { borderColor: NEON_GOLD, color: NEON_GOLD } : undefined}
+        style={votedFor === 'skip' ? { borderColor: HIGHLIGHT, color: HIGHLIGHT } : undefined}
         onClick={() => submitVote('skip')}
       >
         ข้ามโหวตรอบนี้
