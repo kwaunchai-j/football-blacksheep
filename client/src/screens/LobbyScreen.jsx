@@ -1,7 +1,8 @@
-import { Card, Typography, List, Avatar, Tag, Button, Space } from 'antd';
-import { UserOutlined, CrownOutlined } from '@ant-design/icons';
+import { Card, Typography, List, Tag, Button, Space } from 'antd';
+import { CrownOutlined } from '@ant-design/icons';
 import { useGameState, useGameActions } from '../GameContext';
-import { HIGHLIGHT, SURFACE_ALT, INK, colorForName, ON_SOLID, INK_SUBTLE } from '../theme';
+import { HIGHLIGHT, SURFACE_ALT, INK } from '../theme';
+import PlayerAvatar from '../components/PlayerAvatar';
 
 const { Title, Text, Paragraph } = Typography;
 const MIN_PLAYERS = 3;
@@ -35,16 +36,7 @@ export default function LobbyScreen() {
         renderItem={(p) => (
           <List.Item style={{ borderColor: SURFACE_ALT }}>
             <Space>
-              <Avatar
-                style={{
-                  backgroundColor: p.connected === false ? INK_SUBTLE : colorForName(p.nickname),
-                  color: ON_SOLID,
-                  fontWeight: 700,
-                }}
-                icon={p.connected === false ? <UserOutlined /> : undefined}
-              >
-                {p.connected === false ? undefined : p.nickname.slice(0, 1).toUpperCase()}
-              </Avatar>
+              <PlayerAvatar name={p.nickname} avatar={p.avatar} size={40} dimmed={p.connected === false} />
               <Text type={p.connected === false ? 'secondary' : undefined}>{p.nickname}</Text>
               {p.connected === false && <Tag color="default">หลุดการเชื่อมต่อ</Tag>}
             </Space>

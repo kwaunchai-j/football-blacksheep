@@ -8,7 +8,8 @@
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
     "db:init": "node scripts/db-init.js",
-    "db:seed": "node scripts/db-seed.js"
+    "db:seed": "node scripts/db-seed.js",
+    "season:rollover": "node scripts/season-rollover.js"
   },
   "dependencies": {
     "cookie-parser": "^1.4.7",

@@ -1,8 +1,9 @@
-import { Card, Typography, List, Avatar, Button, Space, Modal } from 'antd';
+import { Card, Typography, List, Button, Space, Modal } from 'antd';
 import { TrophyOutlined, CheckCircleFilled, CloseCircleFilled, ExclamationCircleFilled } from '@ant-design/icons';
 import { useGameState, useGameActions } from '../GameContext';
 import CountdownRing from '../components/CountdownRing';
-import { SUCCESS, HIGHLIGHT, DANGER, SURFACE_ALT, INK, colorForName, ON_SOLID } from '../theme';
+import { SUCCESS, HIGHLIGHT, DANGER, SURFACE_ALT, INK } from '../theme';
+import PlayerAvatar from '../components/PlayerAvatar';
 
 const { Title, Text, Paragraph } = Typography;
 const MEDALS = ['🥇', '🥈', '🥉'];
@@ -42,9 +43,7 @@ export default function WhoamiRevealScreen() {
           renderItem={(r) => (
             <List.Item style={{ borderColor: SURFACE_ALT }}>
               <Space>
-                <Avatar style={{ backgroundColor: colorForName(r.nickname), color: ON_SOLID, fontWeight: 700 }}>
-                  {r.nickname.slice(0, 1).toUpperCase()}
-                </Avatar>
+                <PlayerAvatar name={r.nickname} avatar={r.avatar} size={32} />
                 <Text>{r.nickname}</Text>
                 {r.guessedCorrectly ? (
                   <CheckCircleFilled style={{ color: SUCCESS }} />

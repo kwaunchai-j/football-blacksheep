@@ -7,7 +7,7 @@ const { ROOM_STATUS } = require('./constants');
 // Room เก็บ "สถานะ" ของห้องอย่างเดียว ไม่มีกติกาเกมอยู่ในนี้
 // กติกาของแต่ละโหมดอยู่ใน game/modes/* ส่วนวงจรชีวิตห้องอยู่ใน game/RoomManager.js
 class Room {
-  constructor({ code, hostId, hostNickname, hostSocketId, hostRejoinToken, hostUserId, mode, initialClueRounds }) {
+  constructor({ code, hostId, hostNickname, hostSocketId, hostRejoinToken, hostUserId, hostAvatar, mode, initialClueRounds }) {
     this.code = code;
     this.mode = mode; // 'blacksheep' | 'quiz' | 'whoami' — คงที่ตลอดอายุห้อง เลือกตอนสร้างห้อง
     this.hostId = hostId;
@@ -17,10 +17,15 @@ class Room {
     this.creatorUserId = hostUserId;
     this.creatorPid = hostId;
     this.createdAt = Date.now();
-    // pid -> { nickname, rejoinToken, userId }
+    // pid -> { nickname, rejoinToken, userId, avatar }
+    // avatar = ผลของ shared/avatar.js (null สำหรับ guest) ถ่ายสำเนามาตอนเข้าห้องครั้งเดียว
+    // ตั้งใจไม่ตามอัปเดตระหว่างอยู่ในห้อง: เปลี่ยนกรอบกลางเกมแล้วให้คนอื่นเห็นทันทีไม่คุ้มกับการ query DB
+    // ทุกครั้งที่ broadcast — ออกจากห้องแล้วเข้าใหม่ก็ได้ของใหม่
     // rejoinToken = ความลับที่ส่งให้เจ้าตัวคนเดียวตอนเข้าห้อง ใช้ยืนยันตัวตนตอนกลับเข้าห้อง
     // ห้ามหลุดออกไปกับ payload ที่ broadcast เด็ดขาด (ดู playerList() ที่เลือกส่งเฉพาะ field ที่ปลอดภัย)
-    this.players = new Map([[hostId, { nickname: hostNickname, rejoinToken: hostRejoinToken, userId: hostUserId }]]);
+    this.players = new Map([
+      [hostId, { nickname: hostNickname, rejoinToken: hostRejoinToken, userId: hostUserId, avatar: hostAvatar || null }],
+    ]);
     this.connections = new Map([[hostId, hostSocketId]]); // pid -> socket.id ที่ต่ออยู่ตอนนี้ (ไม่มี key = หลุดการเชื่อมต่อ)
     this.initialClueRounds = initialClueRounds; // จำนวนรอบใบ้ที่ host ตั้งไว้ตอนสร้างห้อง คงที่ตลอดอายุห้อง
 
@@ -75,7 +80,12 @@ class Room {
       nickname: p.nickname,
       isHost: id === this.hostId,
       connected: this.connections.has(id),
+      avatar: p.avatar || null,
     }));
+  }
+
+  avatarOf(id) {
+    return this.players.get(id)?.avatar || null;
   }
 
   playerIds() {
@@ -104,7 +114,7 @@ class Room {
 
   scoreboard() {
     return this.playerIds()
-      .map((id) => ({ nickname: this.nicknameOf(id), points: this.scores.get(id) || 0 }))
+      .map((id) => ({ nickname: this.nicknameOf(id), avatar: this.avatarOf(id), points: this.scores.get(id) || 0 }))
       .sort((a, b) => b.points - a.points);
   }
 }

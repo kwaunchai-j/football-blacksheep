@@ -46,6 +46,8 @@ const server = http.createServer(createApp()).listen(0, '127.0.0.1', () => {
     checkIncludes('CSP script-src เปิดให้ accounts.google.com (สคริปต์ gsi/client)', csp, "script-src 'self' https://accounts.google.com");
     checkIncludes('CSP connect-src เปิดให้ accounts.google.com', csp, "connect-src 'self' https://accounts.google.com");
     checkIncludes('CSP frame-src เปิดให้ accounts.google.com (iframe ยืนยันตัวตน)', csp, "frame-src 'self' https://accounts.google.com");
+    // อวาตาร์จาก Google จะถูกบล็อกเงียบๆ ถ้า directive นี้หลุดกลับไปเป็นค่า default ('self' data:)
+    checkIncludes('CSP img-src เปิดให้ googleusercontent.com (รูปโปรไฟล์จากบัญชี Google)', csp, "img-src 'self' data: https://*.googleusercontent.com");
 
     server.close(() => {
       console.log(`\nผ่าน ${passed} · ไม่ผ่าน ${failed}`);

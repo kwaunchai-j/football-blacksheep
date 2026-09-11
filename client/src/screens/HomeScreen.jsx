@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Card, Input, Button, Typography, Space, Segmented, message } from 'antd';
-import { PlusCircleOutlined, LoginOutlined, LogoutOutlined, PlayCircleOutlined, CheckOutlined } from '@ant-design/icons';
+import {
+  PlusCircleOutlined,
+  LoginOutlined,
+  LogoutOutlined,
+  PlayCircleOutlined,
+  CheckOutlined,
+  SmileOutlined,
+} from '@ant-design/icons';
 import { useGameActions, useGameState } from '../GameContext';
 import { fetchAuthConfig, loginWithGoogle, renderGoogleButton } from '../auth';
 import {
@@ -11,8 +18,10 @@ import {
   claimGuestRoomPass,
 } from '../wallet';
 import RewardedAdModal from '../components/RewardedAdModal';
+import PlayerAvatar from '../components/PlayerAvatar';
+import ProfileCustomizeModal from '../components/ProfileCustomizeModal';
 import { generateGuestNickname } from '../socket';
-import { ACCENT, HIGHLIGHT, INFO, PLUM, INK, INK_MUTED, INK_SUBTLE, SURFACE_ALT, ON_SOLID, colorForName } from '../theme';
+import { ACCENT, HIGHLIGHT, INFO, PLUM, INK, INK_MUTED, INK_SUBTLE, SURFACE_ALT } from '../theme';
 
 const { Paragraph, Text } = Typography;
 
@@ -86,32 +95,24 @@ function GameModeCard({ mode, selected, onSelect }) {
 
 // การ์ดโปรไฟล์ของคนที่ล็อกอินอยู่
 // เดิมเป็นข้อความบรรทัดเดียว "👋 ชื่อ [tag เหรียญ]" ปนกับปุ่มในแถวเดียวกัน อ่านยากและไม่มีลำดับความสำคัญ
-// ใหม่: อวาตาร์ตัวอักษรแรก (สีคงที่ต่อชื่อ ใช้ colorForName ตัวเดียวกับในเกม เพราะ Google ไม่ได้เก็บรูปไว้
-// ในตาราง users) · ชื่อ + อีเมลเป็นบล็อกเดียว · ยอดเหรียญเป็นตัวเลขใหญ่แยกออกมาให้เห็นทันที
+// ใหม่: อวาตาร์จริง (<PlayerAvatar> ตัวเดียวกับที่ใช้ในเกม จึงเห็นรูป+กรอบตรงกับที่คนอื่นเห็นเป๊ะ)
+// · ชื่อ + อีเมลเป็นบล็อกเดียว · ยอดเหรียญเป็นตัวเลขใหญ่แยกออกมาให้เห็นทันที
 // · ปุ่มลงไปอยู่แถวล่างเต็มความกว้าง กดง่ายบนมือถือ ไม่เบียดกับชื่อที่ยาว
 function ProfileCard({ user, adCoins, onWatchAd }) {
   const { logout } = useGameActions();
-  const tint = colorForName(user.displayName);
+  const [customizing, setCustomizing] = useState(false);
 
   return (
     <Card className="panel" size="small" styles={{ body: { padding: 14 } }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <div
-          style={{
-            flex: '0 0 auto',
-            width: 44,
-            height: 44,
-            borderRadius: '50%',
-            display: 'grid',
-            placeItems: 'center',
-            background: tint,
-            color: ON_SOLID,
-            fontWeight: 700,
-            fontSize: 18,
-          }}
+        <button
+          type="button"
+          onClick={() => setCustomizing(true)}
+          title="ปรับแต่งโปรไฟล์"
+          style={{ padding: 0, border: 'none', background: 'none', cursor: 'pointer', lineHeight: 0 }}
         >
-          {user.displayName.trim().charAt(0).toUpperCase()}
-        </div>
+          <PlayerAvatar name={user.displayName} avatar={user.avatar} size={44} />
+        </button>
 
         <div style={{ flex: 1, minWidth: 0 }}>
           <div
@@ -146,16 +147,31 @@ function ProfileCard({ user, adCoins, onWatchAd }) {
         </div>
       </div>
 
-      <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+      {/* ต้อง wrap: สามปุ่มนี้เรียงเป็นแถวเดียวไม่พอบนจอมือถือ (ที่ 390px ปุ่มสุดท้ายล้นออกนอกจอ
+          ~75px และหน้าเลื่อนแนวนอนได้ — วัดจริงที่ viewport 386px เมื่อ 2026-09-10)
+          flex-basis 130px ทำให้ยุบเป็นสองแถวเองเมื่อที่ไม่พอ และกลับมาเรียงแถวเดียวบนจอกว้าง
+          minWidth: 0 จำเป็นกับ flex item ที่มีข้อความยาว ไม่งั้นมันไม่ยอมหดต่ำกว่าความกว้างของข้อความ */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
         {adCoins !== null && (
-          <Button block icon={<PlayCircleOutlined />} onClick={onWatchAd}>
-            ดูโฆษณา +{adCoins}
-          </Button>
+          <div style={{ flex: '1 1 130px', minWidth: 0 }}>
+            <Button block icon={<PlayCircleOutlined />} onClick={onWatchAd}>
+              ดูโฆษณา +{adCoins}
+            </Button>
+          </div>
         )}
-        <Button block icon={<LogoutOutlined />} onClick={logout}>
-          ออกจากระบบ
-        </Button>
+        <div style={{ flex: '1 1 130px', minWidth: 0 }}>
+          <Button block icon={<SmileOutlined />} onClick={() => setCustomizing(true)}>
+            ปรับแต่งโปรไฟล์
+          </Button>
+        </div>
+        <div style={{ flex: '1 1 130px', minWidth: 0 }}>
+          <Button block icon={<LogoutOutlined />} onClick={logout}>
+            ออกจากระบบ
+          </Button>
+        </div>
       </div>
+
+      <ProfileCustomizeModal open={customizing} onClose={() => setCustomizing(false)} />
     </Card>
   );
 }
@@ -232,8 +248,11 @@ export default function HomeScreen() {
   const [adConfig, setAdConfig] = useState(null);
   const [adPurpose, setAdPurpose] = useState(null); // null | 'coins' | 'guest-room'
 
+  // เติมชื่อเล่นให้อัตโนมัติด้วย publicName ไม่ใช่ displayName — displayName คือชื่อ-นามสกุลจริง
+  // จาก Google และชื่อเล่นตัวนี้ถูก broadcast ให้ทุกคนในห้องเห็น การเติมชื่อจริงให้โดยอัตโนมัติ
+  // = สมาชิกเปิดเผยชื่อจริงให้คนแปลกหน้าทั้งห้องโดยไม่ได้ตั้งใจ (คลาสเดียวกับ security.md #7)
   useEffect(() => {
-    if (user) setCreateNickname((prev) => prev || user.displayName);
+    if (user) setCreateNickname((prev) => prev || user.publicName);
   }, [user]);
 
   useEffect(() => {

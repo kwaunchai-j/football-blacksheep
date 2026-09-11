@@ -15,6 +15,7 @@ const SUITES = [
   { file: 'shutdown.test.js', needsDb: false, name: 'เส้นทางปิดเซิร์ฟเวอร์' },
   { file: 'security-headers.test.js', needsDb: false, name: 'header ที่ปุ่ม Google Sign-In ต้องพึ่ง (COOP/CSP)' },
   { file: 'coins-regression.test.js', needsDb: true, name: 'regression เหรียญ/ตั๋ว/บัตรผ่าน/เกมเต็มรอบ' },
+  { file: 'profile-frames.test.js', needsDb: true, name: 'รูปโปรไฟล์ / กรอบ / ปิดฤดูกาล' },
 ];
 
 const selected = SUITES.filter((s) => withDb || !s.needsDb);

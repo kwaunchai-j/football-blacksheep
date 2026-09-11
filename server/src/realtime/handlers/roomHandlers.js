@@ -16,6 +16,7 @@ const walletRepository = require('../../db/repositories/walletRepository');
 const guestPassStore = require('../../ads/guestPassStore');
 const { env } = require('../../config/env');
 const { generateSecretToken } = require('../../game/random');
+const { publicAvatar } = require('../../shared/avatar');
 
 // event ที่ใช้ร่วมกันทุกโหมด: เข้า/ออกห้อง, กลับเข้าห้องหลังเน็ตหลุด, เริ่มรอบ, กดพร้อม, จบรอบ
 
@@ -52,6 +53,7 @@ function registerRoomHandlers(ctx, socket) {
         mode,
         clueRounds,
         userId,
+        avatar: publicAvatar(user),
       });
       bindSocketToRoom(socket, room.code, pid);
       socket.emit(SERVER_EVENTS.ROOM_CREATED, {
@@ -82,6 +84,7 @@ function registerRoomHandlers(ctx, socket) {
         socketId: socket.id,
         nickname,
         userId: user?.id ?? null,
+        avatar: publicAvatar(user),
       });
       bindSocketToRoom(socket, room.code, pid);
       socket.emit(SERVER_EVENTS.ROOM_JOINED, {

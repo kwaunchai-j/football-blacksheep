@@ -60,6 +60,15 @@ const adRewardLimiter = createLimiter({
   message: 'ขอรับเหรียญจากโฆษณาถี่เกินไป กรุณารอสักครู่',
 });
 
+// ปรับแต่งโปรไฟล์ (เปลี่ยนรูป/ใส่กรอบ/ซื้อกรอบ) — เป็นการเขียน DB ที่ผู้ใช้กดเองได้ไม่จำกัด
+// ตั้งไว้หลวมพอให้กดเล่นเลือกกรอบไปมาได้จริง แต่ยังกันสคริปต์ยิงรัวเขียนทับ users ทั้งวัน
+// การซื้อกรอบมีด่านจริงอยู่แล้วที่ยอดเหรียญ + PK ของ user_frames อันนี้เป็นแค่ด่านหน้า
+const writeLimiter = createLimiter({
+  windowMs: 5 * 60 * 1000,
+  limit: 120,
+  message: 'ปรับแต่งโปรไฟล์ถี่เกินไป กรุณารอสักครู่',
+});
+
 // การสร้างห้องไม่ได้อยู่ที่นี่: มันเกิดบน socket ไม่ใช่ HTTP route — เพดานของมันอยู่ที่ realtime/rateLimit.js
 // (เคยมี roomCreateLimiter เขียนไว้ตรงนี้แต่ไม่เคยถูกใช้เลย เพราะ express ครอบช่องทาง socket ไม่ได้)
 
@@ -69,4 +78,5 @@ module.exports = {
   adminLimiter,
   paymentLimiter,
   adRewardLimiter,
+  writeLimiter,
 };

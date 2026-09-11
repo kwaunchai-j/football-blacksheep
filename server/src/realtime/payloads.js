@@ -95,6 +95,7 @@ function whoamiSecretPayload(room, pid) {
       .map((otherId) => ({
         pid: otherId,
         nickname: room.nicknameOf(otherId),
+        avatar: room.avatarOf(otherId),
         entity: entityView(room.whoamiEntities.get(room.assignments.get(otherId))),
       })),
     entityChoices: [...room.whoamiEntities.values()].map(entityView),

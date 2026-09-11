@@ -35,15 +35,25 @@ async function upsertStats(userId, { won, wasBlacksheep, blacksheepWon }) {
   );
 }
 
-// ตารางคะแนนของฤดูกาลที่กำลังเดินอยู่ — ชื่อที่แสดงมาจากบัญชี ไม่ใช่ชื่อเล่นที่พิมพ์ตอนเข้าห้อง
-async function findLeaderboard(limit = 20) {
+// ตารางคะแนนของฤดูกาลที่กำลังเดินอยู่ — ผูกกับบัญชี ไม่ใช่ชื่อเล่นที่พิมพ์ตอนเข้าห้อง
+//
+// หน้านี้เป็น **หน้าสาธารณะ** (guest เปิดดูได้โดยไม่ต้องล็อกอิน) จึงมีสองกฎที่ห้ามละเมิด:
+//   1. ชื่อที่ส่งออกคือ `public_name` ที่ผู้ใช้ตั้งเอง **ห้ามเป็น `display_name`** ซึ่งเป็นชื่อจริงจาก Google
+//   2. URL รูปโปรไฟล์ Google ส่งให้เฉพาะคนที่ล็อกอินแล้ว (`viewerIsMember`) — คนที่ไม่ล็อกอิน
+//      เห็นแค่กรอบกับอวาตาร์ตัวอักษร/preset · เป็นข้อเสนอขั้นต่ำของ `security` (security.md #7)
+//      guest ยังเปิดดูตารางได้ตามเดิม ไม่ได้ถูกกันออกจากหน้านี้
+// เกณฑ์การเรียงต้องตรงกับ seasonRepository.rollover() เป๊ะทั้งสามอย่าง (ลำดับ · ตัวตัดเสมอ · is_active)
+// ไม่งั้นอันดับที่ผู้เล่นเห็นกับอันดับที่ใช้แจกกรอบตอนปิดฤดูกาลจะไม่ใช่อันเดียวกัน
+async function findLeaderboard(limit = 20, { viewerIsMember = false } = {}) {
   const seasonId = await currentSeasonId();
   if (!seasonId) return [];
 
   const { rows } = await query(
-    `SELECT u.display_name AS "displayName",
+    `SELECT u.public_name  AS "publicName",
             u.avatar_kind  AS "avatarKind",
-            u.avatar_ref   AS "avatarRef",
+            CASE WHEN u.avatar_kind = 'google'
+                 THEN CASE WHEN $3 THEN u.google_picture ELSE NULL END
+                 ELSE u.avatar_ref END AS "avatarRef",
             u.equipped_frame_code AS "frameCode",
             s.games_played AS "gamesPlayed",
             s.games_won    AS "gamesWon",
@@ -52,9 +62,9 @@ async function findLeaderboard(limit = 20) {
        FROM player_season_stats s
        JOIN users u ON u.id = s.user_id
       WHERE s.season_id = $1 AND u.is_active
-      ORDER BY s.games_won DESC, s.games_played DESC
+      ORDER BY s.games_won DESC, s.games_played DESC, s.user_id ASC
       LIMIT $2`,
-    [seasonId, limit]
+    [seasonId, limit, viewerIsMember]
   );
   return rows;
 }

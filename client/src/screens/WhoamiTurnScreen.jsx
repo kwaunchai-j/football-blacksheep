@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Card, Typography, List, Avatar, Input, Button, Select, Timeline, Space, Tag } from 'antd';
+import { Card, Typography, List, Input, Button, Select, Timeline, Space, Tag } from 'antd';
 import { QuestionCircleOutlined, BulbOutlined, SendOutlined } from '@ant-design/icons';
 import { useGameState, useGameActions } from '../GameContext';
 import CountdownRing from '../components/CountdownRing';
-import { SUCCESS, HIGHLIGHT, DANGER, SURFACE_ALT, INK, colorForName, ON_SOLID } from '../theme';
+import { SUCCESS, HIGHLIGHT, DANGER, SURFACE_ALT, INK } from '../theme';
+import PlayerAvatar from '../components/PlayerAvatar';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -64,9 +65,7 @@ export default function WhoamiTurnScreen() {
             return (
               <List.Item style={{ borderColor: SURFACE_ALT }}>
                 <Space>
-                  <Avatar style={{ backgroundColor: colorForName(o.nickname), color: ON_SOLID, fontWeight: 700 }}>
-                    {o.nickname.slice(0, 1).toUpperCase()}
-                  </Avatar>
+                  <PlayerAvatar name={o.nickname} avatar={o.avatar} size={32} />
                   <Text>{o.nickname}</Text>
                   {finished && <Tag color="gold">ทายถูกแล้ว</Tag>}
                 </Space>

@@ -23,3 +23,6 @@ client/dist/
 /escalation-policy.yaml
 /layout.yaml
 /test-pyramid.yaml
+
+# log ของงานตามเวลา (season:rollover ที่ Task Scheduler/cron เรียก)
+logs/

@@ -1,7 +1,8 @@
-import { Card, Typography, Timeline, Avatar, Button } from 'antd';
+import { Card, Typography, Timeline, Button } from 'antd';
 import { QuestionCircleOutlined } from '@ant-design/icons';
 import { useGameState, useGameActions } from '../GameContext';
-import { SUCCESS, HIGHLIGHT, SURFACE_ALT, BORDER, INK, colorForName, ON_SOLID } from '../theme';
+import { SUCCESS, HIGHLIGHT, SURFACE_ALT, BORDER, INK, colorForName } from '../theme';
+import PlayerAvatar from '../components/PlayerAvatar';
 
 const { Title, Paragraph, Text } = Typography;
 
@@ -60,9 +61,9 @@ export default function VotingScreen() {
                 boxShadow: selected ? `0 0 20px -4px ${color}` : 'none',
               }}
             >
-              <Avatar size={44} style={{ backgroundColor: color, color: ON_SOLID, fontWeight: 700, marginBottom: 6 }}>
-                {p.nickname.slice(0, 1).toUpperCase()}
-              </Avatar>
+              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 6 }}>
+                <PlayerAvatar name={p.nickname} avatar={p.avatar} size={44} />
+              </div>
               <div>
                 <Text style={{ display: 'block' }}>{p.nickname}</Text>
               </div>

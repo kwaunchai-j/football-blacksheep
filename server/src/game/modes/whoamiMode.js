@@ -146,6 +146,7 @@ function resolveRound(room) {
     return {
       pid,
       nickname: room.nicknameOf(pid),
+      avatar: room.avatarOf(pid),
       entity: entity ? { id: entity.id, nameTh: entity.name_th, category: entity.category } : null,
       guessedCorrectly: room.finishedPids.has(pid),
     };

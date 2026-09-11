@@ -47,6 +47,10 @@ function createApp() {
           'script-src': ["'self'", 'https://accounts.google.com'],
           'connect-src': ["'self'", 'https://accounts.google.com'],
           'frame-src': ["'self'", 'https://accounts.google.com'],
+          // รูปโปรไฟล์จากบัญชี Google เสิร์ฟจาก lh3..lh6.googleusercontent.com (โฮสต์เปลี่ยนได้รายบัญชี)
+          // ค่า default ของ helmet คือ 'self' data: เท่านั้น — ถ้าไม่เปิดตรงนี้ <img> ของอวาตาร์
+          // จะถูกบล็อกเงียบๆ ทุกใบ เห็นเป็นตัวอักษรแรกไปทั้งระบบโดยไม่มี error ที่ฝั่ง server เลย
+          'img-src': ["'self'", 'data:', 'https://*.googleusercontent.com'],
         },
       },
     })

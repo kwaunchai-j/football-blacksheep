@@ -11,14 +11,21 @@ import {
   loadGuestRoomPass,
 } from './socket';
 import { fetchMe, logout as logoutRequest } from './auth';
+import { fetchFrameCatalog } from './profile';
 
 const GameStateContext = createContext(null);
 const GameActionsContext = createContext(null);
 
 const initialState = {
   pid: getOrCreatePid(),
-  user: null, // { id, email, displayName, coins } — null = ยังไม่ได้ล็อกอิน (guest)
+  // { id, email, displayName, publicName, coins, avatar } — null = ยังไม่ได้ล็อกอิน (guest)
+  // displayName = ชื่อจริงจาก Google ใช้โชว์ให้ "เจ้าตัว" ดูบนการ์ดโปรไฟล์เท่านั้น
+  // publicName = ชื่อที่คนอื่นเห็น (ตารางคะแนน + ค่าตั้งต้นของชื่อเล่นในห้อง)
+  user: null,
   authChecked: false, // true หลังเช็ค /api/auth/me ครั้งแรกจบแล้ว (กันปุ่มกระพริบตอนโหลดหน้า)
+  // code -> asset_url ของกรอบที่มีไฟล์รูปจริง (กรอบที่วาดด้วย CSS ไม่มีแถวที่นี่)
+  // โหลดครั้งเดียวตอนเปิดเว็บ เพราะ playerList ส่งมาแค่ frameCode และทุกหน้าจอต้องแปลงเป็นรูปให้ได้ทันที
+  frameAssets: {},
   // สิทธิ์สร้างห้อง 1 ครั้งของ guest ที่แลกมาจากการดูโฆษณา (สมาชิกใช้เหรียญแทน ไม่ต้องใช้ค่านี้)
   guestRoomPass: loadGuestRoomPass(),
   screen: 'home',
@@ -74,6 +81,14 @@ function reducer(state, action) {
 
     case 'SET_USER':
       return { ...state, user: action.user, authChecked: true };
+
+    // อัปเดต user หลังเปลี่ยนรูป/กรอบ — ไม่ใช้ SET_USER ด้วยเหตุผลเดียวกับ SET_COINS
+    // (SET_USER ผูกกับการต่อ socket ใหม่ ซึ่งจะเตะผู้เล่นออกจากห้องที่นั่งอยู่)
+    case 'SET_PROFILE':
+      return state.user ? { ...state, user: { ...state.user, ...action.user } } : state;
+
+    case 'SET_FRAME_ASSETS':
+      return { ...state, frameAssets: action.frameAssets };
 
     // อัปเดตเฉพาะยอดเหรียญ (เช่นหลังดูโฆษณาจบ) — ไม่ใช้ SET_USER เพราะการตั้ง user ใหม่
     // ผูกกับการต่อ socket ใหม่ ซึ่งจะเตะผู้เล่นออกจากห้องที่นั่งอยู่โดยไม่จำเป็น
@@ -457,6 +472,18 @@ export function GameProvider({ children }) {
     codeRef.current = state.code;
   }, [state.code]);
 
+  // แคตตาล็อกกรอบ: โหลดครั้งเดียวตอนเปิดเว็บ ไม่ต้องล็อกอิน (guest ก็ต้องเห็นกรอบของคนอื่นในห้อง)
+  // โหลดไม่สำเร็จไม่ควรทำให้อะไรพัง — แค่ตกกลับไปวาดกรอบด้วยสูตร CSS ซึ่งเป็นกรณีปกติของกรอบส่วนใหญ่อยู่แล้ว
+  useEffect(() => {
+    fetchFrameCatalog()
+      .then(({ frames }) => {
+        const frameAssets = {};
+        for (const frame of frames) if (frame.assetUrl) frameAssets[frame.code] = frame.assetUrl;
+        dispatch({ type: 'SET_FRAME_ASSETS', frameAssets });
+      })
+      .catch(() => {});
+  }, []);
+
   // เช็ค session ค้างตอนเปิดเว็บ (ล็อกอินด้วย Google ไว้แล้ว cookie ยังไม่หมดอายุ)
   useEffect(() => {
     fetchMe()
@@ -743,6 +770,10 @@ export function GameProvider({ children }) {
   // หลังดูโฆษณาจบ: อัปเดตยอดเหรียญที่การ์ดสมาชิกโดยไม่แตะ session/socket
   const setCoins = useCallback((coins) => dispatch({ type: 'SET_COINS', coins }), []);
 
+  // หลังเปลี่ยนรูปโปรไฟล์/กรอบ — เซิร์ฟเวอร์ตอบ user ชุดเต็มกลับมาเสมอ ใช้ค่านั้นตรงๆ ไม่ต้องเดาเอง
+  // คนอื่นในห้องจะยังเห็นของเดิมจนกว่าจะออกแล้วเข้าใหม่ (Room ถ่ายสำเนาอวาตาร์ไว้ตอนเข้าห้อง)
+  const setProfile = useCallback((user) => dispatch({ type: 'SET_PROFILE', user }), []);
+
   const setGuestRoomPass = useCallback((pass) => {
     saveGuestRoomPass(pass);
     dispatch({ type: 'SET_GUEST_PASS', pass });
@@ -775,6 +806,7 @@ export function GameProvider({ children }) {
     goHome,
     setUser,
     setCoins,
+    setProfile,
     setGuestRoomPass,
     logout,
   };

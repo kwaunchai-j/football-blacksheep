@@ -41,7 +41,7 @@ class RoomManager {
   // ---------- สมาชิกในห้อง ----------
 
   // คืน { room, rejoinToken } — rejoinToken ต้องส่งให้เจ้าตัวคนเดียวเท่านั้น ห้าม broadcast
-  createRoom({ pid, socketId, nickname, userId, mode, clueRounds }) {
+  createRoom({ pid, socketId, nickname, userId, avatar, mode, clueRounds }) {
     let code;
     do {
       code = generateRoomCode();
@@ -55,6 +55,7 @@ class RoomManager {
       hostSocketId: socketId,
       hostRejoinToken: rejoinToken,
       hostUserId: userId,
+      hostAvatar: avatar,
       mode: ROOM_MODES.includes(mode) ? mode : 'blacksheep',
       initialClueRounds: clampClueRounds(clueRounds),
     });
@@ -62,7 +63,7 @@ class RoomManager {
     return { room, rejoinToken };
   }
 
-  joinRoom({ code, pid, socketId, nickname, userId }) {
+  joinRoom({ code, pid, socketId, nickname, userId, avatar }) {
     const room = this.requireRoom(code);
     if (room.status !== ROOM_STATUS.LOBBY) throw new GameError('เกมเริ่มไปแล้ว กรุณารอรอบถัดไป');
     if (room.has(pid)) throw new GameError('คุณอยู่ในห้องนี้อยู่แล้ว');
@@ -77,7 +78,7 @@ class RoomManager {
     if (nameTaken) throw new GameError('ชื่อนี้มีคนใช้ในห้องแล้ว');
 
     const rejoinToken = generateSecretToken();
-    room.players.set(pid, { nickname, rejoinToken, userId });
+    room.players.set(pid, { nickname, rejoinToken, userId, avatar: avatar || null });
     room.connections.set(pid, socketId);
     return { room, rejoinToken };
   }

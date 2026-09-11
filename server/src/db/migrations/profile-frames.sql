@@ -54,11 +54,19 @@ CREATE TABLE IF NOT EXISTS frames (
   rank_min    INT,
   rank_max    INT,
   is_active   BOOLEAN NOT NULL DEFAULT true,
+  -- null = วาดด้วย CSS ตาม code (ชุดสูตรอยู่ที่ client/src/frames.js)
+  -- ใส่ path เมื่อไหร่ client จะวาดรูปนั้นทับแทนสูตร CSS ทันที โดยไม่ต้องแก้โค้ดหรือ deploy
+  -- วิธีเอากรอบที่ออกแบบเองมาลง: วางไฟล์ที่ client/public/frames/<code>.png (โปร่งใส สี่เหลี่ยมจัตุรัส)
+  -- แล้ว UPDATE frames SET asset_url = '/frames/<code>.png' WHERE code = '<code>';
+  asset_url   TEXT,
   CHECK ( (source = 'coin' AND price_coins IS NOT NULL AND price_coins > 0
                           AND rank_min IS NULL AND rank_max IS NULL)
        OR (source = 'rank' AND price_coins IS NULL
                           AND rank_min IS NOT NULL AND rank_max IS NOT NULL) )
 );
+
+-- ตารางถูกสร้างไปแล้วก่อนมีคอลัมน์นี้ (migration รอบแรก 2026-09-10) จึงต้องเติมแยกด้วย
+ALTER TABLE frames ADD COLUMN IF NOT EXISTS asset_url TEXT;
 
 -- PRIMARY KEY (user_id, frame_code) = ได้กรอบเดิมซ้ำไม่ได้ ทำให้การแจกรางวัลตอนปิดฤดูกาล
 -- ยิงซ้ำกี่ครั้งก็ปลอดภัย (cron ยิงซ้ำ / รันค้างแล้วรันใหม่)
@@ -73,12 +81,32 @@ CREATE TABLE IF NOT EXISTS user_frames (
 );
 
 -- ===== รูปโปรไฟล์ + กรอบที่ใส่อยู่ =====
--- avatar_kind='google' + avatar_ref=null คือสภาพของบัญชีที่สมัครไว้ก่อนมีฟีเจอร์นี้
--- (เราเพิ่งเริ่มเก็บ payload.picture) ฝั่ง client ต้องถอยไปใช้อวาตาร์ตัวอักษรแรกในกรณีนี้
+-- สองคอลัมน์นี้เก็บคนละความหมาย และห้ามเอามารวมกันอีก:
+--   google_picture = URL รูปจากบัญชี Google เก็บทับใหม่ทุกครั้งที่ล็อกอิน ไม่ว่าตอนนั้นจะใช้รูปแบบไหนอยู่
+--   avatar_ref     = ค่าของ preset ที่ผู้ใช้เลือกเอง (ตอนนี้เป็นอีโมจิหนึ่งตัว)
+-- avatar_kind เป็นตัวบอกว่าจะเอาอันไหนไปแสดง
+--
+-- เวอร์ชันแรก (2026-09-10 เช้า) ใช้ avatar_ref ตัวเดียวเก็บทั้งสองความหมาย ผลคือพอผู้ใช้เลือก preset
+-- URL ของ Google ถูกเขียนทับหายไป แล้วสลับกลับมาที่ "รูป Google" ก็ได้ค่าว่าง ต้องออกแล้วล็อกอินใหม่
+-- ถึงจะได้รูปคืน (QA #17) · แยกคอลัมน์แล้วสลับไปมาได้โดยไม่มีอะไรหาย
+--
+-- avatar_kind='google' + google_picture=null = บัญชีที่ Google ไม่ได้ให้รูปมา (หรือยังไม่เคยล็อกอินซ้ำ
+-- หลังฟีเจอร์นี้ขึ้น) ฝั่ง client ถอยไปใช้อวาตาร์ตัวอักษรแรก
 ALTER TABLE users
   ADD COLUMN IF NOT EXISTS avatar_kind TEXT NOT NULL DEFAULT 'google',
   ADD COLUMN IF NOT EXISTS avatar_ref  TEXT,
+  ADD COLUMN IF NOT EXISTS google_picture TEXT,
   ADD COLUMN IF NOT EXISTS equipped_frame_code TEXT;
+
+-- ย้ายค่าของบัญชีที่เก็บ URL ไว้ใน avatar_ref ตามโครงเดิม ไปยังคอลัมน์ที่ถูกต้อง แล้วล้างของเดิมทิ้ง
+-- เงื่อนไข LIKE 'http%' คือตัวแยก "URL จาก Google" ออกจาก "อีโมจิ preset" ซึ่งอยู่ปนกันในคอลัมน์เดียว
+-- ตอนนั้น · รันซ้ำได้: รอบที่สองไม่มีแถวไหนเข้าเงื่อนไขแล้ว
+UPDATE users
+   SET google_picture = avatar_ref,
+       avatar_ref = NULL
+ WHERE avatar_kind = 'google'
+   AND avatar_ref LIKE 'http%'
+   AND google_picture IS NULL;
 
 ALTER TABLE users DROP CONSTRAINT IF EXISTS users_avatar_kind_check;
 ALTER TABLE users ADD CONSTRAINT users_avatar_kind_check
@@ -88,9 +116,31 @@ ALTER TABLE users DROP CONSTRAINT IF EXISTS users_equipped_frame_fk;
 ALTER TABLE users ADD CONSTRAINT users_equipped_frame_fk
   FOREIGN KEY (equipped_frame_code) REFERENCES frames(code);
 
+-- ===== ชื่อที่แสดงต่อสาธารณะ =====
+-- ตารางคะแนนเป็นหน้าสาธารณะ (guest เปิดดูได้โดยไม่ต้องล็อกอิน) จึงห้ามแสดง users.display_name
+-- ซึ่งเป็น "ชื่อ-นามสกุลจริงจาก Google" · ก่อนย้ายสถิติมาผูกกับบัญชี หน้านี้เคยแสดงชื่อเล่นที่ผู้ใช้
+-- พิมพ์เอง การย้ายจึงเปลี่ยนหน้าสาธารณะเป็นชื่อจริงโดยไม่มีใครตัดสินใจ (security.md #7)
+--
+-- ผู้ใช้เคาะเมื่อ 2026-09-10: ให้ตั้งชื่อเล่นสาธารณะเองได้ และ **ห้ามซ้ำกัน**
+-- ความไม่ซ้ำบังคับที่ระดับฐานข้อมูล ไม่ใช่แค่เช็คในโค้ด — สองคำขอที่ชิงชื่อเดียวกันพร้อมกัน
+-- ต้องมีคนแพ้เสมอ · เทียบแบบ case-insensitive: "Somchai" กับ "somchai" ถือว่าชนกัน
+-- ไม่งั้นการบังคับ unique แทบไม่มีความหมายในทางปฏิบัติ
+ALTER TABLE users ADD COLUMN IF NOT EXISTS public_name TEXT;
+
+-- ตั้งชื่อให้บัญชีที่ยังไม่มี — ห้ามหยิบมาจาก display_name เด็ดขาด (นั่นคือชื่อจริง)
+-- ใช้ id ต่อท้ายจึงไม่มีทางซ้ำและไม่ต้องวนสุ่มใหม่
+UPDATE users SET public_name = 'ผู้เล่น' || id WHERE public_name IS NULL;
+
+ALTER TABLE users ALTER COLUMN public_name SET NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS users_public_name_lower_idx ON users (lower(public_name));
+
 -- ===== เปิดทางให้ซื้อกรอบด้วยเหรียญ =====
 -- ยอดเหรียญยังต้องเท่ากับผลรวม coin_transactions เสมอ การซื้อกรอบจึงต้องลงรายการที่นี่ด้วย
--- reference = frame_code → unique index (reason, reference) ที่มีอยู่แล้วกันกดซื้อซ้ำให้ฟรี
+-- reference ต้องเป็น 'user:<id>:frame:<code>' ไม่ใช่ frame_code เปล่าๆ เพราะ unique index
+-- coin_transactions_reason_reference_idx เป็น (reason, reference) ทั้งระบบ ไม่ได้แยกตาม user_id
+-- ถ้าใช้ frame_code เปล่าๆ คนที่สองในระบบจะซื้อกรอบเดิมไม่ได้เลยตลอดกาล (ได้เป็นของฟรีแทน)
+-- ตัวกันซื้อซ้ำของ "คนเดิม" จริงๆ คือ PRIMARY KEY ของ user_frames ไม่ใช่ index นี้
 ALTER TABLE coin_transactions DROP CONSTRAINT IF EXISTS coin_transactions_reason_check;
 ALTER TABLE coin_transactions ADD CONSTRAINT coin_transactions_reason_check
   CHECK (reason IN ('signup_bonus', 'topup', 'ad_reward', 'room_create',

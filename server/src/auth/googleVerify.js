@@ -11,7 +11,14 @@ async function verifyGoogleCredential(credential) {
   try {
     const ticket = await client.verifyIdToken({ idToken: credential, audience: env.googleClientId });
     const payload = ticket.getPayload();
-    return { googleId: payload.sub, email: payload.email, displayName: payload.name || payload.email };
+    // picture = URL รูปโปรไฟล์ Google (โฮสต์ที่ googleusercontent.com) — เป็น optional claim
+    // บัญชีที่ตั้งค่าความเป็นส่วนตัวไว้ หรือไม่เคยตั้งรูป จะไม่มี claim นี้มาเลย จึงต้องรับ undefined ได้เสมอ
+    return {
+      googleId: payload.sub,
+      email: payload.email,
+      displayName: payload.name || payload.email,
+      picture: payload.picture || null,
+    };
   } catch {
     throw new UnauthorizedError('ยืนยันตัวตนกับ Google ไม่สำเร็จ');
   }

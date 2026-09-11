@@ -57,6 +57,13 @@ const env = {
     adReward: parseInteger(process.env.COIN_AD_REWARD, 1), // ดูโฆษณาจบ 1 ครั้ง ได้กี่เหรียญ
   },
 
+  // ----- ฤดูกาลของตารางคะแนน -----
+  season: {
+    // ความยาวหนึ่งฤดูกาล ใช้ตัดสินว่าถึงเวลาปิดหรือยังตอน season:rollover ถูกเรียก
+    // cron ตั้งให้เรียกถี่กว่านี้ได้ (เช่นวันละครั้ง) สคริปต์จะไม่ทำอะไรจนกว่าจะครบกำหนดจริง
+    lengthDays: parseInteger(process.env.SEASON_LENGTH_DAYS, 30),
+  },
+
   // ----- โฆษณา -----
   ads: {
     // AdSense: โฆษณา display ธรรมดา (ห้ามใช้ทำ rewarded ad เด็ดขาด ผิดนโยบาย incentivized traffic)

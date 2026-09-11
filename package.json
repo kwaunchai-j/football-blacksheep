@@ -18,7 +18,8 @@
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc -p tsconfig.json",
     "db:init": "npm run db:init --workspace=server",
-    "db:seed": "npm run db:seed --workspace=server"
+    "db:seed": "npm run db:seed --workspace=server",
+    "season:rollover": "node server/scripts/season-rollover.js"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
