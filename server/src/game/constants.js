@@ -57,7 +57,7 @@ const WHOAMI_SCORE_QUESTION_CAP = 5; // ทายถูกภายใน 5 ค�
 const MAX_WHOAMI_QUESTION_LENGTH = 120;
 
 // ===== ข้อจำกัดของ input ที่รับจาก client =====
-const MAX_NICKNAME_LENGTH = 20;
+// MAX_NICKNAME_LENGTH ถูกถอด 2026-09-13 — client เลิกส่งชื่อเล่นต่อห้อง (design.md PN-12) server กำหนดชื่อเองจาก public_name / guest_name_seq
 const MAX_PID_LENGTH = 100;
 
 module.exports = {
@@ -83,6 +83,5 @@ module.exports = {
   WHOAMI_TURN_TIMEOUT_MS,
   WHOAMI_SCORE_QUESTION_CAP,
   MAX_WHOAMI_QUESTION_LENGTH,
-  MAX_NICKNAME_LENGTH,
   MAX_PID_LENGTH,
 };

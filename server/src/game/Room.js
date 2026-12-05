@@ -7,15 +7,13 @@ const { ROOM_STATUS } = require('./constants');
 // Room เก็บ "สถานะ" ของห้องอย่างเดียว ไม่มีกติกาเกมอยู่ในนี้
 // กติกาของแต่ละโหมดอยู่ใน game/modes/* ส่วนวงจรชีวิตห้องอยู่ใน game/RoomManager.js
 class Room {
-  constructor({ code, hostId, hostNickname, hostSocketId, hostRejoinToken, hostUserId, hostAvatar, mode, initialClueRounds }) {
+  constructor({ code, hostId, hostNickname, hostSocketId, hostRejoinToken, hostUserId, hostAvatar, mode, initialClueRounds, difficulty = 'standard' }) {
     this.code = code;
     this.mode = mode; // 'blacksheep' | 'quiz' | 'whoami' — คงที่ตลอดอายุห้อง เลือกตอนสร้างห้อง
-    this.hostId = hostId;
-    // คนละตัวกับ hostId — hostId ย้ายไปคนอื่นได้ตอนหัวห้องออก (ดู RoomManager.removePlayer)
-    // แต่สองค่านี้ต้องคงที่ตลอดอายุห้อง ใช้ตัดสินใจตอนคืนค่าสร้างห้องถ้าห้องถูกทิ้งก่อนเริ่มเกม
-    // (สมาชิกได้เหรียญคืน, guest ได้สิทธิ์ที่แลกมาจากโฆษณาคืน จึงต้องรู้ pid ของคนสร้างด้วย)
-    this.creatorUserId = hostUserId;
-    this.creatorPid = hostId;
+    // 'standard' (ฟรี · เนื้อหาทุกชั้น) | 'hard' (เนื้อหาชั้นยาก · หัวห้องจ่ายตอนเกมเริ่ม — game/hardMode.js) คงที่ตลอดอายุห้อง
+    this.difficulty = difficulty;
+    this.matchmade = false; // true = ห้องที่คิวสร้างให้ (design.md MM-7) — เกมเริ่มเองโดยไม่มีใครตั้งค่า
+    this.hostId = hostId; // ย้ายไปคนอื่นได้ตอนหัวห้องออก (ดู RoomManager.removePlayer)
     this.createdAt = Date.now();
     // pid -> { nickname, rejoinToken, userId, avatar }
     // avatar = ผลของ shared/avatar.js (null สำหรับ guest) ถ่ายสำเนามาตอนเข้าห้องครั้งเดียว
@@ -32,12 +30,23 @@ class Room {
     this.roundNumber = 0;
     this.gameId = null;
     this.scores = new Map(); // pid -> คะแนนสะสมในห้องนี้ (คนละส่วนกับ leaderboard รวม)
+    // pid -> คะแนนสะสม ณ ตอนที่เกมปัจจุบันเริ่ม (snapshot ของ this.scores ก่อน addPoints ครั้งแรกของเกมนี้)
+    // ใช้คำนวณ "คะแนนของเกมนี้เท่านั้น" ผ่าน pointsThisRound() โดยไม่ต้องแตะ this.scores เลย
+    // (ห้ามล้าง this.scores เอง — ยังเป็นของสะสมตลอดเซสชันของห้องตามคอมเมนต์ resetRoundState ด้านล่าง
+    // และยังใช้แสดงผล scoreboard() ต่อไปเหมือนเดิม ดู Open Issue #31 ใน review.md)
+    this.roundStartScores = new Map();
+    // pid -> คำใบ้ "ค่าดิบก่อนเซ็นเซอร์" ล่าสุด ๆ ของคนนั้นในห้องนี้ (เก็บไว้แนบรายงาน — design.md MD-3)
+    // ห้าม broadcast · ไม่ล้างระหว่างรอบเพราะรายงานอาจถูกกดหลังรอบจบ · หายไปพร้อมห้อง
+    this.rawClues = new Map();
+    // pid ของผู้รายงาน -> จำนวนครั้งที่กดรายงานในห้องนี้ (เพดานกันถล่มรายงาน — design.md MD-9)
+    this.reportCounts = new Map();
 
     this.resetRoundState();
   }
 
   // ล้างสถานะของรอบที่เพิ่งเล่นจบ/ถูกยกเลิก แล้วกลับไปเป็นห้องรอ
-  // ไม่ล้าง scores, roundNumber, gameId เพราะเป็นของสะสมตลอดเซสชันของห้อง
+  // ไม่ล้าง scores, roundStartScores, roundNumber, gameId เพราะเป็นของสะสมตลอดเซสชันของห้อง
+  // (roundStartScores ถูก snapshot ใหม่ทับเองตอน startRound ของเกมถัดไป ไม่ต้องล้างตรงนี้)
   resetRoundState() {
     this.status = ROOM_STATUS.LOBBY;
     this.readyPlayers = new Set(); // pid ที่กดพร้อมเล่นรอบถัดไปแล้ว
@@ -108,8 +117,36 @@ class Room {
     return this.connections.get(id) || null;
   }
 
+  rememberRawClue(pid, text) {
+    const list = this.rawClues.get(pid) || [];
+    list.push(text);
+    if (list.length > 10) list.shift();
+    this.rawClues.set(pid, list);
+  }
+
+  rawCluesOf(pid) {
+    return this.rawClues.get(pid) || [];
+  }
+
+  // ชั้น difficulty ของเนื้อหาที่โหมดต้องสุ่ม — null = ทุกชั้น (ระดับมาตรฐานคือของที่เล่นฟรีอยู่วันนี้ ห้ามล็อก)
+  contentDifficulty() {
+    return this.difficulty === 'hard' ? 'ยาก' : null;
+  }
+
   addPoints(pid, points) {
     this.scores.set(pid, (this.scores.get(pid) || 0) + points);
+  }
+
+  // เรียกครั้งเดียวตอนเกม (ไม่ใช่รอบใบ้/คำถามย่อย) เริ่ม ก่อน addPoints ครั้งแรกของเกมนั้น —
+  // เก็บภาพคะแนนสะสม ณ ตอนนั้นไว้เป็นเส้นฐาน ให้ pointsThisRound() คำนวณส่วนต่างได้ (แก้ Open Issue #31)
+  snapshotScoresForRound() {
+    this.roundStartScores = new Map(this.scores);
+  }
+
+  // คะแนนของ "เกมนี้เท่านั้น" = คะแนนสะสมตอนนี้ - คะแนนสะสม ณ ตอนเริ่มเกม (เส้นฐานจาก snapshotScoresForRound)
+  // เกมแรกของห้อง: เส้นฐานว่าง (0) จึงเท่ากับคะแนนสะสมดิบเหมือนเดิม ไม่กระทบพฤติกรรมเกมแรก
+  pointsThisRound(pid) {
+    return (this.scores.get(pid) || 0) - (this.roundStartScores.get(pid) || 0);
   }
 
   scoreboard() {

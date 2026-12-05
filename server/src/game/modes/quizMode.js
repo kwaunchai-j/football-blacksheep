@@ -1,5 +1,9 @@
 const quizQuestionRepository = require('../../db/repositories/quizQuestionRepository');
 const gameRepository = require('../../db/repositories/gameRepository');
+const playerRepository = require('../../db/repositories/playerRepository');
+const { features } = require('../../config/features');
+const { awardBetaFrames } = require('../eventFrames');
+const logger = require('../../shared/logger');
 const { GameError } = require('../../shared/errors');
 const {
   ROOM_STATUS,
@@ -13,12 +17,17 @@ const {
 const REVEAL_STATUS = null; // โหมดนี้ไม่มีเฟส "กดพร้อมเล่นรอบถัดไป"
 
 async function startRound(room) {
-  const questions = await quizQuestionRepository.findRandomMany(QUIZ_QUESTION_COUNT);
+  const questions = await quizQuestionRepository.findRandomMany(QUIZ_QUESTION_COUNT, room.contentDifficulty());
   if (questions.length === 0) throw new GameError('ไม่พบคำถามในระบบ กรุณาเพิ่มคำถามในหน้าแอดมินก่อน');
 
   if (!room.gameId) {
     room.gameId = await gameRepository.createGame(room.code);
   }
+
+  // ต้อง snapshot ก่อน addPoints ครั้งแรกของเกมนี้เท่านั้น (ยังไม่มีการเรียก addPoints ใดๆ ก่อนจุดนี้ในเกมใหม่
+  // เพราะ submitAnswer เก็บแค่คำตอบไว้ใน quizAnswers, คะแนนถูกคิดตอน resolveQuestion ซึ่งมาหลัง startRound เสมอ)
+  // แก้ Open Issue #31 — persistOutcome ต้องใช้คะแนนของเกมนี้เท่านั้น ไม่ใช่คะแนนสะสมทั้งห้อง
+  room.snapshotScoresForRound();
 
   room.quizQuestions = questions;
   room.quizIndex = 0;
@@ -112,11 +121,44 @@ function handlePlayerRemoved(room, pid) {
   };
 }
 
+// สถิติเป็นข้อมูลรอง — เขียนไม่สำเร็จก็ไม่ควรทำให้เกมที่กำลังเล่นอยู่พัง (เหตุผลเดียวกับ blacksheepMode#persistOutcome)
+//
+// บันทึกสถิติของโหมดนี้ลง season_game_results/player_season_stats (เล่นเกมจบไม่ได้เหรียญแล้ว — CF-10 · เคาะ 2026-11-25)
+// **"ชนะ" ยังไม่มีนิยามใน requirement.md/design.md มาก่อน — ผู้ใช้เคาะตอนนี้ว่า "คะแนนสูงสุด = ชนะ"**
+// **สมมติฐานของ DEV ที่ยังไม่มีใครเคาะเรื่องเสมอกันโดยเฉพาะ**: เสมอกันที่คะแนนสูงสุด = ชนะร่วมกันทุกคน
+// (ไม่ใช่ "ไม่มีใครชนะ") และคะแนน 0 (ไม่มีใครตอบถูกสักข้อ) = ไม่มีใครชนะ ไม่ใช่ทุกคนชนะร่วมกันที่ 0
+// "ชนะ"/"แพ้" มีผลแค่สถิติ (games_won) และการจัดอันดับ — ไม่เกี่ยวกับเหรียญ (เล่นเกมจบไม่ได้เหรียญเลย)
+// ผู้ที่ถูกนับ = ยังอยู่ใน room.players ตอนนี้ (คนออกกลางเกมถูกลบออกไปแล้ว)
+async function persistOutcome(room) {
+  // กรอบ beta แจกนอกการบันทึกสถิติ ไม่พึ่งแถวสถิติ และไม่ล้มการจบเกม (design.md RM-17)
+  await awardBetaFrames(room, room.playerIds());
+  try {
+    const ids = room.playerIds();
+    // ใช้คะแนนของ "เกมนี้เท่านั้น" (Open Issue #31) — ห้ามอ่าน room.scores ตรงๆ ที่นี่ เพราะเป็นคะแนนสะสม
+    // ตลอดเซสชันของห้อง ถ้าห้องนี้เคยเล่นเกมก่อนหน้ามาแล้ว room.scores จะรวมของเกมก่อนด้วย
+    const topScore = Math.max(0, ...ids.map((id) => room.pointsThisRound(id)));
+    // seasonStats ปิด (beta) = ข้ามทั้งก้อน ไม่ใช่ error ต่อผู้เล่น (T-2718)
+    if (!features.seasonStats) return;
+    await playerRepository.recordGameResults(
+      room.gameId,
+      ids.map((id) => ({
+        userId: room.players.get(id)?.userId ?? null,
+        won: topScore > 0 && room.pointsThisRound(id) === topScore,
+        wasBlacksheep: false,
+        blacksheepWon: false,
+      }))
+    );
+  } catch (err) {
+    logger.error('Failed to persist quiz outcome:', err.message);
+  }
+}
+
 module.exports = {
   REVEAL_STATUS,
   startRound,
   currentQuestion,
   submitAnswer,
+  persistOutcome,
   resolveQuestion,
   advanceQuestion,
   handlePlayerRemoved,

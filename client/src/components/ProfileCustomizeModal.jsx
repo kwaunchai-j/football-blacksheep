@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Modal, Segmented, Button, Typography, Spin, Empty, Tag, Input, message } from 'antd';
 import { LockOutlined, CheckOutlined } from '@ant-design/icons';
-import { useGameActions, useGameState } from '../GameContext';
+import { useGameActions, useGameState } from '../gameContexts';
 import PlayerAvatar from './PlayerAvatar';
 import {
   fetchProfileOptions,
@@ -63,8 +63,11 @@ export default function ProfileCustomizeModal({ open, onClose }) {
   const [presets, setPresets] = useState([]);
   const [frames, setFrames] = useState([]);
 
+  // เช่นเดียวกับ RewardedAdModal: กล่องนี้ mount ค้างไว้ กดเปิดใหม่ต้องกลับไปสถานะ "กำลังโหลด"
+  // ก่อนข้อมูลรอบใหม่มาถึง ไม่งั้นผู้ใช้เห็นรายการของรอบก่อนค้างอยู่ระหว่างรอ
   useEffect(() => {
     if (!open) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
     fetchProfileOptions()
       .then((data) => {
@@ -79,7 +82,7 @@ export default function ProfileCustomizeModal({ open, onClose }) {
 
   if (!user) return null;
 
-  const avatar = user.avatar || { kind: 'google', ref: null, frameCode: null };
+  const avatar = user.avatar || { kind: 'letter', ref: null, frameCode: null };
 
   async function run(key, action, successText) {
     setBusy(key);
@@ -180,7 +183,8 @@ export default function ProfileCustomizeModal({ open, onClose }) {
           disabled={busy !== null && busy !== '__name__'}
         />
         <Text style={{ color: INK_SUBTLE, fontSize: 11 }}>
-          ห้ามซ้ำกับผู้เล่นคนอื่น · ไม่เกิน 20 ตัวอักษร · ชื่อจริงในบัญชี Google ไม่ถูกเปิดเผย
+          ไทย/อังกฤษ/ตัวเลข/_ 3–20 ตัว · ห้ามซ้ำกับคนอื่น · ชื่อจริงในบัญชี Google ไม่ถูกเปิดเผย
+          {user.publicNameSet && ' · เปลี่ยนชื่อต้องใช้การ์ดเปลี่ยนชื่อ 1 ใบ (ยังไม่เปิดขาย)'}
         </Text>
       </div>
 
@@ -199,13 +203,14 @@ export default function ProfileCustomizeModal({ open, onClose }) {
         <Spin style={{ display: 'block', margin: '32px auto' }} />
       ) : tab === 'avatar' ? (
         <div style={GRID}>
+          {/* letter เป็นตัวเลือกแรกและเป็นค่าตั้งต้น (design.md AV-1/AV-4) — ช่อง "รูป Google" ถูกถอดแล้ว 2026-09-13 */}
           <Tile
-            selected={avatar.kind === 'google'}
+            selected={avatar.kind === 'letter'}
             disabled={busy !== null}
-            onClick={() => run('google', () => setAvatarRequest('google', null))}
-            footer={<Text style={{ fontSize: 11, color: INK_MUTED }}>รูป Google</Text>}
+            onClick={() => run('letter', () => setAvatarRequest('letter', null))}
+            footer={<Text style={{ fontSize: 11, color: INK_MUTED }}>ตัวอักษรแรก</Text>}
           >
-            <PlayerAvatar name={user.publicName} avatar={{ kind: 'google', ref: avatar.kind === 'google' ? avatar.ref : null }} size={40} />
+            <PlayerAvatar name={user.publicName} avatar={{ kind: 'letter', ref: null }} size={40} />
           </Tile>
           {presets.map((preset) => (
             <Tile

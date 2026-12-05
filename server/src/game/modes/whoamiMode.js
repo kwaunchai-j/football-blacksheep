@@ -1,5 +1,9 @@
 const entityRepository = require('../../db/repositories/entityRepository');
 const gameRepository = require('../../db/repositories/gameRepository');
+const playerRepository = require('../../db/repositories/playerRepository');
+const { features } = require('../../config/features');
+const { awardBetaFrames } = require('../eventFrames');
+const logger = require('../../shared/logger');
 const { GameError } = require('../../shared/errors');
 const { shuffle } = require('../random');
 const {
@@ -18,13 +22,18 @@ const REVEAL_STATUS = ROOM_STATUS.WHOAMI_REVEAL;
 
 async function startRound(room) {
   const ids = room.playerIds();
-  const entities = await entityRepository.findRandomMany(ids.length);
+  const entities = await entityRepository.findRandomMany(ids.length, room.contentDifficulty());
   if (entities.length < ids.length) {
     throw new GameError('คลังตัวตนในระบบไม่พอสำหรับจำนวนผู้เล่น กรุณาเพิ่มในหน้าแอดมิน');
   }
   if (!room.gameId) {
     room.gameId = await gameRepository.createGame(room.code);
   }
+
+  // ต้อง snapshot ก่อน addPoints ครั้งแรกของเกมนี้เท่านั้น (submitGuess เป็นจุดเดียวที่เรียก addPoints
+  // ในโหมดนี้ และมาหลัง startRound เสมอ) แก้ Open Issue #31 — persistOutcome ต้องใช้คะแนนของเกมนี้เท่านั้น
+  // ไม่ใช่คะแนนสะสมทั้งห้อง
+  room.snapshotScoresForRound();
 
   const shuffledEntities = shuffle(entities);
   room.whoamiEntities = new Map(entities.map((e) => [e.id, e]));
@@ -192,6 +201,40 @@ function handlePlayerRemoved(room, pid) {
   return { whoamiRoundFinished: roundFinished, whoamiTurnUpdated: !roundFinished };
 }
 
+// สถิติเป็นข้อมูลรอง — เขียนไม่สำเร็จก็ไม่ควรทำให้เกมที่กำลังเล่นอยู่พัง (เหตุผลเดียวกับ blacksheepMode#persistOutcome)
+//
+// บันทึกสถิติของโหมดนี้ลง season_game_results/player_season_stats (เล่นเกมจบไม่ได้เหรียญแล้ว — CF-10 · เคาะ 2026-11-25)
+// **"ชนะ" ยังไม่มีนิยามใน requirement.md/design.md มาก่อน — ผู้ใช้เคาะตอนนี้ว่า "ใครทายถูกมากสุด = ชนะ"**
+// ตีความเป็น "คะแนนสูงสุด = ชนะ" ให้เป็นวิธีเดียวกับโหมดทายคำถาม (คะแนนมาจาก scoreByQuestionsUsed อยู่แล้ว
+// ยิ่งใช้คำถามน้อยกว่าถึงจะทายถูก = คะแนนสูงกว่า) ไม่ใช่นับจำนวนครั้งที่ทายถูกดิบ ๆ เพราะกติกาให้ทายถูกได้แค่ครั้งเดียวต่อคน
+// **สมมติฐานของ DEV ที่ยังไม่มีใครเคาะเรื่องเสมอกันโดยเฉพาะ**: เสมอกันที่คะแนนสูงสุด = ชนะร่วมกันทุกคน ·
+// คนที่ไม่เคยทายถูกเลย (คะแนน 0) ไม่ถือว่าชนะแม้จะเป็นคะแนนสูงสุดในห้อง (ไม่มีใครทายถูกเลยสักคน = ไม่มีใครชนะ)
+// "ชนะ"/"แพ้" มีผลแค่สถิติ (games_won) และการจัดอันดับ — ไม่เกี่ยวกับเหรียญ (เล่นเกมจบไม่ได้เหรียญเลย)
+// ผู้ที่ถูกนับ = ยังอยู่ใน room.players ตอนนี้ (คนออกกลางเกมถูกลบออกไปแล้ว)
+async function persistOutcome(room) {
+  // กรอบ beta แจกนอกการบันทึกสถิติ ไม่พึ่งแถวสถิติ และไม่ล้มการจบเกม (design.md RM-17)
+  await awardBetaFrames(room, room.playerIds());
+  try {
+    const ids = room.playerIds();
+    // ใช้คะแนนของ "รอบนี้เท่านั้น" (Open Issue #31) — ห้ามอ่าน room.scores ตรงๆ ที่นี่ เพราะเป็นคะแนนสะสม
+    // ตลอดเซสชันของห้อง ถ้าห้องนี้เคยเล่นรอบก่อนหน้ามาแล้ว room.scores จะรวมของรอบก่อนด้วย
+    const topScore = Math.max(0, ...ids.map((id) => room.pointsThisRound(id)));
+    // seasonStats ปิด (beta) = ข้ามทั้งก้อน ไม่ใช่ error ต่อผู้เล่น (T-2718)
+    if (!features.seasonStats) return;
+    await playerRepository.recordGameResults(
+      room.gameId,
+      ids.map((id) => ({
+        userId: room.players.get(id)?.userId ?? null,
+        won: topScore > 0 && room.pointsThisRound(id) === topScore,
+        wasBlacksheep: false,
+        blacksheepWon: false,
+      }))
+    );
+  } catch (err) {
+    logger.error('Failed to persist whoami outcome:', err.message);
+  }
+}
+
 module.exports = {
   REVEAL_STATUS,
   startRound,
@@ -203,5 +246,6 @@ module.exports = {
   skipTurn,
   advanceTurn,
   resolveRound,
+  persistOutcome,
   handlePlayerRemoved,
 };

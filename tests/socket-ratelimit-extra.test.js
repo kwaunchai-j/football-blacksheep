@@ -1,5 +1,7 @@
 // QA 2026-09-09 — เคสที่สคริปต์เดิม (socket-ratelimit.test.js) ไม่ได้ครอบ
 // server จริง + socket.io-client จริง ไม่ต้องมี Postgres
+process.env.RELEASE_MODE = process.env.RELEASE_MODE || 'full'; // ชุดนี้ทดสอบเส้นทางเต็ม (design.md RM-12) — ต้องตั้งก่อน require โค้ด server
+const { tokenFor } = require('./lib/auth-stub'); // ต้องมาก่อน server/src/** — ทุก socket ต้องมี token (T-1304) และชุดนี้ไม่ใช้ DB
 const http = require('http');
 const { io: ioClient } = require('socket.io-client');
 const createApp = require('../server/src/app');
@@ -15,7 +17,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function connect(port) {
   return new Promise((resolve, reject) => {
-    const s = ioClient(`http://127.0.0.1:${port}`, { transports: ['websocket'], reconnection: false });
+    const s = ioClient(`http://127.0.0.1:${port}`, { transports: ['websocket'], reconnection: false, auth: { token: tokenFor(1) } });
     s.on('connect', () => resolve(s));
     s.on('connect_error', reject);
   });
@@ -61,7 +63,7 @@ const spy = { disconnect: 0, leaveRoom: 0, probeAck: 0, unknown: 0 };
   // เร่งเวลาแทนการรอ 60 วินาที: ดัน resetAt ของทุกถังให้เป็นอดีต
   for (const bucket of __test.buckets.values()) bucket.resetAt = Date.now() - 1;
   const errsA2 = await burst(a, 'createRoom', 3);
-  const passedA2 = errsA2.filter((m) => m.includes('กรุณาใส่ชื่อเล่น')).length;
+  const passedA2 = errsA2.filter((m) => m.includes('เซสชันไม่ถูกต้อง')).length;
   const blockedA2 = errsA2.filter((m) => m.includes('สร้างห้องถี่เกินไป')).length;
   check('หลังหน้าต่างหมดอายุ ยิงใหม่ถึง handler ได้จริง', passedA2 === 3 && blockedA2 === 0, `ผ่าน ${passedA2} / ถูกปัด ${blockedA2}`);
 
@@ -134,7 +136,7 @@ const spy = { disconnect: 0, leaveRoom: 0, probeAck: 0, unknown: 0 };
   const f = await connect(port);
   await burst(f, 'createRoom', 12);
   const errsF = await burst(f, 'joinRoom', 3);
-  const joinReached = errsF.filter((m) => m.includes('กรุณาใส่ชื่อเล่น')).length;
+  const joinReached = errsF.filter((m) => m.includes('เซสชันไม่ถูกต้อง')).length;
   check('createRoom เต็มแล้ว joinRoom ยังยิงได้ (คนละถัง)', joinReached === 3, `ได้ ${joinReached}`);
   f.close();
 

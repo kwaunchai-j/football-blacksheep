@@ -1,101 +1,65 @@
-import { Card, Typography, List, Space } from 'antd';
-import { CheckCircleFilled, CloseCircleFilled } from '@ant-design/icons';
-import { useGameState } from '../GameContext';
-import { SUCCESS, HIGHLIGHT, INFO, DANGER, SURFACE_ALT, INK, INK_SUBTLE, ON_SOLID } from '../theme';
-
-const { Title, Text } = Typography;
-
-const CHOICE_META = {
-  a: { color: SUCCESS, label: 'A' },
-  b: { color: HIGHLIGHT, label: 'B' },
-  c: { color: DANGER, label: 'C' },
-  d: { color: INFO, label: 'D' },
-};
-
-const MEDALS = ['🥇', '🥈', '🥉'];
+import { CheckOutlined, CloseOutlined } from '@ant-design/icons';
+import { useGameState } from '../gameContexts';
+import { RankList, SectionTitle } from '../components/mobile';
+import { SUCCESS, DANGER, INK_MUTED, INK_SUBTLE, ON_SOLID } from '../theme';
 
 export default function QuizRevealScreen() {
-  const { quizReveal } = useGameState();
+  const { quizReveal, players, pid } = useGameState();
 
   if (!quizReveal) return null;
 
-  const correctMeta = CHOICE_META[quizReveal.correctChoice];
   const sortedResults = [...quizReveal.results].sort((a, b) => b.points - a.points);
+  const me = players?.find((p) => p.id === pid)?.nickname ?? null;
+  const mine = sortedResults.find((r) => r.nickname === me);
 
   return (
-    <Space direction="vertical" size={16} style={{ width: '100%' }}>
-      <Card className="panel tone-accent">
-        <Text type="secondary">
-          ข้อ {quizReveal.questionIndex + 1} / {quizReveal.totalQuestions}
-        </Text>
-        <Title level={4} style={{ color: INK, marginTop: 4 }}>
-          {quizReveal.question}
-        </Title>
-        <div
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 8,
-            padding: '8px 14px',
-            borderRadius: 999,
-            background: `${correctMeta.color}22`,
-            border: `1px solid ${correctMeta.color}`,
-            marginTop: 8,
-          }}
-        >
-          <span
-            style={{
-              width: 24, height: 24, borderRadius: 6, background: correctMeta.color, color: ON_SOLID,
-              fontWeight: 800, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13,
-            }}
-          >
-            {correctMeta.label}
+    <div className="m-screen">
+      <header className="m-header">
+        <span style={{ fontSize: 14, color: INK_MUTED }}>
+          ข้อ <span style={{ color: 'var(--ink)', fontWeight: 600 }}>{quizReveal.questionIndex + 1}</span> / {quizReveal.totalQuestions} · เฉลย
+        </span>
+      </header>
+
+      <section className="m-card" style={{ margin: '12px 20px 0', display: 'flex', flexDirection: 'column', gap: 12, padding: 18, borderRadius: 20 }}>
+        <p style={{ margin: 0, fontSize: 14, color: INK_MUTED, lineHeight: 1.45 }}>{quizReveal.question}</p>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', borderRadius: 14, background: 'var(--surface-alt)', border: `2px solid ${SUCCESS}` }}>
+          <span style={{ width: 32, height: 32, borderRadius: 10, background: SUCCESS, color: ON_SOLID, display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+            <CheckOutlined />
           </span>
-          <Text style={{ color: correctMeta.color, fontWeight: 700 }}>
-            {quizReveal.choices[quizReveal.correctChoice]}
-          </Text>
+          <span style={{ fontSize: 18, fontWeight: 600, flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>
+            {quizReveal.correctChoice.toUpperCase()} · {quizReveal.choices[quizReveal.correctChoice]}
+          </span>
         </div>
-      </Card>
+        {mine && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <span style={{ fontSize: 15, fontWeight: 600, color: mine.correct ? SUCCESS : DANGER }}>
+              {mine.correct ? 'คุณตอบถูก!' : 'คุณตอบผิดหรือไม่ได้ตอบ'}
+            </span>
+            <span style={{ fontSize: 15, fontWeight: 600 }}>{mine.correct ? `+${mine.points}` : '0'}</span>
+          </div>
+        )}
+      </section>
 
-      <Card className="panel tone-highlight">
-        <Text strong style={{ color: INK }}>ผลข้อนี้</Text>
-        <List
-          style={{ marginTop: 8 }}
-          dataSource={sortedResults}
-          renderItem={(r) => (
-            <List.Item style={{ borderColor: SURFACE_ALT }}>
-              <Space>
-                {r.correct ? (
-                  <CheckCircleFilled style={{ color: SUCCESS }} />
-                ) : (
-                  <CloseCircleFilled style={{ color: DANGER }} />
-                )}
-                <Text>{r.nickname}</Text>
-              </Space>
-              <Text strong style={{ color: r.correct ? SUCCESS : INK_SUBTLE }}>
+      <div className="m-body" style={{ paddingTop: 22, paddingBottom: 'calc(34px + env(safe-area-inset-bottom))' }}>
+        <SectionTitle>ผลข้อนี้</SectionTitle>
+        <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {sortedResults.map((r) => (
+            <li key={r.nickname} className="m-rank" style={{ minHeight: 44 }}>
+              <span aria-hidden="true" style={{ color: r.correct ? SUCCESS : DANGER, display: 'grid' }}>
+                {r.correct ? <CheckOutlined /> : <CloseOutlined />}
+              </span>
+              <span style={{ flex: 1, minWidth: 0, fontSize: 15 }}>{r.nickname}</span>
+              <span style={{ fontSize: 14, fontWeight: 600, color: r.correct ? SUCCESS : INK_SUBTLE }}>
                 {r.correct ? `+${r.points}` : '0'} แต้ม
-              </Text>
-            </List.Item>
-          )}
-        />
-      </Card>
+              </span>
+            </li>
+          ))}
+        </ul>
 
-      <Card className="panel tone-info">
-        <Text strong style={{ color: INK }}>คะแนนสะสม</Text>
-        <List
-          style={{ marginTop: 8 }}
-          dataSource={quizReveal.scoreboard}
-          renderItem={(row, i) => (
-            <List.Item style={{ borderColor: SURFACE_ALT }}>
-              <Space>
-                <span style={{ fontSize: 16, width: 22, display: 'inline-block' }}>{MEDALS[i] || `#${i + 1}`}</span>
-                <Text>{row.nickname}</Text>
-              </Space>
-              <Text strong style={{ color: HIGHLIGHT }}>{row.points} แต้ม</Text>
-            </List.Item>
-          )}
-        />
-      </Card>
-    </Space>
+        <div style={{ height: 12 }} />
+        <SectionTitle>คะแนนสะสม</SectionTitle>
+        <RankList rows={quizReveal.scoreboard} unit="แต้ม" highlightName={me} />
+      </div>
+    </div>
   );
 }

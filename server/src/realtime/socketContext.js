@@ -1,7 +1,7 @@
 const { GameError } = require('../shared/errors');
 const { SERVER_EVENTS } = require('./events');
 const logger = require('../shared/logger');
-const { MAX_NICKNAME_LENGTH, MAX_PID_LENGTH } = require('../game/constants');
+const { MAX_PID_LENGTH } = require('../game/constants');
 
 // ครอบ handler ทุกตัวไม่ให้ error หลุดไปล้ม process — ผู้เล่นคนที่ทำ action ผิดจะได้ gameError กลับไปคนเดียว
 function safeHandler(socket, fn) {
@@ -28,10 +28,6 @@ function sanitizePid(pid) {
   return value;
 }
 
-function sanitizeNickname(nickname) {
-  return String(nickname || '').trim().slice(0, MAX_NICKNAME_LENGTH);
-}
-
 function sanitizeRoomCode(code) {
   return String(code || '').trim().toUpperCase();
 }
@@ -52,7 +48,6 @@ function requireSocketSession(socket) {
 module.exports = {
   safeHandler,
   sanitizePid,
-  sanitizeNickname,
   sanitizeRoomCode,
   bindSocketToRoom,
   requireSocketSession,

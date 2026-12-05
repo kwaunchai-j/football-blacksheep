@@ -35,6 +35,13 @@ class ForbiddenError extends AppError {
   }
 }
 
+// ความสามารถที่ปิดอยู่ในโหมดปล่อยนี้ (design.md RM-4) — ด่านชั้นข้อมูลใช้กันเส้นที่ลืมเช็ก features
+class FeatureDisabledError extends AppError {
+  constructor(message = 'ยังไม่เปิดในรุ่นนี้') {
+    super(message, 403);
+  }
+}
+
 class ConflictError extends AppError {
   constructor(message) {
     super(message, 409);
@@ -74,6 +81,7 @@ module.exports = {
   ValidationError,
   UnauthorizedError,
   ForbiddenError,
+  FeatureDisabledError,
   NotFoundError,
   ConflictError,
   TooManyRequestsError,

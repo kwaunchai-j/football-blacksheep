@@ -1,4 +1,4 @@
-import { useGameState } from '../GameContext';
+import { useGameState } from '../gameContexts';
 import { colorForName, ON_SOLID, INK_SUBTLE, BG_BASE } from '../theme';
 import { frameRingStyle, frameRingWidth } from '../frames';
 
@@ -7,8 +7,8 @@ import { frameRingStyle, frameRingWidth } from '../frames';
 //
 // ลำดับการถอย เมื่อข้อมูลไม่ครบ (ตั้งใจให้ไม่มีทางแสดงเป็นช่องว่าง):
 //   preset → อีโมจิที่ผู้ใช้เลือก
-//   google + มี URL → รูปจากบัญชี Google (โหลดไม่ขึ้นก็ถอยไปตัวอักษรแรก ดู onError)
-//   นอกนั้น → ตัวอักษรแรกของชื่อเล่น บนพื้นสีที่คงที่ต่อชื่อ (guest มาทางนี้เสมอ)
+//   นอกนั้น (letter · guest · ข้อมูลไม่ครบ) → ตัวอักษรแรกของชื่อ บนพื้นสีที่คงที่ต่อชื่อ — "ตัวหลัก" ตาม requirement.md F-5
+// ไม่มีทาง "รูปจาก Google" อีกแล้ว (เคาะ 2026-09-12) — ไม่มี <img> ของบุคคลภายนอกในอวาตาร์เลย
 export default function PlayerAvatar({ name = '', avatar = null, size = 40, dimmed = false }) {
   const { frameAssets } = useGameState();
 
@@ -36,9 +36,8 @@ export default function PlayerAvatar({ name = '', avatar = null, size = 40, dimm
     userSelect: 'none',
   };
 
-  // สามทางที่แยกกันเด็ดขาด — เคยเขียนรวมกันแล้วตัวอักษรแรกโผล่ทับข้างอีโมจิของ preset (เห็นเป็น "ท🦊")
+  // สองทางที่แยกกันเด็ดขาด — เคยเขียนรวมกันแล้วตัวอักษรแรกโผล่ทับข้างอีโมจิของ preset (เห็นเป็น "ท🦊")
   const showPreset = !dimmed && avatar?.kind === 'preset' && Boolean(avatar.ref);
-  const showPhoto = !dimmed && avatar?.kind === 'google' && Boolean(avatar.ref);
 
   if (showPreset) {
     // อีโมจิวาดด้วยฟอนต์ของเครื่องผู้ใช้ พื้นหลังจึงเป็นสีกลางไม่ใช่สีของชื่อ ไม่งั้นสีตีกับตัวอีโมจิเอง
@@ -55,22 +54,6 @@ export default function PlayerAvatar({ name = '', avatar = null, size = 40, dimm
     <div style={face} title={name || undefined}>
       {showPreset ? (
         <span aria-hidden="true">{avatar.ref}</span>
-      ) : showPhoto ? (
-        <>
-          {/* ตัวอักษรแรกวางซ้อนไว้ข้างหลังรูป เพื่อให้รูปที่โหลดไม่ขึ้น (onError ซ่อน <img>) ถอยมาที่นี่
-              เองได้โดยไม่ต้องมี state — คอมโพเนนต์นี้ถูกวาดพร้อมกันได้เป็นสิบตัวในหน้าเดียว
-              เฉพาะทางนี้เท่านั้นที่ซ้อน ทาง preset ห้ามซ้อนเพราะอีโมจิโหลดไม่พลาด */}
-          <span style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center' }}>{initial}</span>
-          <img
-            src={avatar.ref}
-            alt=""
-            referrerPolicy="no-referrer"
-            style={{ position: 'relative', width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-            onError={(e) => {
-              e.currentTarget.style.display = 'none';
-            }}
-          />
-        </>
       ) : (
         initial
       )}

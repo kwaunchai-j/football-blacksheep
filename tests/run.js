@@ -13,9 +13,39 @@ const SUITES = [
   { file: 'socket-ratelimit.test.js', needsDb: false, name: 'เพดานความถี่บน socket' },
   { file: 'socket-ratelimit-extra.test.js', needsDb: false, name: 'เพดานความถี่ — เคสขอบ' },
   { file: 'shutdown.test.js', needsDb: false, name: 'เส้นทางปิดเซิร์ฟเวอร์' },
-  { file: 'security-headers.test.js', needsDb: false, name: 'header ที่ปุ่ม Google Sign-In ต้องพึ่ง (COOP/CSP)' },
-  { file: 'coins-regression.test.js', needsDb: true, name: 'regression เหรียญ/ตั๋ว/บัตรผ่าน/เกมเต็มรอบ' },
+  { file: 'security-headers.test.js', needsDb: false, name: 'server เป็น API ล้วน — ไม่เสิร์ฟเว็บ · ไม่มี CORS/cookie · header เข้มตาม default (T-1307 · MA-10)' },
+  { file: 'admin-page.test.js', needsDb: false, name: 'หน้าแอดมิน /admin — static แยกจาก client/ · CSP เข้มของตัวเอง · คีย์ใน sessionStorage เท่านั้น · เส้นแอดมินใช้ ADMIN_KEY (T-2401 · MA-15 · TP-M23 ข้อ 1–4)' },
+  { file: 'auth-providers.test.js', needsDb: false, name: 'ตัวตรวจ token — Google หลาย audience · Apple JWKS/nonce · Bearer · validator (T-1303/1305/1306 · MA-4/7/8)' },
+  { file: 'env-node-env.test.js', needsDb: false, name: 'NODE_ENV ตรงตัว 3 ค่า (T-1313 · MA-7 · UQ-25) — ค่าแปลกไม่บูตทุกทางเข้า · ไม่ตั้ง = development · บรรทัดโหมดตอนบูต' },
+  { file: 'admob-ssv.test.js', needsDb: false, name: 'AdMob SSV — ตัวตรวจลายเซ็น ECDSA · query ดิบตามลำดับ · แคช/หมุนคีย์ 24 ชม. · ฟิลด์บันทึกจำกัดขนาด (T-1601 · AD-4)' },
+  { file: 'admob-ssv-db.test.js', needsDb: true, name: 'AdMob SSV endpoint — ไม่มี auth · ลง ad_ssv_callbacks ก่อนตัดสินทุกครั้ง · 200/5xx (T-1601 · AD-6 · ฐาน dev เดิม ล้างตัวเองตอนจบ)' },
+  { file: 'ad-ticket.test.js', needsDb: true, name: 'ตั๋ว rewarded — เพดาน 10/วันไทยจากสมุดบัญชี · poll เฉพาะเจ้าของ · walletUpdated · ถอด claim/โควตา 24 ชม. (T-1602 · AD-2/3/8/9/13 · CF-4/5)' },
+  { file: 'ads-off-switch.test.js', needsDb: false, name: 'สวิตช์ปิดโฆษณาแลกเหรียญ (ADS_REWARDED_ENABLED)' },
+  { file: 'display-ads.test.js', needsDb: false, name: 'โฆษณาแบนเนอร์ — config ของ GET /api/ads/config (ส่วน CSP ถอดแล้ว T-1307)' },
+  { file: 'route-modes.test.js', needsDb: false, name: 'วนทุกเส้นของ router ทั้ง beta และ full — ปิดใน beta = 404 · ที่เหลือเหมือนกัน · เส้นใหม่ต้องถูกจัดความสามารถ (TP-RM ข้อ 14 · #69)' },
+  { file: 'removed-keys.test.js', needsDb: false, name: 'กันของที่ถอดแล้วกลับมา — เหรียญจากเกม · GAM_* · min watch (T-1501/T-1502/T-1504)' },
+  { file: 'headsup-tilt.test.js', needsDb: false, name: 'ทายนักเตะบนหัว — ตัวตรวจการเอียงของเครื่อง (ก้ม=ถูก เงย=ผ่าน)' },
+  { file: 'clue-censor.test.js', needsDb: false, name: 'เซ็นเซอร์คำใบ้ *** ที่ server · รายการคำชุดเดียวกับชื่อ · โหลดตอนบูตครั้งเดียว (T-1002 · MD-1/MD-2/MD-4 · R-15)' },
+  // ต้องรัน migration ถึง 0002_mobile_app แล้ว — auth-bearer: Bearer แทน cookie · ทุก socket ต้องมี token · ทุกเส้นของ router ตาม MA-11
+  { file: 'auth-bearer.test.js', needsDb: true, name: 'auth แอป — Bearer · socket handshake · Google/Apple login · MA-9 อีเมลเดียวกันสองบัญชี · NULL ได้ (T-1303…T-1308)' },
+  { file: 'release-mode.test.js', needsDb: true, name: 'โหมด beta (เฟส 27 · RM) — 404/ด่านชั้นข้อมูล/คิวฟรี/กรอบ beta/0003/กลับเป็น full (ฐานชั่วคราว ต้องมี CREATEDB)' },
+  { file: 'guest-account.test.js', needsDb: true, name: 'บัญชี guest จากเส้นจริง (T-1401 · T-1408 · GA-1…GA-4) — สร้าง/กลับเข้า · เพดานต่อ IP · ด่านสิทธิ์ · เล่นจบแล้วไม่มีสถิติ (ฐานชั่วคราว ต้องมี CREATEDB)' },
+  { file: 'guest-gates.test.js', needsDb: true, name: 'ด่านสิทธิ์ guest (T-1402 · GA-4 · IT-8 · RK-12 · LB-5) — กรอบ/รูป/ชื่อ/ร้านค้า 403 · Hard pass จ่ายได้ · ไม่มีสถิติฤดูกาล' },
+  { file: 'socket-revoke.test.js', needsDb: true, name: 'socket หลุดทันทีเมื่อ token ใช้ไม่ได้ (T-1407 · MA-16) — logout · ปิดบัญชี · รวมบัญชี · ROLLBACK ไม่ตัด · บัญชีอื่นไม่หลุด' },
+  { file: 'coins-regression.test.js', needsDb: true, name: 'regression เหรียญ/ตั๋ว/สร้างห้องฟรี/เกมเต็มรอบ' },
   { file: 'profile-frames.test.js', needsDb: true, name: 'รูปโปรไฟล์ / กรอบ / ปิดฤดูกาล' },
+  { file: 'ranking.test.js', needsDb: true, name: 'อันดับฤดูกาล — ตัวตัดเสมอ RK-2 · แจกกรอบ top 3 · invariant log' },
+  { file: 'coin-faucet.test.js', needsDb: true, name: 'เพดานเหรียญฟรี 10/วันไทย (ad_reward ตัวเดียว) · เล่นจบไม่ได้เหรียญ · ประวัติเหรียญ' },
+  { file: 'public-name.test.js', needsDb: true, name: 'ชื่อสาธารณะ PN-1…PN-12 · คำหยาบ · ชื่อ guest จาก SEQUENCE' },
+  { file: 'items.test.js', needsDb: true, name: 'ร้านค้า IT-1…IT-7 · การ์ดเปลี่ยนชื่อ · โหมด hard ตามราคาในแคตตาล็อก หรือ 100 ถาวร' },
+  { file: 'moderation.test.js', needsDb: true, name: 'เซ็นเซอร์คำใบ้ *** · รายงานผู้เล่น · หน้าแอดมิน · ปิดบัญชีด้วยมือ' },
+  { file: 'matchmaking.test.js', needsDb: true, name: 'คิวสุ่มหาผู้เล่น MM-1…MM-12 · หัก 2/คน ตอนเกมเริ่ม · ไม่มีใครเสียเมื่อล้ม' },
+  { file: 'headsup.test.js', needsDb: true, name: 'ทายนักเตะบนหัว — หมวด · ปลดล็อคด้วยเหรียญ · สิทธิ์แจกชุด · แอดมินจัดการหมวด' },
+  { file: 'mode-rewards.test.js', needsDb: true, name: 'สถิติโหมดทายคำถาม/ใครคือใคร — คะแนนสูงสุดชนะ · เล่นจบไม่ได้เหรียญ (CF-10)' },
+  // ใช้ฐานชั่วคราวเช่นกัน — 0002_mobile_app.sql ผ่าน runner: CHECK · UNIQUE · ตาราง IAP/SSV · แต้มอันดับ · ราคา hard (T-1301 · TP-1301)
+  { file: 'mobile-schema.test.js', needsDb: true, name: 'schema ของ 0002_mobile_app — users · IAP · SSV · แต้มอันดับ · item_catalog (ฐานชั่วคราว)' },
+  // ใช้ฐานชั่วคราว fbs_migtest_* ที่สร้าง/ลบเอง ไม่แตะฐาน dev · ต้องมี pg_dump และ role ที่ CREATEDB ได้ (หรือตั้ง MIGTEST_ADMIN_URL) — ไม่มี = ล้ม ไม่ข้าม
+  { file: 'migrate.test.js', needsDb: true, name: 'migration runner MR-AC-1…13 — schema_migrations · baseline · ธง irreversible · ด่านบูต (ฐานชั่วคราว)' },
 ];
 
 const selected = SUITES.filter((s) => withDb || !s.needsDb);
@@ -24,7 +54,8 @@ const skipped = SUITES.filter((s) => !selected.includes(s));
 let failed = 0;
 for (const suite of selected) {
   console.log(`\n${'='.repeat(70)}\n▶ ${suite.name} (${suite.file})\n${'='.repeat(70)}`);
-  const result = spawnSync(process.execPath, [path.join(__dirname, suite.file)], { stdio: 'inherit' });
+  // design.md RM-12: ชุดเดิมรันในโหมด full (ไม่ตั้ง = beta ซึ่งปิดเหรียญ/ร้าน/ตารางคะแนน) · ตั้ง RELEASE_MODE จากภายนอกได้เมื่ออยากดูพฤติกรรม beta
+  const result = spawnSync(process.execPath, [path.join(__dirname, suite.file)], { stdio: 'inherit', env: { ...process.env, RELEASE_MODE: process.env.RELEASE_MODE || 'full' } });
   if (result.status !== 0) {
     failed += 1;
     console.log(`✗ ${suite.name} — exit ${result.status}`);

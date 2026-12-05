@@ -1,10 +1,8 @@
-import { Card, Typography, Timeline, Button } from 'antd';
-import { QuestionCircleOutlined } from '@ant-design/icons';
-import { useGameState, useGameActions } from '../GameContext';
-import { SUCCESS, HIGHLIGHT, SURFACE_ALT, BORDER, INK, colorForName } from '../theme';
+import { Button } from 'antd';
+import { CheckOutlined } from '@ant-design/icons';
+import { useGameState, useGameActions } from '../gameContexts';
 import PlayerAvatar from '../components/PlayerAvatar';
-
-const { Title, Paragraph, Text } = Typography;
+import { ACCENT, HIGHLIGHT, INK_MUTED, ON_SOLID } from '../theme';
 
 export default function VotingScreen() {
   const { voting, votedFor, pid } = useGameState();
@@ -14,77 +12,72 @@ export default function VotingScreen() {
 
   const hasVoted = votedFor !== null;
   const choices = voting.players.filter((p) => p.id !== pid);
+  // คำใบ้ของผู้เล่นแต่ละคนรวมเป็นบรรทัดเดียวใต้ชื่อ (ดีไซน์: "อาร์เจนตินา · ไมอามี")
+  const cluesOf = (nickname) =>
+    voting.clues
+      .filter((c) => c.nickname === nickname && !c.skipped)
+      .map((c) => c.clue)
+      .join(' · ');
 
   return (
-    <Card className="panel tone-danger">
-      <Title level={3} style={{ color: INK }}>
-        🔍 โหวตหาแกะดำ
-      </Title>
-      <Paragraph type="secondary">ดูจากคำใบ้ทั้งหมด แล้วโหวตว่าใครน่าจะเป็นแกะดำ (ข้ามได้ถ้ายังไม่แน่ใจ)</Paragraph>
+    <div className="m-screen">
+      <header className="m-header" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700 }}>ใครคือแกะดำ?</h1>
+        <p style={{ margin: 0, fontSize: 14, color: INK_MUTED, lineHeight: 1.45 }}>
+          ดูจากคำใบ้ทั้งหมด แล้วโหวตว่าใครน่าจะเป็นแกะดำ (ข้ามได้ถ้ายังไม่แน่ใจ)
+        </p>
+      </header>
 
-      <Timeline
-        style={{ maxHeight: 200, overflowY: 'auto', marginBottom: 18 }}
-        items={voting.clues.map((c, i) => ({
-          key: i,
-          color: c.skipped ? 'gray' : SUCCESS,
-          children: (
-            <>
-              <Text strong>{c.nickname}:</Text> {c.clue}
-            </>
-          ),
-        }))}
-      />
-
-      <div
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))',
-          gap: 10,
-          marginBottom: 16,
-        }}
-      >
+      <div className="m-body">
         {choices.map((p) => {
           const selected = votedFor === p.id;
-          const color = colorForName(p.nickname);
           return (
-            <div
+            <button
               key={p.id}
-              className="selectable-card"
-              onClick={() => !hasVoted && submitVote(p.id)}
-              style={{
-                cursor: hasVoted ? 'default' : 'pointer',
-                borderRadius: 14,
-                padding: '14px 10px',
-                textAlign: 'center',
-                border: `2px solid ${selected ? color : BORDER}`,
-                background: selected ? `${color}22` : SURFACE_ALT,
-                boxShadow: selected ? `0 0 20px -4px ${color}` : 'none',
-              }}
+              type="button"
+              className="m-choice"
+              aria-pressed={selected}
+              disabled={hasVoted}
+              onClick={() => submitVote(p.id)}
+              style={{ borderColor: selected ? ACCENT : undefined, opacity: hasVoted && !selected ? 0.55 : 1 }}
             >
-              <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 6 }}>
-                <PlayerAvatar name={p.nickname} avatar={p.avatar} size={44} />
-              </div>
-              <div>
-                <Text style={{ display: 'block' }}>{p.nickname}</Text>
-              </div>
-            </div>
+              <PlayerAvatar name={p.nickname} avatar={p.avatar} size={44} />
+              <span style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <span style={{ fontSize: 16, fontWeight: 600 }}>{p.nickname}</span>
+                <span style={{ fontSize: 13, color: INK_MUTED, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {cluesOf(p.nickname) || '—'}
+                </span>
+              </span>
+              <span
+                aria-hidden="true"
+                style={{
+                  width: 26, height: 26, borderRadius: '50%', flexShrink: 0, display: 'grid', placeItems: 'center',
+                  border: `2px solid ${selected ? ACCENT : 'var(--border)'}`, background: selected ? ACCENT : 'transparent', color: ON_SOLID,
+                }}
+              >
+                {selected && <CheckOutlined style={{ fontSize: 13 }} />}
+              </span>
+            </button>
           );
         })}
+
+        <span style={{ fontSize: 13, color: INK_MUTED, marginTop: 4 }}>
+          โหวตแล้ว {voting.votesIn} จาก {voting.totalPlayers} คน
+        </span>
       </div>
 
-      <Button
-        block
-        icon={<QuestionCircleOutlined />}
-        disabled={hasVoted}
-        style={votedFor === 'skip' ? { borderColor: HIGHLIGHT, color: HIGHLIGHT } : undefined}
-        onClick={() => submitVote('skip')}
-      >
-        ข้ามโหวตรอบนี้
-      </Button>
-
-      <Paragraph type="secondary" style={{ marginTop: 12, textAlign: 'center' }}>
-        โหวตแล้ว {voting.votesIn}/{voting.totalPlayers} คน
-      </Paragraph>
-    </Card>
+      <footer className="m-footer">
+        <Button
+          block
+          className="m-secondary"
+          disabled={hasVoted}
+          style={votedFor === 'skip' ? { borderColor: HIGHLIGHT, color: HIGHLIGHT } : undefined}
+          onClick={() => submitVote('skip')}
+        >
+          {votedFor === 'skip' ? 'ข้ามโหวตแล้ว' : 'ข้ามโหวตรอบนี้'}
+        </Button>
+        {hasVoted && <span style={{ fontSize: 12, color: INK_MUTED, textAlign: 'center' }}>ส่งโหวตแล้ว รอเพื่อนคนอื่น...</span>}
+      </footer>
+    </div>
   );
 }

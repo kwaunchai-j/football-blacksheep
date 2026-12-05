@@ -52,6 +52,7 @@ async function finishRound(ctx, code) {
   const room = ctx.rooms.requireRoom(code);
   const result = whoamiMode.resolveRound(room);
   ctx.io.to(code).emit(SERVER_EVENTS.WHOAMI_REVEAL, { ...result, readyTimeoutMs: READY_TIMEOUT_MS });
+  await whoamiMode.persistOutcome(room);
   scheduleReadyTimer(ctx, code);
 }
 

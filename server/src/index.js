@@ -3,11 +3,41 @@ const createApp = require('./app');
 const createRealtimeServer = require('./realtime');
 const { env, validateEnv } = require('./config/env');
 const { closePool } = require('./db/pool');
+const { getStatus, isProductionTarget } = require('./db/migrate');
 const logger = require('./shared/logger');
 
+// ด่านตอนบูต (design.md §4.2 MR-12 · plan.md T-2506): ฐานต้องตรงกับไฟล์ใน db/migrations/ — เทียบด้วยโมดูลเดียวกับ
+// runner (db/migrate.js getStatus) ห้ามเขียนตรรกะซ้ำที่นี่ · ไม่มีตาราง / มีไฟล์ค้าง / checksum ไม่ตรง:
+//   production (NODE_ENV=production หรือ host ของ DATABASE_URL ไม่ใช่ local — MR-10) → log error แล้ว exit 1
+//   อื่น ๆ → log warning แล้วเริ่มต่อ
+// **server ห้ามรัน migration เอง** — migrate เป็นขั้น deploy ที่คนเห็น (`npm run db:migrate`) ไม่ใช่ผลข้างเคียงของการบูต
+// ด่านนี้ทำให้ "T-1301 + T-1302 ขึ้นพร้อมกัน" ถูกบังคับด้วยเครื่อง: โค้ดที่ต้องการ schema ใหม่ไม่ขึ้นบนฐานที่ยังไม่ migrate
+// ตรวจสถานะไม่ได้ (ต่อฐานไม่ติด ฯลฯ): บน production ถือว่าไม่ผ่านเช่นกัน — ยืนยันไม่ได้ว่าฐานตรงกับโค้ด
+async function checkMigrations() {
+  const production = isProductionTarget({ nodeEnv: env.nodeEnv, databaseUrl: env.databaseUrl });
+  /** @type {string[]} */
+  let problems;
+  try {
+    problems = (await getStatus({ connectionString: env.databaseUrl })).problems;
+  } catch (err) {
+    problems = [`ตรวจสถานะ migration ไม่ได้: ${err.message}`];
+  }
+  if (problems.length === 0) return;
+  for (const problem of problems) {
+    if (production) logger.error(`migration ไม่ตรงกับโค้ด: ${problem}`);
+    else logger.warn(`migration ไม่ตรงกับโค้ด: ${problem}`);
+  }
+  if (production) {
+    logger.error('ไม่เริ่ม server บน production เมื่อฐานไม่ตรงกับ migration — รัน `npm run db:migrate` (ดู --dry-run ก่อน) แล้วเริ่มใหม่');
+    process.exit(1);
+  }
+  logger.warn('เริ่ม server ต่อ (ไม่ใช่ production) — ฟีเจอร์ที่ต้องใช้ schema ใหม่อาจล้มจนกว่าจะรัน `npm run db:migrate`');
+}
+
 // จุดเริ่มต้นของ backend: ประกอบ express + socket.io เข้าด้วยกันแล้วเปิดพอร์ต
-function bootstrap() {
+async function bootstrap() {
   validateEnv(logger);
+  await checkMigrations();
 
   const app = createApp();
   const server = http.createServer(app);
@@ -52,4 +82,7 @@ function registerShutdownHooks(server, io) {
   }
 }
 
-bootstrap();
+bootstrap().catch((err) => {
+  logger.error('เริ่ม server ไม่สำเร็จ:', err.message);
+  process.exit(1);
+});

@@ -1,0 +1,10 @@
+# ไฟล์ credential สำหรับ EAS Submit / signing — ห้ามขึ้น git เด็ดขาด (eas.json ชี้ ./secrets/...)
+secrets/
+*.p8
+*.p12
+*.jks
+*.keystore
+*.mobileprovision
+# ค่า environment ของเครื่อง dev (API_BASE_URL ฯลฯ) — ตัวอย่างอยู่ใน README.md
+.env
+.env.*

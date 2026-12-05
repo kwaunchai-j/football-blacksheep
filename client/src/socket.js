@@ -41,23 +41,11 @@ export function clearSession() {
   localStorage.removeItem('fbs_room');
 }
 
-// สิทธิ์สร้างห้องของ guest ที่แลกมาจากการดูโฆษณา — เก็บไว้ข้ามการรีเฟรชหน้า
-// ไม่งั้นเผลอกด F5 ระหว่างนั้นทีเดียว โฆษณาที่ดูไปทั้งคลิปก็สูญเปล่า
-// (ฝั่ง server ผูกบัตรผ่านใบนี้กับ pid ที่อยู่ใน localStorage เดียวกันอยู่แล้ว)
-export function saveGuestRoomPass(pass) {
-  if (pass) localStorage.setItem('fbs_guest_pass', pass);
-  else localStorage.removeItem('fbs_guest_pass');
+// บัตรผ่านสร้างห้องของ guest (คีย์ fbs_guest_pass) ถูกยกเลิกเมื่อ 2026-09-12 — สร้างห้องฟรีสำหรับทุกคน
+// เก็บกวาดค่าที่เบราว์เซอร์ของผู้เล่นเก่าอาจยังค้างอยู่ ไม่ให้เหลือของที่ไม่มีใครอ่านใน localStorage
+try {
+  localStorage.removeItem('fbs_guest_pass');
+} catch {
+  // localStorage ใช้ไม่ได้ (private mode ฯลฯ) — ไม่มีอะไรให้ลบอยู่แล้ว
 }
 
-export function loadGuestRoomPass() {
-  return localStorage.getItem('fbs_guest_pass');
-}
-
-const GUEST_ADJECTIVES = ['ลึกลับ', 'ไม่ระบุตัว', 'จรจัด', 'มาเยือน', 'นิรนาม'];
-
-// guest ไม่พิมพ์ชื่อเอง — ระบบสุ่มให้ (ยังไม่ได้ยืนยันรูปแบบกับ BA เป็นทางการ ใช้ค่านี้ไปพลางก่อน)
-export function generateGuestNickname() {
-  const adjective = GUEST_ADJECTIVES[Math.floor(Math.random() * GUEST_ADJECTIVES.length)];
-  const suffix = Math.floor(1000 + Math.random() * 9000);
-  return `แขก${adjective}${suffix}`;
-}

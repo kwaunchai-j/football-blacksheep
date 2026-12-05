@@ -8,7 +8,8 @@ const reactRefresh = require('eslint-plugin-react-refresh').default;
 // จึงแยก block กันแทนที่จะตั้งค่ารวมแล้วปิด rule ทีหลัง
 module.exports = [
   {
-    ignores: ['node_modules/**', 'client/dist/**', 'client/public/**', 'coverage/**'],
+    // mobile/ มี eslint.config.js ของตัวเอง (TypeScript + RN) — รันด้วย `npm run lint -w mobile` ไม่ให้ด่าน root ลากเข้ามา
+    ignores: ['node_modules/**', 'client/dist/**', 'client/public/**', 'coverage/**', 'mobile/**'],
   },
 
   // ฝั่ง server + สคริปต์ Node ทั้งหมด (db-init, db-seed)
@@ -28,6 +29,17 @@ module.exports = [
       eqeqeq: ['error', 'smart'],
       'no-var': 'error',
       'prefer-const': 'error',
+    },
+  },
+
+  // หน้าแอดมิน static (server/admin/ · T-2401) — สคริปต์ธรรมดาที่รันบนเบราว์เซอร์ ไม่ใช่ CommonJS ของ Node
+  // ต้องอยู่หลัง block ของ server และก่อน block อื่นที่ไม่เกี่ยว เพื่อให้ sourceType/globals ทับของ server ได้
+  {
+    files: ['server/admin/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 2023,
+      sourceType: 'script',
+      globals: { ...globals.browser },
     },
   },
 

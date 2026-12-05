@@ -141,6 +141,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS users_public_name_lower_idx ON users (lower(pu
 -- coin_transactions_reason_reference_idx เป็น (reason, reference) ทั้งระบบ ไม่ได้แยกตาม user_id
 -- ถ้าใช้ frame_code เปล่าๆ คนที่สองในระบบจะซื้อกรอบเดิมไม่ได้เลยตลอดกาล (ได้เป็นของฟรีแทน)
 -- ตัวกันซื้อซ้ำของ "คนเดิม" จริงๆ คือ PRIMARY KEY ของ user_frames ไม่ใช่ index นี้
+-- 'room_create' / 'refund' เลิกใช้เมื่อ 2026-09-12 (สร้างห้องฟรี) — คงไว้ใน CHECK เพราะแถวเก่ายังอ้างอยู่
 ALTER TABLE coin_transactions DROP CONSTRAINT IF EXISTS coin_transactions_reason_check;
 ALTER TABLE coin_transactions ADD CONSTRAINT coin_transactions_reason_check
   CHECK (reason IN ('signup_bonus', 'topup', 'ad_reward', 'room_create',

@@ -6,6 +6,8 @@
 // ให้ optional เพื่อให้ `window.google?.accounts` ยังต้องเช็คก่อนใช้เหมือนเดิม
 interface Window {
   google?: any;
+  // คิวคำสั่งของ AdSense (adsbygoogle.js) — AdBanner.jsx push({}) ต่อ <ins> หนึ่งครั้ง
+  adsbygoogle?: unknown[];
 }
 
 // vite แปลง import ของ .css เป็น side effect ตอน build — tsc ไม่รู้จักจึงต้องบอก

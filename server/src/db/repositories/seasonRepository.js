@@ -1,5 +1,7 @@
 const { withTransaction } = require('../pool');
 const { env } = require('../../config/env');
+const { RANKED_SEASON_CTE } = require('../rankingQuery');
+const { features } = require('../../config/features');
 
 // การปิดฤดูกาล — ทั้งหมดอยู่ที่นี่ที่เดียว เรียกได้จากสคริปต์ (scripts/season-rollover.js)
 // หรือจากที่อื่นในอนาคต (ปุ่มแอดมิน) โดยไม่ต้องคัดลอกตรรกะ
@@ -38,7 +40,7 @@ async function rollover({ force = false, dryRun = false } = {}) {
     );
 
     // ไม่มีฤดูกาลเปิดอยู่เลย = สถานะที่ไม่ควรเกิด (migration เปิดให้ตั้งแต่ต้น) แต่ถ้าเกิดก็เปิดให้ใหม่
-    // ดีกว่าปล่อยไว้ เพราะไม่มีฤดูกาลเปิด = เกมทุกห้องบันทึกสถิติไม่ได้เลย (ดู playerRepository.upsertStats)
+    // ดีกว่าปล่อยไว้ เพราะไม่มีฤดูกาลเปิด = เกมทุกห้องบันทึกสถิติไม่ได้เลย (ดู playerRepository.recordGameResults)
     if (open.rows.length === 0) {
       if (dryRun) return { status: 'would_open_first' };
       const { rows } = await client.query('SELECT count(*)::int AS n FROM seasons');
@@ -50,24 +52,18 @@ async function rollover({ force = false, dryRun = false } = {}) {
     }
 
     const season = open.rows[0];
+    // beta (design.md RM-15): ไม่ปิดฤดูกาล ไม่แจกกรอบ ไม่แตะ started_at — รวมกรณี --force · เปิดฤดูกาลแรกให้ยังทำ (บล็อกด้านบน)
+    if (!features.leaderboard) {
+      return { status: 'beta_skipped', season: { id: season.id, nameTh: season.name_th, startedAt: season.started_at } };
+    }
     if (!season.due && !force) {
       return { status: 'not_due', season: { id: season.id, nameTh: season.name_th, startedAt: season.started_at } };
     }
 
-    // อันดับต้องใช้เกณฑ์เดียวกับที่ตารางคะแนนแสดงอยู่เป๊ะ (playerRepository.findLeaderboard)
-    // ไม่งั้นผู้เล่นเห็นตัวเองอันดับ 3 ทั้งฤดูกาลแล้วไม่ได้กรอบแชมป์ โดยไม่มีทางรู้ว่าทำไม
-    // สามอย่างที่ต้องตรงกัน: ลำดับการเรียง · ตัวตัดเมื่อเสมอ (user_id ASC ให้ผลคงที่เมื่อรันซ้ำ
-    // แทนที่จะสุ่มตามลำดับที่ Postgres คืนมา) · และการกรอง u.is_active ซึ่งบัญชีที่ถูกปิด
-    // ไม่ขึ้นตารางคะแนนอยู่แล้ว จึงต้องไม่กินโควตาอันดับของคนอื่นตอนแจกกรอบด้วย
-    const ranked = await client.query(
-      `SELECT s.user_id, row_number() OVER (
-                ORDER BY s.games_won DESC, s.games_played DESC, s.user_id ASC
-              )::int AS rank
-         FROM player_season_stats s
-         JOIN users u ON u.id = s.user_id
-        WHERE s.season_id = $1 AND u.is_active`,
-      [season.id]
-    );
+    // อันดับมาจาก db/rankingQuery.js ตัวเดียวกับที่ playerRepository.findLeaderboard แสดง (RK-4)
+    // ไม่งั้นผู้เล่นเห็นตัวเองอันดับ 3 ทั้งฤดูกาลแล้วไม่ได้กรอบ โดยไม่มีทางรู้ว่าทำไม (Open Issue #20)
+    // ห้ามเขียน SQL อันดับซ้ำที่นี่ — ทั้งลำดับ ตัวตัดเสมอ RK-2 ตัวตัดสุดท้าย และ is_active อยู่ใน CTE ตัวนั้นแล้ว
+    const ranked = await client.query(`WITH ${RANKED_SEASON_CTE} SELECT user_id, rank FROM ranked ORDER BY rank`, [season.id]);
 
     // กรอบรางวัลอ่านจากตาราง ไม่ได้ hard-code ช่วงอันดับไว้ในโค้ด — เปลี่ยนเกณฑ์ = UPDATE frames
     const rankFrames = await client.query(
@@ -85,7 +81,8 @@ async function rollover({ force = false, dryRun = false } = {}) {
       return { status: 'dry_run', season: { id: season.id, nameTh: season.name_th }, awards };
     }
 
-    for (const award of awards) {
+    // user_frames source='rank' ต้องมี seasonFrames (RM-4 ค)
+    for (const award of features.seasonFrames ? awards : []) {
       await client.query(
         `INSERT INTO user_frames (user_id, frame_code, source, season_id)
          VALUES ($1, $2, 'rank', $3)

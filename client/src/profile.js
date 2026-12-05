@@ -21,5 +21,6 @@ export const fetchProfileOptions = () => api('/profile/options');
 export const setAvatar = (kind, ref) => put('/profile/avatar', { kind, ref });
 // ชื่อที่คนอื่นเห็นบนตารางคะแนน — ชนกับคนอื่นได้ 409 พร้อมข้อความไทยจาก server
 export const setPublicName = (name) => put('/profile/name', { name });
+export const updatePublicName = setPublicName;
 export const setFrame = (code) => put('/profile/frame', { code });
 export const purchaseFrame = (code) => api(`/profile/frames/${code}/purchase`, { method: 'POST' });

@@ -15,14 +15,17 @@ async function findAll() {
 }
 
 // สุ่มคู่คำมา 1 คู่สำหรับโหมดแกะดำ พร้อมสุ่มสลับว่าฝั่งไหนเป็นคำของคนหมู่มาก/แกะดำ
-async function findRandomPair() {
+// difficulty = null → ทุกชั้น (ระดับมาตรฐาน — ของที่เล่นฟรีอยู่วันนี้ ห้ามล็อก) · 'ยาก' → คู่ที่มีฝั่งใดฝั่งหนึ่งเป็นชั้นยาก (โหมด hard)
+async function findRandomPair(difficulty = null) {
   const { rows } = await query(
     `SELECT ep.id, a.category, a.name_th AS a_name, b.name_th AS b_name
      FROM entity_pairs ep
      JOIN entities a ON a.id = ep.entity_a_id
      JOIN entities b ON b.id = ep.entity_b_id
      WHERE ep.is_active AND a.is_active AND b.is_active
-     ORDER BY random() LIMIT 1`
+       AND ($1::text IS NULL OR a.difficulty = $1 OR b.difficulty = $1)
+     ORDER BY random() LIMIT 1`,
+    [difficulty]
   );
   const row = rows[0];
   if (!row) return null;
@@ -50,4 +53,17 @@ async function remove(id) {
   await query('DELETE FROM entity_pairs WHERE id = $1', [id]);
 }
 
-module.exports = { findAll, findRandomPair, insert, remove };
+// จำนวนคู่ที่ใช้ได้ในชั้นความยากที่ระบุ — ใช้เช็คก่อนหักเหรียญโหมด hard (game/hardMode.js)
+async function countByDifficulty(difficulty) {
+  const { rows } = await query(
+    `SELECT count(*)::int AS n FROM entity_pairs ep
+       JOIN entities a ON a.id = ep.entity_a_id
+       JOIN entities b ON b.id = ep.entity_b_id
+      WHERE ep.is_active AND a.is_active AND b.is_active AND (a.difficulty = $1 OR b.difficulty = $1)`,
+    [difficulty]
+  );
+  return rows[0].n;
+}
+
+module.exports = {
+  countByDifficulty, findAll, findRandomPair, insert, remove };

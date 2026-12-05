@@ -1,15 +1,17 @@
 const { ValidationError } = require('../../shared/errors');
 const { asTrimmedString } = require('./common');
 const { isValidPreset } = require('../../config/avatarPresets');
-const { MAX_NICKNAME_LENGTH } = require('../../game/constants');
+const { isNameAllowed } = require('../../shared/nameFilter');
+const { PUBLIC_NAME_MIN, PUBLIC_NAME_MAX, PUBLIC_NAME_PATTERN, GUEST_NAME_PATTERN } = require('../../shared/publicName');
 
-// รูปโปรไฟล์มีสองแบบเท่านั้น ตรงกับ CHECK users_avatar_kind_check
-//   google = ใช้รูปจากบัญชี Google (ref ถูกเขียนทับตอนล็อกอินครั้งถัดไป จึงส่ง null ไปเลย)
+// รูปโปรไฟล์มีสองแบบเท่านั้น ตรงกับ CHECK users_avatar_kind_check (design.md AV-1 · เคาะ 2026-09-12)
+//   letter = ตัวอักษรแรกบนพื้นสี (ค่าตั้งต้น · ref null)
 //   preset = ใช้ค่าจากลิสต์ที่ระบบกำหนด — ต้องอยู่ในลิสต์จริง ไม่งั้นเป็นช่องให้ยัดอะไรก็ได้ลง DB
-//   แล้วไปโผล่บนหน้าจอของผู้เล่นคนอื่นทั้งห้อง
+//   แล้วไปโผล่บนหน้าจอของผู้เล่นคนอื่นทั้งห้อง (AV-3)
+// 'google' เลิกรับตั้งแต่ 2026-09-13 — ไม่มีรูปจาก Google ในระบบอีก (AV-2)
 function parseAvatarChoice(body = {}) {
   const kind = asTrimmedString(body.kind);
-  if (kind === 'google') return { kind: 'google', ref: null };
+  if (kind === 'letter') return { kind: 'letter', ref: null };
   if (kind !== 'preset') throw new ValidationError('ชนิดรูปโปรไฟล์ไม่ถูกต้อง');
 
   const ref = asTrimmedString(body.ref);
@@ -31,24 +33,30 @@ function parseFrameCodeParam(value) {
   return code;
 }
 
-// ชื่อที่คนอื่นเห็นบนตารางคะแนนสาธารณะ — ผ่านตัวกรองเดียวกับชื่อเล่นในห้อง (ยาวไม่เกิน 20)
-// บวกข้อห้ามของหน้าสาธารณะ: ต้องไม่ว่าง, ห้ามมีอักขระควบคุม/ขึ้นบรรทัดใหม่ที่ทำเลย์เอาต์ตารางพัง
-// ความ "ห้ามซ้ำ" ไม่ได้ตรวจที่นี่ — เป็นหน้าที่ของ unique index ในฐานข้อมูล (ดู setPublicName)
+// ชื่อสาธารณะ — กติกา design.md §3.2 PN-1…PN-6, PN-11 (requirement.md F-2 เคาะ 2026-09-12)
+//   PN-6  ตรวจอักขระควบคุมจาก "ค่าดิบ" ก่อนอย่างอื่นทุกอย่าง (ห้ามสลับลำดับ — เทสต์ 2026-09-10 จับได้ว่าถ้ายุบช่องว่างก่อน \n จะรอด)
+//   PN-1  3–20 ตัว · PN-11 นับ code point ("น้ำ" = 3) — client ต้องนับวิธีเดียวกัน (shared/publicName.js)
+//   PN-2/PN-3 ไทย · a–z A–Z · 0–9 · _ เท่านั้น ไม่มีช่องว่าง (เปลี่ยนจากเดิมที่ยุบช่องว่างแล้วปล่อยผ่าน)
+//   PN-5  ห้ามรูป guest<เลข> — เป็นชื่อที่ระบบออกให้ guest ถ้าปล่อยสมาชิกปลอมเป็น guest หรือจองเลขที่ SEQUENCE จะแจกได้
+//   PN-4  ดักคำหยาบผ่านตะเข็บเดียว isNameAllowed (รายการอยู่หลังฟังก์ชันนั้น ไม่ใช่ที่นี่)
+// ความ "ห้ามซ้ำ" ไม่ได้ตรวจที่นี่ — เป็นหน้าที่ของ unique index ในฐานข้อมูล (ดู setPublicName · 23505 → 409)
 function parsePublicName(body = {}) {
-  // ลำดับสำคัญ: ต้องตรวจอักขระควบคุมจาก "ค่าดิบ" ก่อนยุบช่องว่าง
-  // เพราะ /\s+/ กิน \n และ \t ด้วย ถ้ายุบก่อน ตัวขึ้นบรรทัดใหม่จะกลายเป็นเว้นวรรค
-  // แล้วผ่านด่านไปเฉยๆ = ตัวตรวจตายสนิท (เทสต์จับได้ 2026-09-10)
   const raw = asTrimmedString(body.name);
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f]/.test(raw)) throw new ValidationError('ชื่อมีอักขระที่ใช้ไม่ได้');
+  if (!raw) throw new ValidationError('กรุณาใส่ชื่อที่จะให้คนอื่นเห็น');
 
-  const name = raw.replace(/\s+/g, ' ');
-  if (!name) throw new ValidationError('กรุณาใส่ชื่อที่จะให้คนอื่นเห็น');
-  if (name.length > MAX_NICKNAME_LENGTH) {
-    throw new ValidationError(`ชื่อยาวเกินไป (ไม่เกิน ${MAX_NICKNAME_LENGTH} ตัวอักษร)`);
+  const length = [...raw].length;
+  if (length < PUBLIC_NAME_MIN || length > PUBLIC_NAME_MAX) {
+    throw new ValidationError(`ชื่อต้องยาว ${PUBLIC_NAME_MIN}–${PUBLIC_NAME_MAX} ตัวอักษร (ตัวอักษรไทยนับสระและวรรณยุกต์ด้วย)`);
   }
+  if (!PUBLIC_NAME_PATTERN.test(raw)) {
+    throw new ValidationError('ชื่อใช้ได้แค่ตัวอักษรไทย อังกฤษ ตัวเลข และ _ (ไม่มีช่องว่าง)');
+  }
+  if (GUEST_NAME_PATTERN.test(raw)) throw new ValidationError('ชื่อรูปแบบ guest ตามด้วยตัวเลขสงวนไว้ให้ผู้เล่นที่ไม่ได้ล็อกอิน');
+  if (!isNameAllowed(raw)) throw new ValidationError('ชื่อนี้มีคำที่ไม่เหมาะสม กรุณาเลือกชื่ออื่น');
 
-  return name;
+  return raw;
 }
 
 module.exports = { parseAvatarChoice, parseFrameChoice, parseFrameCodeParam, parsePublicName };

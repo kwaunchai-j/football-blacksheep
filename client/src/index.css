@@ -47,9 +47,11 @@ body {
 }
 
 .app-shell {
-  max-width: 560px;
+  max-width: 480px;
   margin: 0 auto;
-  padding: 18px 16px 40px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 0;
 }
 
 .app-header {
@@ -160,4 +162,307 @@ body {
   .app-title {
     font-size: 1rem;
   }
+}
+
+/* ===== โครงหน้าจอมือถือ (design "Blacksheep Mobile UI") =====
+   หน้าจอเกมทุกหน้าเป็นคอลัมน์เดียว: หัว · เนื้อหา · แถบปุ่มล่างที่ติดขอบจอ (ไม่ใช่การ์ดลอยกลางหน้า)
+   แถบล่างต้องเผื่อ safe-area (แถบ home ของ iPhone) — viewport-fit=cover อยู่ใน index.html */
+.m-screen {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.m-topbar {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: calc(env(safe-area-inset-top) + 8px) 12px 0;
+}
+
+.m-header {
+  padding: calc(env(safe-area-inset-top) + 16px) 20px 8px;
+}
+.m-topbar + .screen-enter .m-header,
+.m-topbar ~ * .m-header {
+  padding-top: 8px;
+}
+
+.m-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 20px 20px;
+  min-width: 0;
+}
+
+.m-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 20px calc(16px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: #1c1d22;
+}
+
+.m-section-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  letter-spacing: 0.04em;
+}
+
+.m-card {
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.m-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.m-ico-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+/* ปุ่มหลัก/รองในแถบล่าง — สูง 56/44 ตามดีไซน์ (touch target ≥ 44px) */
+.ant-btn.m-cta {
+  height: 56px;
+  border-radius: 16px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.ant-btn.m-secondary {
+  height: 48px;
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 500;
+}
+.ant-btn.m-ghost {
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 15px;
+  box-shadow: none;
+}
+
+.m-input-row {
+  display: flex;
+  gap: 8px;
+}
+.m-input-row .ant-input {
+  height: 52px;
+  border-radius: 14px;
+  font-size: 16px;
+}
+.ant-btn.m-send {
+  flex: 0 0 52px;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border-radius: 14px;
+}
+
+.m-rank {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: var(--surface);
+}
+.m-rank.is-me {
+  background: var(--surface-alt);
+}
+.m-rank-place {
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* แถวที่กดเลือกได้เต็มความกว้าง (โหวต / ตัวเลือกคำตอบ) */
+.m-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 18px;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.m-choice:disabled {
+  cursor: default;
+}
+.m-choice:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* แท็บล่างของหน้าแรก/ตารางคะแนน */
+.m-nav {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: #1c1d22;
+}
+.m-nav button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 48px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.m-nav button[aria-current='page'] {
+  color: var(--accent);
+}
+.m-nav button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* ===== ทายนักเตะบนหัว — หน้าเล่นแนวนอนเต็มจอ =====
+   เกมถูกออกแบบให้ถือเครื่องแนวนอนแปะหน้าผาก · ถ้าผู้ใช้ยังถือแนวตั้ง (เว็บล็อกการหมุนจอเองไม่ได้ทุกเบราว์เซอร์)
+   หมุนเนื้อหา 90° ให้เต็มจอเอง — ตัวตรวจการเอียงไม่ขึ้นกับทิศของจอ (ดู client/src/headsup.js) จึงใช้ได้ทั้งสองท่า */
+.heads-play {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 50;
+  width: 100vw;
+  height: 100vh;
+  width: 100dvw;
+  height: 100dvh;
+  display: flex;
+  align-items: stretch;
+  color: var(--ink);
+  transition: background 0.15s ease;
+}
+@media (orientation: portrait) {
+  .heads-play {
+    top: 0;
+    left: 100%;
+    width: 100vh;
+    height: 100vw;
+    width: 100dvh;
+    height: 100dvw;
+    transform-origin: top left;
+    transform: rotate(90deg);
+  }
+}
+
+.heads-side {
+  flex: 0 0 18%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.03);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.heads-side:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.heads-side:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+}
+
+.heads-center {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px 16px;
+  text-align: center;
+}
+
+.heads-card {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 0;
+}
+
+.heads-name {
+  font-size: clamp(34px, 9vh, 64px);
+  font-weight: 700;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.heads-end {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
 }

@@ -1,17 +1,17 @@
 // รูปแบบเดียวของ "อวาตาร์ที่ส่งออกไปนอก server" ใช้ร่วมกันทั้ง REST และ socket
 // client มีคอมโพเนนต์เดียวที่วาดมัน (<PlayerAvatar>) จึงต้องได้รูปทรงเดียวกันจากทุกทาง
 //
-// null = ไม่มีข้อมูลอวาตาร์เลย (guest ที่ไม่มีบัญชี) — client ถอยไปวาดตัวอักษรแรกของชื่อเล่น
-// kind 'google' + ref null = บัญชีที่ Google ไม่ได้ให้รูปมา ก็ถอยไปตัวอักษรแรกเหมือนกัน
-//
-// `ref` ที่ส่งออกไปคือ "รูปที่กำลังแสดงอยู่" ซึ่งมาจากคนละคอลัมน์ตาม kind — client ไม่ต้องรู้ว่า
-// ฐานข้อมูลเก็บสองที่ และการสลับ kind ไปมาก็ไม่ทำให้ค่าฝั่งใดฝั่งหนึ่งหาย (ดู QA #17)
+// มี 2 แบบเท่านั้น (design.md AV-1 · requirement.md F-5 เคาะ 2026-09-12):
+//   letter = ตัวอักษรแรกของชื่อบนพื้นสี (ค่าตั้งต้น · ref เป็น null)
+//   preset = อีโมจิจากลิสต์ที่ระบบกำหนด (ref = อีโมจิ)
+// null = ไม่มีข้อมูลอวาตาร์เลย (guest ที่ไม่มีบัญชี) — client วาดตัวอักษรแรกของชื่อ guest (AV-4)
+// ไม่มีรูปจากบัญชี Google ที่จุดใดในระบบอีก (AV-2) — คอลัมน์ google_picture ถูกถอดแล้ว
 function publicAvatar(user) {
   if (!user) return null;
-  const kind = user.avatar_kind || 'google';
+  const kind = user.avatar_kind || 'letter';
   return {
     kind,
-    ref: (kind === 'google' ? user.google_picture : user.avatar_ref) || null,
+    ref: kind === 'preset' ? user.avatar_ref || null : null,
     frameCode: user.equipped_frame_code || null,
   };
 }

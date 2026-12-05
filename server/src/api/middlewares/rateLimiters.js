@@ -1,5 +1,6 @@
 const { rateLimit } = require('express-rate-limit');
 const { TooManyRequestsError } = require('../../shared/errors');
+const { env } = require('../../config/env');
 
 // ทุก limiter ในระบบรวมไว้ที่ไฟล์นี้ที่เดียว จะได้เห็นภาพรวมว่าอะไรถูกจำกัดแค่ไหน
 //
@@ -8,12 +9,13 @@ const { TooManyRequestsError } = require('../../shared/errors');
 // ไม่งั้น express จะเห็น IP ของ proxy เหมือนกันหมด = ผู้ใช้ทุกคนใช้โควตาร่วมถังเดียว
 
 /**
- * @param {{ windowMs: number, limit: number, message: string, keyGenerator?: (req: any) => string }} options
+ * @param {{ windowMs: number, limit: number, message: string, keyGenerator?: (req: any) => string, skip?: (req: any, res: any) => boolean }} options
  */
-function createLimiter({ windowMs, limit, message, keyGenerator }) {
+function createLimiter({ windowMs, limit, message, keyGenerator, skip }) {
   return rateLimit({
     windowMs,
     limit,
+    ...(skip ? { skip } : {}),
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     keyGenerator,
@@ -37,6 +39,24 @@ const authLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
   limit: 60,
   message: 'พยายามเข้าสู่ระบบบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่',
+});
+
+// ออก nonce ของ Apple (POST /api/auth/apple/nonce · MA-8 ข้อ 2 · T-1312) — **ถังแยกจาก authLimiter** เพื่อไม่ให้การขอ nonce
+// กินโควตาของ /apple · /google · ค่าต่อ IP เท่าเดิม (60/15 นาที) แต่ตัวนับของถังนี้นับเฉพาะเส้น nonce
+const appleNonceLimiter = createLimiter({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  message: 'ขอเริ่มเข้าสู่ระบบบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่',
+});
+
+// เพดาน "สร้างบัญชี guest ใหม่" ต่อ IP (design.md GA-3 · plan.md T-1401) — ถังของตัวเอง ไม่ใช้ร่วมกับ authLimiter
+// นับเฉพาะคำขอที่จะสร้างแถวใหม่: การกลับเข้าบัญชีเดิม (เปิดแอปซ้ำ · token หมดอายุ) ไม่กินโควตาของคนหลัง NAT เดียวกัน
+// res.locals.guest ตั้งโดย authController.prepareGuestLogin ซึ่งต้องอยู่ก่อนตัวนี้ใน route
+const guestCreateLimiter = createLimiter({
+  windowMs: 60 * 60 * 1000,
+  limit: env.guest.createLimitPerHour,
+  message: 'สร้างบัญชีผู้เล่นจากเครือข่ายนี้บ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่',
+  skip: (req, res) => Boolean(res.locals.guest?.existing),
 });
 
 // หน้าแอดมินใช้ shared secret ตัวเดียว ถ้าไม่จำกัดก็ brute-force ได้เรื่อยๆ
@@ -75,6 +95,8 @@ const writeLimiter = createLimiter({
 module.exports = {
   apiLimiter,
   authLimiter,
+  appleNonceLimiter,
+  guestCreateLimiter,
   adminLimiter,
   paymentLimiter,
   adRewardLimiter,

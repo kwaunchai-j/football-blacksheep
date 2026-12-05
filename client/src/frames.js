@@ -20,8 +20,13 @@ export const FRAME_STYLES = {
   glow_sunset: GLOW(ACCENT, '#d9a14a', ACCENT),
   glow_ocean: GLOW(INFO, '#6fbdae', INFO),
   aura_gold: GLOW(HIGHLIGHT, '#f0d391', HIGHLIGHT),
+  // กรอบรางวัลฤดูกาลชุดเก่า (top 10) — ปิดแจกแล้ว 2026-09-12 แต่คนที่เคยได้ยังใส่ได้ จึงต้องวาดต่อ
   champion_s: GLOW(HIGHLIGHT, ACCENT, HIGHLIGHT),
   top_ten_s: GLOW(PLUM, INFO, PLUM),
+  // กรอบรางวัลฤดูกาลชุดใหม่ — อันดับ 1/2/3 คนละแบบ (requirement.md F-7 · design.md §2.5) ทอง/เงิน/ทองแดง
+  rank_1_s: GLOW('#f3d77a', HIGHLIGHT, HIGHLIGHT),
+  rank_2_s: GLOW('#d7dbe3', '#9aa1ad', '#c3c8d2'),
+  rank_3_s: GLOW('#c9986c', '#8f6a4a', '#b08a63'),
 };
 
 // ความหนาของวงแหวนต้องโตตามขนาดอวาตาร์ ไม่งั้นกรอบบนอวาตาร์ 28px หนาเท่ากับบน 96px

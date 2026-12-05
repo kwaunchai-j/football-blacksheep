@@ -6,33 +6,54 @@ const { registerRateLimit } = require('./rateLimit');
 const registerBlacksheepHandlers = require('./handlers/blacksheepHandlers');
 const registerQuizHandlers = require('./handlers/quizHandlers');
 const registerWhoamiHandlers = require('./handlers/whoamiHandlers');
-const { env } = require('../config/env');
-const { readAuthCookieFromHeader, verifyAuthToken } = require('../auth/tokens');
+const registerReportHandlers = require('./handlers/reportHandlers');
+const registerMatchmakingHandlers = require('./handlers/matchmakingHandlers');
+const { verifyAuthToken } = require('../auth/tokens');
 const authService = require('../auth/authService');
+const sessionRevocation = require('../auth/sessionRevocation');
+const walletNotifier = require('../ads/walletNotifier');
 const logger = require('../shared/logger');
 
 // ประกอบชั้น realtime ทั้งหมด: socket.io + ทะเบียนห้อง + ตัวจับเวลา
 // ctx ถูกส่งต่อไปให้ทุก handler/flow แทนการใช้ตัวแปร global ทำให้เขียนเทสต์แยกได้ง่าย
 function createRealtimeServer(httpServer) {
-  const io = new Server(httpServer, env.corsOrigins.length > 0 ? { cors: { origin: env.corsOrigins } } : {});
+  // ไม่มี CORS: แอป native ไม่ผ่าน CORS ของเบราว์เซอร์ (design.md MA-10)
+  const io = new Server(httpServer);
   const ctx = {
     io,
     rooms: new RoomManager(),
     timers: new TimerRegistry(),
   };
 
-  // ถอด session จาก cookie ตอน handshake (socket.io ไม่ผ่าน middleware ของ express)
-  // เพื่อผูก user ที่ล็อกอินอยู่เข้ากับห้อง — ไม่ล็อกอินก็ยังเล่นได้ (เข้าเป็น guest, socket.data.user = null)
-  //
-  // สำคัญ: ต้อง register handler (socket.on(...)) แบบ synchronous ก่อน await ใดๆ เสมอ
-  // ถ้า await ค้างอยู่ตรงนี้ก่อน event ที่ client ยิงมาทันทีตอน connect (เช่น rejoinRoom) จะหายเงียบๆ
-  // เพราะ socket.io ส่ง event ให้ listener ที่ "ลงทะเบียนไว้แล้ว ณ ตอนนั้น" เท่านั้น ไม่มีการ buffer รอ
+  // ด่านตอน handshake (design.md MA-6 · T-1304): **ทุก socket ต้องมี token** (guest ก็มี) —
+  // ไม่มี/ผิด/หมดอายุ/token_version เก่า/บัญชีถูกปิด → ปฏิเสธ handshake (client ได้ connect_error ไม่ได้ socket)
+  // token มาจาก socket.handshake.auth.token (client: io(url, { auth: { token } })) ไม่ใช่ cookie/header
+  // ตรวจเสร็จก่อนเกิด 'connection' จึงไม่มีช่วงที่ socket ใช้งานได้โดยยังไม่รู้ว่าเป็นใคร
+  io.use(authenticateHandshake);
+  // ให้ฟังก์ชันยกเลิก token (auth/sessionRevocation.js) หา socket ของบัญชีหนึ่งเจอและตัดได้ (MA-16 · T-1407)
+  sessionRevocation.attachIo(io, httpServer);
+  // ให้โค้ดที่ให้เหรียญ (SSV callback · T-1603) ส่ง `walletUpdated` เข้า room user:<id> ของเจ้าของได้ (T-1602 · AD-3) — ไม่แตะ handshake/การตัด socket
+  walletNotifier.attachIo(io, httpServer);
+
   io.on('connection', (socket) => {
-    socket.data.userReady = resolveSocketUser(socket).catch((err) => {
-      logger.error('ถอด session ตอน socket เชื่อมต่อไม่สำเร็จ:', err.message);
-      socket.data.user = null;
-      return null;
-    });
+    // socket เข้า room `user:<id>` ตอน handshake ผ่าน (MA-16) — ตอน logout / ปิดบัญชี / รวมบัญชี ฟังก์ชันเดียวใน
+    // sessionRevocation จะเรียก io.in('user:<id>').disconnectSockets(true) หลัง COMMIT · user มาจากแถวในฐาน ไม่ใช่ claim ใน token
+    // (handshake ตรวจ token แล้วแต่ยังไม่อยู่ใน room: ถ้าบัญชีถูกยกเลิกพอดีระหว่างนั้น การตัดจะพลาด จึงตรวจซ้ำหลัง join
+    // — ถ้า token ใช้ไม่ได้แล้วให้ตัดทันที · handler ทั้งหมด await userReady จึงไม่ทำงานกับ socket ที่ถูกยกเลิก)
+    const user = socket.data.user;
+    socket.join(sessionRevocation.userRoom(user.id));
+    socket.data.userReady = authService
+      .resolveUserFromClaims({ sub: user.id, tv: user.token_version })
+      .catch((err) => {
+        // ตรวจซ้ำไม่ได้ = ตัดไว้ก่อน (fail-closed) · เป็น 'io server disconnect' ไม่ใช่ UNAUTHORIZED แอปจึงต่อใหม่ด้วย token เดิม (security.md #46)
+        logger.error('ตรวจ token ซ้ำหลัง socket เชื่อมต่อไม่สำเร็จ:', err.message);
+        return null;
+      })
+      .then((fresh) => {
+        if (fresh) return fresh;
+        socket.disconnect(true);
+        return new Promise(() => {}); // ไม่คืนผู้ใช้ให้ handler ใด ๆ — socket นี้ตายแล้ว
+      });
 
     // ต้องมาก่อน handler ทุกตัว: middleware ของ socket ทำงานกับทุก packet ที่เข้ามา
     // ไม่ว่าจะมี handler รออยู่หรือไม่ (ดู realtime/rateLimit.js)
@@ -40,6 +61,8 @@ function createRealtimeServer(httpServer) {
 
     registerRoomHandlers(ctx, socket);
     registerBlacksheepHandlers(ctx, socket);
+    registerReportHandlers(ctx, socket);
+    registerMatchmakingHandlers(ctx, socket);
     registerQuizHandlers(ctx, socket);
     registerWhoamiHandlers(ctx, socket);
   });
@@ -47,15 +70,31 @@ function createRealtimeServer(httpServer) {
   return { io, ctx };
 }
 
-// ตั้ง socket.data.user ให้ (ใช้ตอนอ่านแบบ sync ที่อื่น) แล้วคืน user ตัวเดียวกันให้ที่ที่ต้อง await
-// (ดู roomHandlers.js — CREATE_ROOM/JOIN_ROOM ต้อง await socket.data.userReady ก่อนอ่าน socket.data.user
-// เพราะ event อาจมาถึงก่อนที่ query DB บรรทัดนี้จะเสร็จ)
-async function resolveSocketUser(socket) {
-  const token = readAuthCookieFromHeader(socket.handshake.headers.cookie);
-  const claims = verifyAuthToken(token);
-  const user = claims ? await authService.resolveUserFromClaims(claims) : null;
-  socket.data.user = user;
-  return user;
+// middleware ของ socket.io: ถอด token จาก handshake → เทียบกับฐาน → ตั้ง socket.data.user · ไม่ผ่าน = next(error) ปฏิเสธ handshake
+// token ใช้ไม่ได้ทุกแบบ (ไม่มี/ผิด/หมดอายุ/ถูกยกเลิก/บัญชีปิด) = `UNAUTHORIZED` เหมือนกันหมด (ไม่บอกว่าผิดเพราะอะไร)
+// ฐานล่ม/ข้อผิดพลาดภายใน = ปฏิเสธเช่นกัน (ไม่ปล่อยเข้าโดยไม่รู้ตัวตน) แต่ตอบ `SERVICE_UNAVAILABLE` **ห้ามเป็น UNAUTHORIZED**
+// (security.md #46): แอปถือว่า UNAUTHORIZED = token ตายแล้วล้างทิ้ง — guest มี token เป็นตัวตนเดียว ล้างแล้วกู้บัญชีคืนไม่ได้
+async function authenticateHandshake(socket, next) {
+  try {
+    const token = socket.handshake.auth?.token;
+    const claims = typeof token === 'string' ? verifyAuthToken(token) : null;
+    const user = claims ? await authService.resolveUserFromClaims(claims) : null;
+    if (!user) return next(unauthorized());
+    socket.data.user = user;
+    return next();
+  } catch (err) {
+    logger.error('ตรวจ token ตอน socket เชื่อมต่อไม่สำเร็จ:', err.message);
+    return next(serviceUnavailable());
+  }
 }
+
+function handshakeError(message, code) {
+  const err = /** @type {Error & { data?: { code: string } }} */ (new Error(message));
+  err.data = { code };
+  return err;
+}
+const unauthorized = () => handshakeError('unauthorized', 'UNAUTHORIZED');
+// ชั่วคราว: token อาจยังดีอยู่ ให้ client เก็บ token ไว้แล้วลองต่อใหม่ (socket.io ไม่ต่อใหม่เองหลัง middleware ปฏิเสธ)
+const serviceUnavailable = () => handshakeError('service_unavailable', 'SERVICE_UNAVAILABLE');
 
 module.exports = createRealtimeServer;

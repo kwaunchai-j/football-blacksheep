@@ -112,6 +112,7 @@ function rejoinPayload(room, pid) {
     isHost: pid === room.hostId,
     players: room.playerList(),
     status: room.status,
+    difficulty: room.difficulty,
     clueRoundsRequired: room.initialClueRounds,
   };
 

@@ -1,5 +1,8 @@
 // ทดสอบด่านความถี่บน socket ของจริง: เปิด server จริง + socket.io-client จริง
 // ทุก event ที่ยิงในเทสต์นี้ตกที่ validation ก่อนถึง DB จึงไม่ต้องมี Postgres
+// (ยิง payload ว่าง → ด่าน pid ปฏิเสธด้วย 'เซสชันไม่ถูกต้อง' ก่อนที่ handler จะไปขอชื่อ guest จากฐานข้อมูล)
+process.env.RELEASE_MODE = process.env.RELEASE_MODE || 'full'; // ชุดนี้ทดสอบเส้นทางเต็ม (design.md RM-12) — ต้องตั้งก่อน require โค้ด server
+const { tokenFor } = require('./lib/auth-stub'); // ต้องมาก่อน server/src/** — ทุก socket ต้องมี token (T-1304) และชุดนี้ไม่ใช้ DB
 const http = require('http');
 const { io: ioClient } = require('socket.io-client');
 const createApp = require('../server/src/app');
@@ -13,7 +16,7 @@ const check = (name, ok, extra = '') => {
 
 function connect(port) {
   return new Promise((resolve, reject) => {
-    const s = ioClient(`http://127.0.0.1:${port}`, { transports: ['websocket'], reconnection: false });
+    const s = ioClient(`http://127.0.0.1:${port}`, { transports: ['websocket'], reconnection: false, auth: { token: tokenFor(1) } });
     s.on('connect', () => resolve(s));
     s.on('connect_error', reject);
   });
@@ -42,7 +45,7 @@ function burst(sock, event, n, waitMs = 700) {
   const a = await connect(port);
   const errs = await burst(a, 'createRoom', 14);
   const limited = errs.filter((m) => m.includes('สร้างห้องถี่เกินไป'));
-  const rejectedByValidation = errs.filter((m) => m.includes('กรุณาใส่ชื่อเล่น'));
+  const rejectedByValidation = errs.filter((m) => m.includes('เซสชันไม่ถูกต้อง'));
   check('10 ครั้งแรกถึง handler จริง (ตกที่ validation ไม่ใช่ที่ด่านความถี่)', rejectedByValidation.length === 10, `ได้ ${rejectedByValidation.length}`);
   check('ครั้งที่ 11-14 ถูกด่านความถี่ปัด', limited.length === 4, `ได้ ${limited.length}`);
 

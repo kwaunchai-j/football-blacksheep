@@ -1,8 +1,9 @@
 // รูปโปรไฟล์ + กรอบ + ปิดฤดูกาล — 2026-09-10
 // ครอบเส้นที่ "ไม่มีอะไรรันมันเลย" ถ้าไม่มีไฟล์นี้: การซื้อกรอบ (หักเหรียญ + เป็นเจ้าของ ในทรานแซกชันเดียว),
-// ด่านความเป็นเจ้าของตอนใส่กรอบ, การเก็บรูปจาก Google, การส่งอวาตาร์ไปกับ playerList และการปิดฤดูกาล
+// ด่านความเป็นเจ้าของตอนใส่กรอบ, อวาตาร์ letter/preset (รูป Google ถูกถอด 2026-09-13 · เฟส 5), การส่งอวาตาร์ไปกับ playerList และการปิดฤดูกาล
 // ต้องมี Postgres จริง (ใช้ .env ของเครื่อง)
 
+process.env.RELEASE_MODE = process.env.RELEASE_MODE || 'full'; // ชุดนี้ทดสอบเส้นทางเต็ม (design.md RM-12) — ต้องตั้งก่อน require โค้ด server
 const http = require('http');
 const ROOT = require('path').join(__dirname, '..');
 const { io: ioClient } = require('socket.io-client');
@@ -48,11 +49,11 @@ async function cleanup() {
   }
 }
 
-function connect(port, cookie) {
+function connect(port, token) {
   return new Promise((resolve, reject) => {
     const s = ioClient('http://127.0.0.1:' + port, {
       transports: ['websocket'], reconnection: false,
-      extraHeaders: cookie ? { Cookie: cookie } : {},
+      auth: token ? { token: token } : {},
     });
     s.on('connect', () => resolve(s));
     s.on('connect_error', reject);
@@ -72,10 +73,10 @@ function race(sock, events, timeoutMs = 4000) {
   });
 }
 
-async function api(port, method, path, body, cookie) {
+async function api(port, method, path, body, token) {
   const res = await fetch('http://127.0.0.1:' + port + path, {
     method,
-    headers: { 'content-type': 'application/json', ...(cookie ? { Cookie: cookie } : {}) },
+    headers: { 'content-type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   return { status: res.status, body: await res.json().catch(() => null) };
@@ -94,73 +95,70 @@ const googleClaims = (extra) => ({
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;
 
-  // ── 1) ล็อกอินครั้งแรกเก็บ payload.picture ────────────────────────────────
-  console.log('\n[1] รูปโปรไฟล์จาก Google');
+  // ── 1) ไม่มีรูปจาก Google ที่จุดใดในระบบ (design.md AV-1/AV-2 · เฟส 5) ────────
+  console.log('\n[1] อวาตาร์ตั้งต้น = ตัวอักษรแรก · รูป Google ถูกทิ้ง');
+  // ส่ง picture มาเหมือน Google ส่งจริง — ระบบต้องไม่เก็บและไม่มีที่ให้เก็บ
   const user = await authService.loginWithGoogle(googleClaims({ picture: PICTURE }));
   createdUserIds.push(user.id);
-  check('สมัครครั้งแรกเก็บรูปจาก Google', user.google_picture === PICTURE, 'ได้ ' + user.google_picture);
-  check('avatar_kind ตั้งต้นเป็น google', user.avatar_kind === 'google', 'ได้ ' + user.avatar_kind);
-  // URL ของ Google ต้องไม่ไปอยู่ใน avatar_ref ซึ่งเป็นช่องของ preset — สองความหมายนี้เคยปนกันแล้วพัง (#17)
-  check('URL ของ Google ไม่ปนลงช่องของ preset', user.avatar_ref === null, 'ได้ ' + user.avatar_ref);
+  check('avatar_kind ตั้งต้นเป็น letter', user.avatar_kind === 'letter', 'ได้ ' + user.avatar_kind);
+  check('avatar_ref ตั้งต้นเป็น null', user.avatar_ref === null, 'ได้ ' + user.avatar_ref);
+  check('ไม่มีคอลัมน์ google_picture ในแถวที่คืนมา', !('google_picture' in user));
+  const noColumn = await query("select 1 from information_schema.columns where table_name='users' and column_name='google_picture'");
+  check('คอลัมน์ google_picture ถูก DROP จากฐานแล้ว (§4 ขั้น 9)', noColumn.rowCount === 0);
+  check('URL รูปไม่โผล่ที่ไหนใน user ที่ส่งออก', !JSON.stringify(authService.toPublicUser(user)).includes('googleusercontent'));
+  const again = await authService.loginWithGoogle(googleClaims({ picture: PICTURE + '-v2' }));
+  check('ล็อกอินรอบถัดไปก็ยังไม่มีอะไรเกี่ยวกับรูป Google', again.avatar_kind === 'letter' && !('google_picture' in again));
 
-  // รูปเปลี่ยนฝั่ง Google → ล็อกอินรอบถัดไปต้องเก็บทับ (บัญชีเก่าที่ยังว่างได้รูปด้วยทางนี้)
-  const PICTURE2 = PICTURE + '-v2';
-  const again = await authService.loginWithGoogle(googleClaims({ picture: PICTURE2 }));
-  check('ล็อกอินรอบถัดไปอัปเดตรูปทับ', again.google_picture === PICTURE2, 'ได้ ' + again.google_picture);
-
-  const cookie = 'fbs_session=' + signAuthToken(user);
+  const token = signAuthToken(user);
 
   // ── 2) เลือก preset แล้วรูป Google ต้องไม่เขียนทับอีก ─────────────────────
   console.log('\n[2] เลือก preset');
-  const bad = await api(port, 'PUT', '/api/profile/avatar', { kind: 'preset', ref: '<script>' }, cookie);
+  const bad = await api(port, 'PUT', '/api/profile/avatar', { kind: 'preset', ref: '<script>' }, token);
   check('preset นอกลิสต์ถูกปฏิเสธ', bad.status === 400, JSON.stringify(bad.body));
 
-  const picked = await api(port, 'PUT', '/api/profile/avatar', { kind: 'preset', ref: '🦊' }, cookie);
+  const picked = await api(port, 'PUT', '/api/profile/avatar', { kind: 'preset', ref: '🦊' }, token);
   check('เลือก preset ในลิสต์ได้', picked.status === 200 && picked.body.user.avatar.ref === '🦊', JSON.stringify(picked.body));
 
   const relogin = await authService.loginWithGoogle(googleClaims({ picture: PICTURE }));
-  check('เลือก preset แล้ว รูป Google ไม่เขียนทับ preset ตอนล็อกอินรอบหน้า',
-    relogin.avatar_ref === '🦊', 'ได้ ' + relogin.avatar_ref);
-  check('แต่ google_picture ยังถูกอัปเดตอยู่เบื้องหลัง', relogin.google_picture === PICTURE,
-    'ได้ ' + relogin.google_picture);
+  check('เลือก preset แล้ว ล็อกอินรอบหน้าไม่เขียนทับ', relogin.avatar_ref === '🦊', 'ได้ ' + relogin.avatar_ref);
 
-  // ด่านกันถอยหลังของ #17: สลับกลับมาที่ "รูป Google" ต้องได้ URL คืนทันที ไม่ต้องออกแล้วล็อกอินใหม่
-  // เวอร์ชันแรกใช้คอลัมน์เดียวปนกัน ทำให้ตรงนี้ได้ ref เป็น null และผู้ใช้กลายเป็นตัวอักษรแรกทั้งระบบ
-  const backToGoogle = await api(port, 'PUT', '/api/profile/avatar', { kind: 'google' }, cookie);
-  check('สลับกลับมาที่รูป Google แล้วได้ URL คืนทันที',
-    backToGoogle.status === 200 && backToGoogle.body.user.avatar.ref === PICTURE,
-    JSON.stringify(backToGoogle.body?.user?.avatar));
+  // 'google' ไม่ใช่ชนิดที่รับอีก (AV-1) — ต้อง 400 ไม่ใช่เงียบ ๆ กลายเป็นอย่างอื่น
+  const googleKind = await api(port, 'PUT', '/api/profile/avatar', { kind: 'google' }, token);
+  check("kind='google' ถูกปฏิเสธ 400", googleKind.status === 400, JSON.stringify(googleKind.body));
 
-  // แล้วสลับกลับไป preset เดิมได้อีก โดยไม่มีอะไรหายไปทั้งสองฝั่ง
-  const backToPreset = await api(port, 'PUT', '/api/profile/avatar', { kind: 'preset', ref: '🐼' }, cookie);
-  check('สลับกลับไป preset ได้อีกโดยรูป Google ไม่หาย',
+  // letter = ตัวอักษรแรก (ตัวหลัก) — สลับไปมากับ preset ได้ ref ของ letter เป็น null เสมอ
+  const toLetter = await api(port, 'PUT', '/api/profile/avatar', { kind: 'letter' }, token);
+  check('สลับเป็น letter ได้ (ref=null)',
+    toLetter.status === 200 && toLetter.body.user.avatar.kind === 'letter' && toLetter.body.user.avatar.ref === null,
+    JSON.stringify(toLetter.body?.user?.avatar));
+  const backToPreset = await api(port, 'PUT', '/api/profile/avatar', { kind: 'preset', ref: '🐼' }, token);
+  check('สลับกลับไป preset ได้อีก',
     backToPreset.status === 200 && backToPreset.body.user.avatar.ref === '🐼',
     JSON.stringify(backToPreset.body?.user?.avatar));
-  const bothKept = await query('select avatar_kind, avatar_ref, google_picture from users where id=$1', [user.id]);
-  check('ฐานข้อมูลเก็บทั้ง preset และ URL ของ Google ไว้พร้อมกัน',
-    bothKept.rows[0].avatar_ref === '🐼' && bothKept.rows[0].google_picture === PICTURE,
-    JSON.stringify(bothKept.rows[0]));
+  const kindRow = await query('select avatar_kind, avatar_ref from users where id=$1', [user.id]);
+  check('ฐานข้อมูลเก็บ preset ที่เลือก', kindRow.rows[0].avatar_kind === 'preset' && kindRow.rows[0].avatar_ref === '🐼', JSON.stringify(kindRow.rows[0]));
 
   // กลับไปใช้ 🦊 ต่อ เพื่อให้หมวดหลังจากนี้ยังเทียบกับค่าเดิมได้
-  await api(port, 'PUT', '/api/profile/avatar', { kind: 'preset', ref: '🦊' }, cookie);
+  await api(port, 'PUT', '/api/profile/avatar', { kind: 'preset', ref: '🦊' }, token);
 
   // ── 2b) ชื่อที่คนอื่นเห็น ต้องไม่ใช่ชื่อจริง และห้ามซ้ำกัน ────────────────
   console.log('\n[2b] ชื่อสาธารณะ');
-  const fresh = await api(port, 'GET', '/api/auth/me', undefined, cookie);
+  const fresh = await api(port, 'GET', '/api/auth/me', undefined, token);
   check('บัญชีใหม่ได้ชื่อสาธารณะอัตโนมัติ', Boolean(fresh.body.user.publicName), JSON.stringify(fresh.body.user));
-  check('ชื่อสาธารณะไม่ใช่ชื่อจริงจาก Google',
-    fresh.body.user.publicName !== fresh.body.user.displayName,
-    fresh.body.user.publicName + ' vs ' + fresh.body.user.displayName);
+  // MA-14: /api/auth/me ห้ามมี displayName เลย (ชื่อจริงไม่แสดงที่ไหน) — สแกนทั้ง payload ไม่ใช่แค่ฟิลด์เดียว
+  check('ชื่อสาธารณะไม่ใช่ชื่อจริงจาก Google และ payload ไม่มี displayName / ชื่อจริงเลย',
+    !('displayName' in fresh.body.user) && fresh.body.user.publicName !== 'QA ' + rid && !JSON.stringify(fresh.body).includes('QA ' + rid),
+    JSON.stringify(fresh.body.user));
 
   const myName = 'ผู้เล่นทดสอบ' + rid;
-  const named = await api(port, 'PUT', '/api/profile/name', { name: myName }, cookie);
+  const named = await api(port, 'PUT', '/api/profile/name', { name: myName }, token);
   check('ตั้งชื่อสาธารณะเองได้', named.status === 200 && named.body.user.publicName === myName, JSON.stringify(named.body));
 
-  const blank = await api(port, 'PUT', '/api/profile/name', { name: '   ' }, cookie);
+  const blank = await api(port, 'PUT', '/api/profile/name', { name: '   ' }, token);
   check('ชื่อว่างถูกปฏิเสธ', blank.status === 400, JSON.stringify(blank.body));
-  const tooLong = await api(port, 'PUT', '/api/profile/name', { name: 'ก'.repeat(21) }, cookie);
+  const tooLong = await api(port, 'PUT', '/api/profile/name', { name: 'ก'.repeat(21) }, token);
   check('ชื่อยาวเกิน 20 ตัวถูกปฏิเสธ', tooLong.status === 400, JSON.stringify(tooLong.body));
-  const ctrl = await api(port, 'PUT', '/api/profile/name', { name: 'ก' + String.fromCharCode(10) + 'ข' }, cookie);
+  const ctrl = await api(port, 'PUT', '/api/profile/name', { name: 'ก' + String.fromCharCode(10) + 'ข' }, token);
   check('ชื่อที่มีอักขระควบคุมถูกปฏิเสธ', ctrl.status === 400, JSON.stringify(ctrl.body));
 
   // อีกบัญชีมาชิงชื่อเดียวกัน — ต้องแพ้ ไม่ว่าจะพิมพ์ตัวใหญ่ตัวเล็กต่างกัน
@@ -168,19 +166,19 @@ const googleClaims = (extra) => ({
     googleId: 'qa-pf2-' + rid, email: 'qa-pf2-' + rid + '@example.test', displayName: 'QA2 ' + rid, picture: null,
   });
   createdUserIds.push(other.id);
-  const otherCookie = 'fbs_session=' + signAuthToken(other);
-  const dup = await api(port, 'PUT', '/api/profile/name', { name: myName }, otherCookie);
+  const otherToken = signAuthToken(other);
+  const dup = await api(port, 'PUT', '/api/profile/name', { name: myName }, otherToken);
   check('ชื่อซ้ำถูกปฏิเสธด้วย 409', dup.status === 409, JSON.stringify(dup.body));
-  const dupCase = await api(port, 'PUT', '/api/profile/name', { name: myName.toUpperCase() }, otherCookie);
+  const dupCase = await api(port, 'PUT', '/api/profile/name', { name: myName.toUpperCase() }, otherToken);
   check('ชื่อซ้ำแบบต่างตัวพิมพ์ก็ถูกปฏิเสธ', dupCase.status === 409, JSON.stringify(dupCase.body));
-  const okName = await api(port, 'PUT', '/api/profile/name', { name: 'อีกคน' + rid }, otherCookie);
+  const okName = await api(port, 'PUT', '/api/profile/name', { name: 'อีกคน' + rid }, otherToken);
   check('ชื่อที่ไม่ซ้ำตั้งได้', okName.status === 200, JSON.stringify(okName.body));
 
   // ── 3) ซื้อกรอบ — หักเหรียญกับความเป็นเจ้าของต้องมาคู่กันเสมอ ─────────────
   console.log('\n[3] ซื้อกรอบด้วยเหรียญ');
   const frame = (await query("select code, price_coins from frames where source='coin' order by price_coins asc limit 1")).rows[0];
 
-  const broke = await api(port, 'POST', '/api/profile/frames/' + frame.code + '/purchase', undefined, cookie);
+  const broke = await api(port, 'POST', '/api/profile/frames/' + frame.code + '/purchase', undefined, token);
   check('เหรียญไม่พอ → 402 และยังไม่ได้กรอบ', broke.status === 402, JSON.stringify(broke.body));
   const afterFail = await query('select count(*)::int c from user_frames where user_id=$1', [user.id]);
   check('ซื้อไม่สำเร็จแล้วไม่มีแถวความเป็นเจ้าของค้าง', afterFail.rows[0].c === 0, JSON.stringify(afterFail.rows));
@@ -188,7 +186,7 @@ const googleClaims = (extra) => ({
   await walletRepository.credit(user.id, frame.price_coins, 'admin_adjust', 'qa-topup-' + rid);
   const balanceBefore = await walletRepository.getBalance(user.id);
 
-  const bought = await api(port, 'POST', '/api/profile/frames/' + frame.code + '/purchase', undefined, cookie);
+  const bought = await api(port, 'POST', '/api/profile/frames/' + frame.code + '/purchase', undefined, token);
   check('ซื้อกรอบสำเร็จ', bought.status === 200, JSON.stringify(bought.body));
   check('ยอดเหรียญลดลงเท่าราคากรอบ', bought.body?.balance === balanceBefore - frame.price_coins,
     'ได้ ' + bought.body?.balance + ' จาก ' + balanceBefore);
@@ -202,7 +200,7 @@ const googleClaims = (extra) => ({
   check('reference ผูกกับบัญชี ไม่ใช่ frame_code เปล่าๆ',
     ledger.rows[0]?.reference === 'user:' + user.id + ':frame:' + frame.code, ledger.rows[0]?.reference);
 
-  const twice = await api(port, 'POST', '/api/profile/frames/' + frame.code + '/purchase', undefined, cookie);
+  const twice = await api(port, 'POST', '/api/profile/frames/' + frame.code + '/purchase', undefined, token);
   check('ซื้อกรอบเดิมซ้ำถูกปฏิเสธ', twice.status === 409, JSON.stringify(twice.body));
   const balanceAfterTwice = await walletRepository.getBalance(user.id);
   check('การซื้อซ้ำที่ถูกปฏิเสธไม่หักเหรียญ', balanceAfterTwice === bought.body.balance, 'ได้ ' + balanceAfterTwice);
@@ -210,28 +208,31 @@ const googleClaims = (extra) => ({
   // ── 4) ใส่กรอบที่ยังไม่ได้เป็นเจ้าของไม่ได้ ──────────────────────────────
   console.log('\n[4] ด่านความเป็นเจ้าของกรอบ');
   const notOwned = (await query("select code from frames where source='rank' limit 1")).rows[0].code;
-  const forbidden = await api(port, 'PUT', '/api/profile/frame', { code: notOwned }, cookie);
+  const forbidden = await api(port, 'PUT', '/api/profile/frame', { code: notOwned }, token);
   check('ใส่กรอบที่ยังไม่มี → 403', forbidden.status === 403, JSON.stringify(forbidden.body));
 
-  const off = await api(port, 'PUT', '/api/profile/frame', { code: null }, cookie);
+  const off = await api(port, 'PUT', '/api/profile/frame', { code: null }, token);
   check('ถอดกรอบออกได้ (code = null ไม่ใช่ค่าผิด)',
     off.status === 200 && off.body.user.avatar.frameCode === null, JSON.stringify(off.body?.user?.avatar));
 
-  const back = await api(port, 'PUT', '/api/profile/frame', { code: frame.code }, cookie);
+  const back = await api(port, 'PUT', '/api/profile/frame', { code: frame.code }, token);
   check('ใส่กรอบที่เป็นเจ้าของกลับได้',
     back.status === 200 && back.body.user.avatar.frameCode === frame.code, JSON.stringify(back.body?.user?.avatar));
 
   // ── 5) แคตตาล็อกสาธารณะต้องไม่หลุดว่าใครเป็นเจ้าของอะไร ──────────────────
   console.log('\n[5] แคตตาล็อกกรอบ');
-  const catalog = await api(port, 'GET', '/api/frames');
-  check('guest เรียกแคตตาล็อกได้ (ไม่ต้องล็อกอิน)',
+  // แคตตาล็อกกรอบต้องมี Bearer (MA-11 · T-1303: เปลี่ยนจากสาธารณะ — guest ทุกคนก็มี token) แต่ยังไม่บอกว่าใครเป็นเจ้าของอะไร
+  const catalogAnon = await api(port, 'GET', '/api/frames');
+  check('ไม่มี token → /api/frames ได้ 401 (MA-11)', catalogAnon.status === 401, JSON.stringify(catalogAnon.body));
+  const catalog = await api(port, 'GET', '/api/frames', undefined, token);
+  check('มี token → เรียกแคตตาล็อกได้',
     catalog.status === 200 && Array.isArray(catalog.body.frames), JSON.stringify(catalog.body));
   check('แคตตาล็อกสาธารณะไม่มีฟิลด์ owned',
     catalog.body.frames.every((f) => !('owned' in f)), JSON.stringify(catalog.body.frames[0]));
   check('แคตตาล็อกมี assetUrl ให้ client เอาไปวาดกรอบที่เป็นไฟล์รูป',
     catalog.body.frames.every((f) => 'assetUrl' in f), JSON.stringify(catalog.body.frames[0]));
 
-  const options = await api(port, 'GET', '/api/profile/options', undefined, cookie);
+  const options = await api(port, 'GET', '/api/profile/options', undefined, token);
   check('/api/profile/options บอกความเป็นเจ้าของ',
     options.body.frames.find((f) => f.code === frame.code)?.owned === true, JSON.stringify(options.body?.frames));
   check('/api/profile/options ส่งรายการ preset มาด้วย',
@@ -243,8 +244,8 @@ const googleClaims = (extra) => ({
   // ── 6) อวาตาร์ต้องไปถึงคนอื่นในห้องจริง ─────────────────────────────────
   console.log('\n[6] playerList พาอวาตาร์ไปด้วย');
   await walletRepository.credit(user.id, 10, 'admin_adjust', 'qa-room-' + rid);
-  const host = await connect(port, cookie);
-  host.emit('createRoom', { nickname: 'เจ้าบ้าน', pid: 'qa-pf-host-' + rid, mode: 'blacksheep', clueRounds: 1 });
+  const host = await connect(port, token);
+  host.emit('createRoom', { pid: 'qa-pf-host-' + rid, mode: 'blacksheep', clueRounds: 1 });
   const created = await race(host, ['roomCreated', 'gameError']);
   check('สร้างห้องสำเร็จ', created.event === 'roomCreated', JSON.stringify(created));
 
@@ -252,13 +253,19 @@ const googleClaims = (extra) => ({
   check('playerList ส่ง avatar ของสมาชิกไปด้วย',
     me?.avatar?.ref === '🦊' && me?.avatar?.frameCode === frame.code, JSON.stringify(me));
 
-  const guest = await connect(port);
-  guest.emit('joinRoom', { code: created.payload.code, nickname: 'แขก', pid: 'qa-pf-guest-' + rid });
+  // ผู้ดูเป็นสมาชิกอีกคน (เดิมเป็น socket ไม่ล็อกอิน "guest" ที่ avatar = null — ไม่มีแล้วตั้งแต่ T-1304)
+  const viewer = await authService.loginWithGoogle({
+    googleId: 'qa-pf-viewer-' + rid, email: 'qa-pf-viewer-' + rid + '@example.test', displayName: 'QA viewer ' + rid, picture: null,
+  });
+  createdUserIds.push(viewer.id);
+  const guest = await connect(port, signAuthToken(viewer));
+  guest.emit('joinRoom', { code: created.payload.code, pid: 'qa-pf-guest-' + rid });
   const joined = await race(guest, ['roomJoined', 'gameError']);
-  const hostSeenByGuest = joined.payload?.players?.find((p) => p.nickname === 'เจ้าบ้าน');
-  check('guest เห็นรูป+กรอบของสมาชิกในห้อง', hostSeenByGuest?.avatar?.ref === '🦊', JSON.stringify(hostSeenByGuest));
-  const guestSelf = joined.payload?.players?.find((p) => p.nickname === 'แขก');
-  check('guest เองไม่มีอวาตาร์ (ไม่มีบัญชี)', guestSelf?.avatar === null, JSON.stringify(guestSelf));
+  // ชื่อในห้องมาจาก server แล้ว (เฟส 3 · PN-12): ชื่อ = public_name ของบัญชี — nickname ที่ส่งไปถูกมองข้าม
+  const hostSeenByGuest = joined.payload?.players?.find((p) => p.nickname === created.payload.nickname);
+  check('ผู้เล่นอีกคนเห็นรูป+กรอบของสมาชิกในห้อง', hostSeenByGuest?.avatar?.ref === '🦊', JSON.stringify(hostSeenByGuest));
+  const guestSelf = joined.payload?.players?.find((p) => p.nickname === joined.payload.nickname);
+  check('ผู้เล่นอีกคนเองมีอวาตาร์ตัวอักษร (kind=letter ไม่มีกรอบ)', guestSelf?.avatar?.kind === 'letter' && guestSelf.avatar.frameCode === null, JSON.stringify(guestSelf));
 
   host.close();
   guest.close();
@@ -289,16 +296,18 @@ const googleClaims = (extra) => ({
   check('preset ที่ผู้ใช้เลือกเองยังส่งให้คนนอกได้ตามปกติ', anonRow.avatarRef === '🦊', JSON.stringify(anonRow));
   check('กรอบยังส่งให้คนนอกได้ตามปกติ', Boolean(anonRow.frameCode), JSON.stringify(anonRow));
 
-  // สลับไปใช้รูป Google แล้วต้องหายไปสำหรับคนนอก แต่คนที่ล็อกอินแล้วยังเห็น
-  await api(port, 'PUT', '/api/profile/avatar', { kind: 'google' }, cookie);
-  const anonAfterGoogle = await api(port, 'GET', '/api/leaderboard');
-  check('สลับไปใช้รูป Google แล้ว คนนอกก็ยังไม่ได้ URL',
-    anonAfterGoogle.body.leaderboard.find((r) => r.publicName === myName).avatarRef === null);
-  const memberBoard = await api(port, 'GET', '/api/leaderboard', undefined, cookie);
-  check('แต่คนที่ล็อกอินแล้วเห็นรูปได้',
-    memberBoard.body.leaderboard.find((r) => r.publicName === myName).avatarRef === PICTURE,
-    JSON.stringify(memberBoard.body.leaderboard.find((r) => r.publicName === myName)));
-  await api(port, 'PUT', '/api/profile/avatar', { kind: 'preset', ref: '🦊' }, cookie);
+  // LB-3/LB-4 (เทสต์ชุด 2026-09-10 ห้ามถอด — design.md R-6): สแกนทั้ง payload ว่าไม่มีชื่อจริง ไม่มี email
+  check('ทั้ง payload ไม่มี email โผล่', !JSON.stringify(anonBoard.body).includes('@example.test'));
+  check('ทั้ง payload ไม่มี URL รูป Google (ไม่มีในระบบแล้ว)', !JSON.stringify(anonBoard.body).includes('googleusercontent'));
+  // LB-6: ไม่มีด่าน viewerIsMember อีก — คนล็อกอินกับคนนอกเห็น payload เดียวกันเป๊ะ
+  await api(port, 'PUT', '/api/profile/avatar', { kind: 'letter' }, token);
+  const anonLetter = await api(port, 'GET', '/api/leaderboard');
+  const memberLetter = await api(port, 'GET', '/api/leaderboard', undefined, token);
+  const rowAnon = anonLetter.body.leaderboard.find((r) => r.publicName === myName);
+  const rowMember = memberLetter.body.leaderboard.find((r) => r.publicName === myName);
+  check('letter: avatarKind=letter avatarRef=null สำหรับคนนอก', rowAnon.avatarKind === 'letter' && rowAnon.avatarRef === null, JSON.stringify(rowAnon));
+  check('คนล็อกอินเห็นแถวเดียวกันเป๊ะ (ไม่มีข้อมูลพิเศษสำหรับสมาชิก)', JSON.stringify(rowAnon) === JSON.stringify(rowMember));
+  await api(port, 'PUT', '/api/profile/avatar', { kind: 'preset', ref: '🦊' }, token);
 
   await query('delete from player_season_stats where user_id = $1 and season_id = $2', [user.id, seasonForBoard]);
 
@@ -376,7 +385,7 @@ const googleClaims = (extra) => ({
 
   // กรอบรางวัลที่ได้มาแล้ว ใส่ได้จริง (ด่านความเป็นเจ้าของต้องผ่านแล้ว)
   const rankFrame = awarded.rows[0].frame_code;
-  const equipRank = await api(port, 'PUT', '/api/profile/frame', { code: rankFrame }, cookie);
+  const equipRank = await api(port, 'PUT', '/api/profile/frame', { code: rankFrame }, token);
   check('กรอบรางวัลที่ได้มาแล้วใส่ได้',
     equipRank.status === 200 && equipRank.body.user.avatar.frameCode === rankFrame, JSON.stringify(equipRank.body?.user?.avatar));
 

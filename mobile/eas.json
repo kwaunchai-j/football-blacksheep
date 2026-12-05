@@ -1,0 +1,47 @@
+{
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal",
+      "env": {
+        "APP_ENV": "development",
+        "API_BASE_URL": "http://REPLACE-ME-LAN-IP-OR-TUNNEL:3000",
+        "GOOGLE_WEB_CLIENT_ID": "REPLACE-ME-google-web-client-id",
+        "GOOGLE_IOS_CLIENT_ID": "REPLACE-ME-google-ios-client-id"
+      }
+    },
+    "preview": {
+      "distribution": "internal",
+      "env": {
+        "APP_ENV": "preview",
+        "API_BASE_URL": "https://REPLACE-ME-preview-host.invalid",
+        "GOOGLE_WEB_CLIENT_ID": "REPLACE-ME-google-web-client-id",
+        "GOOGLE_IOS_CLIENT_ID": "REPLACE-ME-google-ios-client-id"
+      }
+    },
+    "production": {
+      "autoIncrement": true,
+      "env": {
+        "APP_ENV": "production",
+        "API_BASE_URL": "https://REPLACE-ME-production-host-not-chosen.invalid",
+        "GOOGLE_WEB_CLIENT_ID": "REPLACE-ME-google-web-client-id",
+        "GOOGLE_IOS_CLIENT_ID": "REPLACE-ME-google-ios-client-id"
+      }
+    }
+  },
+  "submit": {
+    "production": {
+      "ios": {
+        "ascAppId": "REPLACE-ME-app-store-connect-app-id"
+      },
+      "android": {
+        "serviceAccountKeyPath": "./secrets/REPLACE-ME-google-play-service-account.json",
+        "track": "internal"
+      }
+    }
+  }
+}

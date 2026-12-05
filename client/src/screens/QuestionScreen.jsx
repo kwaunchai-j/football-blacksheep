@@ -1,16 +1,8 @@
-import { Card, Typography, Progress, Space, Tag } from 'antd';
-import { useGameState, useGameActions } from '../GameContext';
+import { useGameState, useGameActions } from '../gameContexts';
 import CountdownRing from '../components/CountdownRing';
-import { SUCCESS, HIGHLIGHT, INFO, DANGER, SURFACE_ALT, BORDER, INK, ON_SOLID } from '../theme';
+import { ACCENT, INK_MUTED, ON_SOLID, SURFACE_ALT } from '../theme';
 
-const { Title, Text, Paragraph } = Typography;
-
-const CHOICE_META = {
-  a: { color: SUCCESS, label: 'A' },
-  b: { color: HIGHLIGHT, label: 'B' },
-  c: { color: DANGER, label: 'C' },
-  d: { color: INFO, label: 'D' },
-};
+const KEYS = ['a', 'b', 'c', 'd'];
 
 export default function QuestionScreen() {
   const { quiz } = useGameState();
@@ -19,80 +11,64 @@ export default function QuestionScreen() {
   if (!quiz) return null;
 
   const hasAnswered = quiz.myAnswer !== null;
-  const percent = Math.round((quiz.questionIndex / quiz.totalQuestions) * 100);
 
   return (
-    <Card className="panel tone-info">
-      <Space align="center" style={{ width: '100%', justifyContent: 'space-between', marginBottom: 8 }}>
-        <Text type="secondary">
-          ข้อ {quiz.questionIndex + 1} / {quiz.totalQuestions} {quiz.category ? `· ${quiz.category}` : ''}
-        </Text>
-        <CountdownRing deadline={quiz.deadline} totalMs={quiz.timeoutMs} size={48} />
-      </Space>
-      <Progress percent={percent} showInfo={false} strokeColor={INFO} trailColor={BORDER} style={{ marginBottom: 16 }} />
+    <div className="m-screen">
+      <header className="m-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <span style={{ fontSize: 14, color: INK_MUTED }}>
+          ข้อ <span style={{ color: 'var(--ink)', fontWeight: 600 }}>{quiz.questionIndex + 1}</span> / {quiz.totalQuestions}
+          {quiz.category ? ` · ${quiz.category}` : ''}
+        </span>
+        <CountdownRing deadline={quiz.deadline} totalMs={quiz.timeoutMs} size={44} />
+      </header>
 
-      <Title level={3} style={{ color: INK, marginBottom: 20 }}>
-        {quiz.question}
-      </Title>
+      <div className="m-body" style={{ gap: 24, paddingTop: 16 }}>
+        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 600, lineHeight: 1.4 }}>{quiz.question}</h1>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 16 }}>
-        {['a', 'b', 'c', 'd'].map((key) => {
-          const meta = CHOICE_META[key];
-          const selected = quiz.myAnswer === key;
-          const disabled = hasAnswered;
-          return (
-            <div
-              key={key}
-              className="selectable-card"
-              onClick={() => !disabled && submitAnswer(key)}
-              style={{
-                cursor: disabled ? 'default' : 'pointer',
-                borderRadius: 14,
-                padding: '16px 14px',
-                minHeight: 78,
-                display: 'flex',
-                alignItems: 'center',
-                gap: 10,
-                border: `2px solid ${selected ? meta.color : BORDER}`,
-                background: selected ? `${meta.color}22` : SURFACE_ALT,
-                boxShadow: selected ? `0 0 20px -4px ${meta.color}` : 'none',
-                opacity: disabled && !selected ? 0.45 : 1,
-              }}
-            >
-              <span
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          {KEYS.map((key) => {
+            const selected = quiz.myAnswer === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                className="m-choice"
+                aria-pressed={selected}
+                disabled={hasAnswered}
+                onClick={() => submitAnswer(key)}
                 style={{
-                  width: 30,
-                  height: 30,
-                  minWidth: 30,
-                  borderRadius: 8,
-                  background: meta.color,
-                  color: ON_SOLID,
-                  fontWeight: 800,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
+                  minHeight: 60,
+                  fontSize: 17,
+                  fontWeight: 500,
+                  gap: 14,
+                  borderColor: selected ? ACCENT : undefined,
+                  background: selected ? SURFACE_ALT : undefined,
+                  opacity: hasAnswered && !selected ? 0.5 : 1,
                 }}
               >
-                {meta.label}
-              </span>
-              <Text style={{ color: INK }}>{quiz.choices[key]}</Text>
-            </div>
-          );
-        })}
+                <span
+                  style={{
+                    width: 32, height: 32, borderRadius: 10, flexShrink: 0, display: 'grid', placeItems: 'center',
+                    fontSize: 15, fontWeight: 600, background: selected ? ACCENT : SURFACE_ALT, color: selected ? ON_SOLID : INK_MUTED,
+                  }}
+                >
+                  {key.toUpperCase()}
+                </span>
+                <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{quiz.choices[key]}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {hasAnswered ? (
-        <Tag color="blue" style={{ padding: '6px 12px', borderRadius: 999 }}>
-          ส่งคำตอบแล้ว รอเพื่อนคนอื่น...
-        </Tag>
-      ) : (
-        <Paragraph type="secondary" style={{ margin: 0 }}>
-          เลือกคำตอบที่ใช่ ยิ่งตอบเร็วยิ่งได้แต้มเยอะ!
-        </Paragraph>
-      )}
-      <Paragraph type="secondary" style={{ marginTop: 8, marginBottom: 0 }}>
-        ตอบแล้ว {quiz.answersIn}/{quiz.totalPlayers} คน
-      </Paragraph>
-    </Card>
+      <footer className="m-footer" style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <span style={{ fontSize: 14, color: INK_MUTED, flex: 1 }}>
+          ตอบแล้ว {quiz.answersIn} จาก {quiz.totalPlayers} คน
+        </span>
+        <span style={{ fontSize: 13, color: hasAnswered ? '#7fae78' : INK_MUTED }}>
+          {hasAnswered ? 'ล็อกคำตอบแล้ว' : 'ยิ่งตอบเร็วยิ่งได้แต้มเยอะ'}
+        </span>
+      </footer>
+    </div>
   );
 }

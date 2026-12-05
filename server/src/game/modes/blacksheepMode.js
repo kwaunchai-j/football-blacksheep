@@ -1,8 +1,11 @@
 const entityPairRepository = require('../../db/repositories/entityPairRepository');
 const gameRepository = require('../../db/repositories/gameRepository');
 const playerRepository = require('../../db/repositories/playerRepository');
+const { features } = require('../../config/features');
+const { awardBetaFrames } = require('../eventFrames');
 const logger = require('../../shared/logger');
 const { GameError } = require('../../shared/errors');
+const { censorText } = require('../../shared/nameFilter');
 const { shuffle, pickRandom } = require('../random');
 const {
   ROOM_STATUS,
@@ -16,7 +19,7 @@ const {
 const REVEAL_STATUS = ROOM_STATUS.REVEAL;
 
 async function startRound(room) {
-  const entityPair = await entityPairRepository.findRandomPair();
+  const entityPair = await entityPairRepository.findRandomPair(room.contentDifficulty());
   if (!entityPair) throw new GameError('ไม่พบคลังคำในระบบ กรุณาตั้งค่าฐานข้อมูลก่อน');
 
   if (!room.gameId) {
@@ -60,6 +63,10 @@ function currentTurnId(room) {
   return room.turnOrder[room.currentTurnIndex];
 }
 
+// คำใบ้ผ่านตัวกรองคำหยาบชุดเดียวกับชื่อสาธารณะ (design.md MD-1 · shared/nameFilter.js) ที่ฝั่ง server เท่านั้น (MD-4)
+// ติดคำหยาบ = แทนด้วย *** แล้วส่งต่อ ไม่ปฏิเสธ ไม่บังคับพิมพ์ใหม่ (MD-2 — ตัวจับเวลาเดินอยู่ และรายการคำมี false positive)
+// ค่าดิบเก็บไว้ในหน่วยความจำของห้อง (room.rawClues) เพื่อแนบไปกับรายงานให้คนตรวจเห็นของจริง (MD-3)
+// — ห้ามใส่ลง room.clues ที่ถูก broadcast ให้ทุกคนเห็น
 function submitClue(room, pid, clue) {
   if (room.status !== ROOM_STATUS.CLUE) throw new GameError('ยังไม่ถึงรอบให้คำใบ้');
   if (currentTurnId(room) !== pid) throw new GameError('ยังไม่ถึงตาคุณ');
@@ -67,10 +74,12 @@ function submitClue(room, pid, clue) {
   if (!trimmed) throw new GameError('กรุณาพิมพ์คำใบ้');
   if (trimmed.length > MAX_CLUE_LENGTH) throw new GameError('คำใบ้ยาวเกินไป');
 
-  room.clues.push({ id: pid, nickname: room.nicknameOf(pid), clue: trimmed, skipped: false });
+  const { text: shown, censored } = censorText(trimmed);
+  room.rememberRawClue(pid, trimmed);
+  room.clues.push({ id: pid, nickname: room.nicknameOf(pid), clue: shown, skipped: false });
   advanceClueTurn(room);
 
-  return { roundDone: room.status === ROOM_STATUS.VOTING };
+  return { roundDone: room.status === ROOM_STATUS.VOTING, censored };
 }
 
 // เจ้าตัวกดข้ามตาเอง — ต้องเป็นตาของคนที่กดจริงเท่านั้น
@@ -199,7 +208,13 @@ function awardPoints(room, eliminatedIsBlacksheep) {
 }
 
 // สถิติเป็นข้อมูลรอง — เขียนไม่สำเร็จก็ไม่ควรทำให้เกมที่กำลังเล่นอยู่พัง
+// บันทึกเฉพาะสถิติ — เล่นเกมจบ **ไม่ได้เหรียญ** (design.md CF-10/CF-11 · เคาะ 2026-11-25) จึงไม่คืนอะไรให้ชั้น realtime
+//
+// ผู้ที่ถูกนับในสถิติ = คนที่อยู่ใน room.turnOrder ตอนนี้: คนที่ออกกลางเกม (leaveRoom หรือหลุดเกิน grace
+// period) ถูกถอดออกจาก turnOrder แล้วโดย handlePlayerRemoved · คนที่เน็ตหลุดแต่ยังอยู่ใน grace 20 วินาที "ยังอยู่"
 async function persistOutcome(room, eliminatedId, outcome) {
+  // กรอบ beta แจกนอกการบันทึกสถิติ ไม่พึ่งแถวสถิติ และไม่ล้มการจบเกม (design.md RM-17)
+  await awardBetaFrames(room, room.turnOrder);
   const blacksheepWon = outcome === 'blacksheep_win_survived';
   try {
     await gameRepository.recordRound({
@@ -212,15 +227,20 @@ async function persistOutcome(room, eliminatedId, outcome) {
       outcome,
     });
 
-    await Promise.all(
+    // ผลของทุกคนในเกมลงในทรานแซกชันเดียว (log รายเกม + ยอดรวม — design.md §2.3)
+    // guest (ไม่มี userId) ถูกข้ามใน recordGameResults — ไม่มีบัญชีให้ผูกสถิติ
+    // seasonStats ปิด (beta) = ข้ามทั้งก้อน ไม่ใช่ error ต่อผู้เล่น (T-2718)
+    if (!features.seasonStats) return;
+    await playerRepository.recordGameResults(
+      room.gameId,
       room.turnOrder.map((id) => {
         const isBlacksheep = id === room.blacksheepId;
-        // guest (ไม่มี userId) ไม่มีสถิติ — upsertStats คืนทันทีเมื่อ userId เป็น null
-        return playerRepository.upsertStats(room.players.get(id)?.userId, {
+        return {
+          userId: room.players.get(id)?.userId ?? null,
           won: isBlacksheep ? blacksheepWon : !blacksheepWon,
           wasBlacksheep: isBlacksheep,
           blacksheepWon,
-        });
+        };
       })
     );
   } catch (err) {

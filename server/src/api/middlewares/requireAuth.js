@@ -1,23 +1,26 @@
 const authService = require('../../auth/authService');
-const { AUTH_COOKIE, verifyAuthToken } = require('../../auth/tokens');
+const { readBearerToken, verifyAuthToken } = require('../../auth/tokens');
 const { UnauthorizedError } = require('../../shared/errors');
 
-// อ่าน session จาก cookie แล้วแปะ req.user ให้ (ไม่พบก็ปล่อยผ่านเป็น null)
-// ใช้กับ endpoint ที่แสดงผลต่างกันระหว่างล็อกอินกับไม่ล็อกอิน
-async function attachUser(req, res, next) {
+// ด่านยืนยันตัวตนของ REST ทุกเส้นที่ไม่อยู่ในรายการยกเว้นของ design.md MA-11
+// อ่าน token จาก header `Authorization: Bearer <token>` เท่านั้น (ไม่มี cookie แล้ว — MA-4) แล้วเทียบกับฐานทุกครั้ง:
+// token ปลอม/หมดอายุ · บัญชีถูกปิด · token_version เก่า → 401 เหมือนกันหมด (ไม่บอกว่าผิดเพราะอะไร)
+// สำเร็จ → แปะ req.user (แถวจากฐาน รวม account_kind) ให้ controller · ไม่มี token → 401 ทันที ไม่มี "ปล่อยผ่านเป็น guest" อีกแล้ว
+//
+// ตัวนี้แค่บอกว่า "มี token ที่ใช้ได้" — **ไม่ได้แปลว่าเป็นสมาชิก**: บัญชี guest ผ่านด่านนี้เช่นกัน
+// ด่านสิทธิ์ของสมาชิกต้องเช็ก req.user.account_kind แยกต่างหาก (design.md GA-4 · R-16 · security.md #24 — งาน T-1402)
+// ฐานล่ม/ข้อผิดพลาดภายในระหว่างค้นบัญชี **ต้องเป็น 5xx ไม่ใช่ 401** (security.md #46 — แอปล้าง token เมื่อได้ 401) —
+// ส่ง err ต่อให้ errorHandler (ไม่ใช่ AppError → 500 ข้อความกลาง) ห้ามจับแล้วแปลงเป็น UnauthorizedError
+async function requireAuth(req, res, next) {
   try {
-    const claims = verifyAuthToken(req.cookies?.[AUTH_COOKIE]);
-    req.user = claims ? await authService.resolveUserFromClaims(claims) : null;
+    const claims = verifyAuthToken(readBearerToken(req.get('authorization')));
+    const user = claims ? await authService.resolveUserFromClaims(claims) : null;
+    if (!user) return next(new UnauthorizedError('กรุณาเข้าสู่ระบบก่อน'));
+    req.user = user;
     return next();
   } catch (err) {
     return next(err);
   }
 }
 
-// บังคับว่าต้องล็อกอิน — ต้องวางหลัง attachUser เสมอ
-function requireAuth(req, res, next) {
-  if (!req.user) return next(new UnauthorizedError('กรุณาเข้าสู่ระบบก่อน'));
-  return next();
-}
-
-module.exports = { attachUser, requireAuth };
+module.exports = { requireAuth };

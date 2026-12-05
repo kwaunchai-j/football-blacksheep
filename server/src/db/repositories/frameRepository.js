@@ -1,9 +1,10 @@
 const { query, withTransaction } = require('../pool');
 const { applyDelta } = require('./walletRepository');
-const { GameError, NotFoundError, ConflictError } = require('../../shared/errors');
+const { GameError, NotFoundError, ConflictError, FeatureDisabledError } = require('../../shared/errors');
+const { features } = require('../../config/features');
 
 // กรอบรูปโปรไฟล์: แคตตาล็อก + ความเป็นเจ้าของ + การซื้อด้วยเหรียญ
-// เพิ่มกรอบใหม่ = INSERT แถวใน frames ไม่ต้องแตะโค้ดนี้เลย (ดู profile-frames.sql)
+// เพิ่มกรอบใหม่ = INSERT แถวใน frames ไม่ต้องแตะโค้ดนี้เลย (ดู ตาราง frames ใน server/src/db/migrations/0001_baseline.sql — profile-frames.sql ย้ายไป migrations/legacy/ แล้ว ห้ามแก้)
 
 // ทุกคอลัมน์ต้องนำหน้าด้วย f. — คิวรีด้านล่าง LEFT JOIN user_frames ที่มีคอลัมน์ชื่อ source เหมือนกัน
 // ถ้าเขียน source เปล่าๆ Postgres ตอบ "column reference source is ambiguous" ทั้งคิวรีล้ม
@@ -37,6 +38,7 @@ async function owns(userId, frameCode) {
 // ซื้อกรอบด้วยเหรียญ — หักเหรียญกับบันทึกความเป็นเจ้าของอยู่ใน transaction เดียวกัน
 // ถ้าอย่างใดอย่างหนึ่งล้ม ต้องไม่มีอะไรเกิดขึ้นเลย (เสียเหรียญแล้วไม่ได้กรอบ = เรื่องที่รับไม่ได้)
 async function purchase(userId, frameCode) {
+  if (!features.shop) throw new FeatureDisabledError(); // user_frames source='purchase' ต้องมี shop (RM-4 ค · RM-17)
   return withTransaction(async (client) => {
     // ล็อกแถวกรอบไว้ก่อน กันราคาถูกแก้กลางคัน (แอดมิน UPDATE ตอนนี้พอดี)
     const { rows } = await client.query(
@@ -72,4 +74,28 @@ async function purchase(userId, frameCode) {
   });
 }
 
-module.exports = { listWithOwnership, owns, purchase };
+// แจกกรอบกิจกรรม (source='event' · design.md RM-17 · plan.md T-2715) — idempotent ด้วย PK (user_id, frame_code) · ไม่แตะเหรียญ
+// SELECT จาก frames ที่ source='event' เท่านั้น: เส้นนี้แจกกรอบร้าน/อันดับไม่ได้ · บัญชีที่ปิด (is_active=false) ไม่ได้
+// guest: ใส่กรอบให้ในทรานแซกชันเดียวกันถ้ายังไม่มีกรอบใส่อยู่ (guest เลือกเองไม่ได้ GA-4) · สมาชิกไม่ใส่ให้ (เลือกเอง)
+async function grantEventFrame(userId, frameCode) {
+  if (!features.betaFrame) throw new FeatureDisabledError(); // user_frames source='event' ต้องมี betaFrame (RM-4 ค)
+  return withTransaction(async (client) => {
+    const user = (await client.query('SELECT is_active FROM users WHERE id = $1 FOR UPDATE', [userId])).rows[0];
+    if (!user?.is_active) return { granted: false, equipped: false };
+    const inserted = await client.query(
+      `INSERT INTO user_frames (user_id, frame_code, source)
+       SELECT $1, f.code, 'event' FROM frames f WHERE f.code = $2 AND f.source = 'event'
+       ON CONFLICT (user_id, frame_code) DO NOTHING`,
+      [userId, frameCode]
+    );
+    const equipped = await client.query(
+      `UPDATE users SET equipped_frame_code = $2, updated_at = now()
+        WHERE id = $1 AND account_kind = 'guest' AND equipped_frame_code IS NULL
+          AND EXISTS (SELECT 1 FROM user_frames WHERE user_id = $1 AND frame_code = $2)`,
+      [userId, frameCode]
+    );
+    return { granted: inserted.rowCount === 1, equipped: equipped.rowCount === 1 };
+  });
+}
+
+module.exports = { listWithOwnership, owns, purchase, grantEventFrame };

@@ -28,12 +28,13 @@ function handleQuestionTimeout(ctx, code) {
 }
 
 // โชว์เฉลยครบเวลาแล้ว ไปข้อถัดไปเองอัตโนมัติ (ไม่ต้องรอ host กด)
-function handleRevealTimeout(ctx, code) {
+async function handleRevealTimeout(ctx, code) {
   const room = ctx.rooms.getRoom(code);
   if (!room || room.status !== ROOM_STATUS.QUESTION_REVEAL) return;
   const { finished } = quizMode.advanceQuestion(room);
   if (finished) {
     ctx.io.to(code).emit(SERVER_EVENTS.QUIZ_FINISHED, { scoreboard: room.scoreboard() });
+    await quizMode.persistOutcome(room);
     return;
   }
   broadcastQuestion(ctx, room);
