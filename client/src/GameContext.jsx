@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useReducer, useRef, useCallback } from 'react';
+import { useEffect, useReducer, useRef, useCallback } from 'react';
 import { message } from 'antd';
 import {
   socket,
@@ -7,23 +7,27 @@ import {
   loadSession,
   clearSession,
   reconnectSocket,
-  saveGuestRoomPass,
-  loadGuestRoomPass,
 } from './socket';
 import { fetchMe, logout as logoutRequest } from './auth';
+import { fetchFrameCatalog } from './profile';
+import { GameStateContext, GameActionsContext } from './gameContexts';
 
-const GameStateContext = createContext(null);
-const GameActionsContext = createContext(null);
 
 const initialState = {
   pid: getOrCreatePid(),
-  user: null, // { id, email, displayName, coins } — null = ยังไม่ได้ล็อกอิน (guest)
+  // { id, email, displayName, publicName, coins, avatar } — null = ยังไม่ได้ล็อกอิน (guest)
+  // displayName = ชื่อจริงจาก Google ใช้โชว์ให้ "เจ้าตัว" ดูบนการ์ดโปรไฟล์เท่านั้น
+  // publicName = ชื่อที่คนอื่นเห็น (ตารางคะแนน + ค่าตั้งต้นของชื่อเล่นในห้อง)
+  user: null,
   authChecked: false, // true หลังเช็ค /api/auth/me ครั้งแรกจบแล้ว (กันปุ่มกระพริบตอนโหลดหน้า)
-  // สิทธิ์สร้างห้อง 1 ครั้งของ guest ที่แลกมาจากการดูโฆษณา (สมาชิกใช้เหรียญแทน ไม่ต้องใช้ค่านี้)
-  guestRoomPass: loadGuestRoomPass(),
+  // code -> asset_url ของกรอบที่มีไฟล์รูปจริง (กรอบที่วาดด้วย CSS ไม่มีแถวที่นี่)
+  // โหลดครั้งเดียวตอนเปิดเว็บ เพราะ playerList ส่งมาแค่ frameCode และทุกหน้าจอต้องแปลงเป็นรูปให้ได้ทันที
+  frameAssets: {},
   screen: 'home',
   code: null,
   mode: null, // 'blacksheep' | 'quiz' — ตั้งตอนสร้าง/เข้าห้อง คงที่ตลอดอายุห้อง
+  queue: null, // สถานะคิวสุ่มหาผู้เล่น { waiting, needed, position, entryCoins } — null = ไม่ได้อยู่ในคิว
+  difficulty: 'standard', // 'standard' | 'hard' — โหมด hard หัวห้องจ่าย 2 เหรียญตอนเริ่มเกม (requirement.md F-10)
   clueRoundsSetting: 3, // จำนวนรอบใบ้ที่ host ตั้งไว้ (เฉพาะโหมดแกะดำ) คนละตัวกับ clue.roundsRequired ที่อาจขยับชั่วคราวตอนโหวตไม่ชี้ขาด
   isHost: false,
   players: [],
@@ -75,25 +79,30 @@ function reducer(state, action) {
     case 'SET_USER':
       return { ...state, user: action.user, authChecked: true };
 
+    // อัปเดต user หลังเปลี่ยนรูป/กรอบ — ไม่ใช้ SET_USER ด้วยเหตุผลเดียวกับ SET_COINS
+    // (SET_USER ผูกกับการต่อ socket ใหม่ ซึ่งจะเตะผู้เล่นออกจากห้องที่นั่งอยู่)
+    case 'SET_PROFILE':
+      return state.user ? { ...state, user: { ...state.user, ...action.user } } : state;
+
+    case 'SET_FRAME_ASSETS':
+      return { ...state, frameAssets: action.frameAssets };
+
     // อัปเดตเฉพาะยอดเหรียญ (เช่นหลังดูโฆษณาจบ) — ไม่ใช้ SET_USER เพราะการตั้ง user ใหม่
     // ผูกกับการต่อ socket ใหม่ ซึ่งจะเตะผู้เล่นออกจากห้องที่นั่งอยู่โดยไม่จำเป็น
     case 'SET_COINS':
       return state.user ? { ...state, user: { ...state.user, coins: action.coins } } : state;
 
-    case 'SET_GUEST_PASS':
-      return { ...state, guestRoomPass: action.pass };
-
+    // สร้างห้องไม่เสียเหรียญ (2026-09-12) — payload จึงไม่มียอดเหรียญมาให้อัปเดตอีก
     case 'ROOM_CREATED':
       return {
         ...state,
         screen: 'lobby',
         code: action.code,
         mode: action.mode,
+        difficulty: action.difficulty || 'standard',
         clueRoundsSetting: action.clueRoundsRequired ?? state.clueRoundsSetting,
         isHost: true,
         players: action.players,
-        user: action.coinBalance != null && state.user ? { ...state.user, coins: action.coinBalance } : state.user,
-        guestRoomPass: null, // สร้างห้องสำเร็จ = บัตรผ่านถูกใช้ไปแล้ว
       };
 
     case 'ROOM_JOINED':
@@ -102,6 +111,7 @@ function reducer(state, action) {
         screen: 'lobby',
         code: action.code,
         mode: action.mode,
+        difficulty: action.difficulty || 'standard',
         clueRoundsSetting: action.clueRoundsRequired ?? state.clueRoundsSetting,
         isHost: action.isHost,
         players: action.players,
@@ -309,6 +319,7 @@ function reducer(state, action) {
         ...state,
         code: data.code,
         mode: data.mode,
+        difficulty: data.difficulty || 'standard',
         clueRoundsSetting: data.clueRoundsRequired ?? state.clueRoundsSetting,
         isHost: data.isHost,
         players: data.players,
@@ -427,8 +438,19 @@ function reducer(state, action) {
     case 'GO_HOME':
       return { ...state, screen: 'home' };
 
+    case 'QUEUE_JOINED':
+      return { ...state, screen: 'queue', queue: action.status || { waiting: 1, needed: 3 } };
+    case 'QUEUE_UPDATE':
+      return state.screen === 'queue' ? { ...state, queue: action.status } : state;
+    case 'QUEUE_LEFT':
+      return { ...state, screen: state.screen === 'queue' ? 'home' : state.screen, queue: null };
+
     case 'GO_LEADERBOARD':
       return { ...state, screen: 'leaderboard' };
+
+    // ทายนักเตะบนหัว เล่นบนเครื่องเดียว ไม่มีห้อง/socket — หน้าจอนี้ถือสถานะเกมของตัวเอง ที่นี่แค่สลับหน้า
+    case 'GO_HEADSUP':
+      return { ...state, screen: 'headsup' };
 
     case 'LEAVE_ROOM':
       return {
@@ -451,11 +473,27 @@ export function GameProvider({ children }) {
   const [state, dispatch] = useReducer(reducer, initialState);
   const nicknameRef = useRef(null);
   const codeRef = useRef(state.code);
+  const screenRef = useRef(state.screen); // ให้ listener ของ socket (ผูกครั้งเดียว) รู้หน้าปัจจุบัน
   const startRoundGuardRef = useRef(null);
 
   useEffect(() => {
     codeRef.current = state.code;
   }, [state.code]);
+  useEffect(() => {
+    screenRef.current = state.screen;
+  }, [state.screen]);
+
+  // แคตตาล็อกกรอบ: โหลดครั้งเดียวตอนเปิดเว็บ ไม่ต้องล็อกอิน (guest ก็ต้องเห็นกรอบของคนอื่นในห้อง)
+  // โหลดไม่สำเร็จไม่ควรทำให้อะไรพัง — แค่ตกกลับไปวาดกรอบด้วยสูตร CSS ซึ่งเป็นกรณีปกติของกรอบส่วนใหญ่อยู่แล้ว
+  useEffect(() => {
+    fetchFrameCatalog()
+      .then(({ frames }) => {
+        const frameAssets = {};
+        for (const frame of frames) if (frame.assetUrl) frameAssets[frame.code] = frame.assetUrl;
+        dispatch({ type: 'SET_FRAME_ASSETS', frameAssets });
+      })
+      .catch(() => {});
+  }, []);
 
   // เช็ค session ค้างตอนเปิดเว็บ (ล็อกอินด้วย Google ไว้แล้ว cookie ยังไม่หมดอายุ)
   useEffect(() => {
@@ -509,21 +547,66 @@ export function GameProvider({ children }) {
       message.warning(`${nickname} หลุดการเชื่อมต่อ กำลังรอกลับมา...`);
     }
 
-    function onRoomCreated({ code, players, mode, clueRoundsRequired, rejoinToken, coinBalance }) {
-      saveSession(code, nicknameRef.current, rejoinToken);
-      saveGuestRoomPass(null); // สมาชิกจ่ายด้วยเหรียญ / guest เพิ่งใช้บัตรผ่านไป — ทั้งสองทางไม่เหลือสิทธิ์ค้าง
-      // coinBalance เป็น null ถ้าคนสร้างเป็น guest (จ่ายด้วยโฆษณา ไม่มีกระเป๋าเหรียญ)
-      dispatch({ type: 'ROOM_CREATED', code, players, mode, clueRoundsRequired, coinBalance });
+    // เหรียญจากการเล่นเกมจบ — server ยิงให้เจ้าตัวคนเดียวหลังประกาศผล · ยอดที่ถูกต้องคือ balance จาก server ไม่ใช่บวกเอง
+    function onCoinsEarned({ coins, balance }) {
+      dispatch({ type: 'SET_COINS', coins: balance });
+      message.success(`ได้รับ ${coins} เหรียญจากการเล่นจบ (คงเหลือ ${balance})`);
     }
 
-    function onRoomJoined({ code, players, isHost, mode, clueRoundsRequired, rejoinToken }) {
-      saveSession(code, nicknameRef.current, rejoinToken);
-      dispatch({ type: 'ROOM_JOINED', code, players, isHost, mode, clueRoundsRequired });
+    // คิวสุ่มหาผู้เล่น (design.md §3.11)
+    function onQueueUpdate(status) {
+      dispatch({ type: 'QUEUE_UPDATE', status });
+    }
+    function onQueueLeft() {
+      dispatch({ type: 'QUEUE_LEFT' });
+    }
+    // จับคู่ได้ + หักค่าเข้าแล้ว + เกมกำลังเริ่ม — payload เหมือน roomJoined (server พาเข้าห้องให้เอง)
+    function onMatchFound({ code, nickname, players, isHost, mode, difficulty, clueRoundsRequired, rejoinToken, entryCoins, balance }) {
+      nicknameRef.current = nickname;
+      dispatch({ type: 'SET_NICKNAME', nickname });
+      saveSession(code, nickname, rejoinToken);
+      dispatch({ type: 'QUEUE_LEFT' });
+      dispatch({ type: 'ROOM_JOINED', code, players, isHost, mode, difficulty, clueRoundsRequired });
+      if (balance !== null && balance !== undefined) dispatch({ type: 'SET_COINS', coins: balance });
+      message.success(`เจอผู้เล่นแล้ว! หัก ${entryCoins} เหรียญค่าเข้า เกมกำลังเริ่ม`);
+    }
+    // จับคู่แล้วเริ่มไม่ได้ (คนหลุด/เหรียญไม่พอ) — ไม่มีใครถูกหัก · error case ธรรมดา ไม่เข้าคิวใหม่ให้เอง (MM-12)
+    function onMatchFailed({ message: msg }) {
+      dispatch({ type: 'QUEUE_LEFT' });
+      message.warning(msg || 'จับคู่ไม่สำเร็จ');
+    }
+
+    // ผลการกดรายงาน — ข้อความมาจาก server (ไม่สัญญาว่าจะลงโทษ)
+    function onPlayerReported({ message: msg }) {
+      message.success(msg || 'ส่งรายงานแล้ว');
+    }
+
+    // หัวห้องถูกหักค่าเข้าโหมด hard ตอนเกมเริ่ม — server ยิงให้หัวห้องคนเดียว
+    function onHardModeCharged({ price, balance }) {
+      dispatch({ type: 'SET_COINS', coins: balance });
+      message.info(`หัก ${price} เหรียญ ค่าเข้าโหมดยาก (คงเหลือ ${balance})`);
+    }
+
+    // nickname มาจาก server (สมาชิก = ชื่อสาธารณะ · guest = guest<เลข>) client ไม่ได้ส่งไป (design.md PN-12)
+    function onRoomCreated({ code, nickname, players, mode, difficulty, clueRoundsRequired, rejoinToken }) {
+      nicknameRef.current = nickname;
+      dispatch({ type: 'SET_NICKNAME', nickname });
+      saveSession(code, nickname, rejoinToken);
+      dispatch({ type: 'ROOM_CREATED', code, players, mode, difficulty, clueRoundsRequired });
+    }
+
+    function onRoomJoined({ code, nickname, players, isHost, mode, difficulty, clueRoundsRequired, rejoinToken }) {
+      nicknameRef.current = nickname;
+      dispatch({ type: 'SET_NICKNAME', nickname });
+      saveSession(code, nickname, rejoinToken);
+      dispatch({ type: 'ROOM_JOINED', code, players, isHost, mode, difficulty, clueRoundsRequired });
     }
 
     function onError({ message: msg }) {
       clearStartRoundGuard();
       message.error(msg);
+      // ถูกปฏิเสธตอนเข้าคิว (guest/เหรียญไม่พอ) — กลับหน้าแรก ไม่ค้างอยู่หน้ารอคิว
+      if (screenRef.current === 'queue') dispatch({ type: 'QUEUE_LEFT' });
     }
 
     function onPlayerListUpdate({ players }) {
@@ -603,15 +686,15 @@ export function GameProvider({ children }) {
       dispatch({ type: 'WHOAMI_REVEAL', data });
     }
 
-    // ปิดห้องทิ้งก่อนเริ่มเกม server คืนสิทธิ์ที่แลกมาจากโฆษณาให้ (คู่ขนานกับการคืนเหรียญของสมาชิก)
-    function onGuestPassRestored({ pass }) {
-      saveGuestRoomPass(pass);
-      dispatch({ type: 'SET_GUEST_PASS', pass });
-      message.info('คืนสิทธิ์สร้างห้องให้แล้ว เพราะห้องถูกปิดก่อนเริ่มเกม');
-    }
-
     socket.on('connect', onConnect);
     socket.on('rejoinFailed', onRejoinFailed);
+    socket.on('coinsEarned', onCoinsEarned);
+    socket.on('hardModeCharged', onHardModeCharged);
+    socket.on('playerReported', onPlayerReported);
+    socket.on('queueUpdate', onQueueUpdate);
+    socket.on('queueLeft', onQueueLeft);
+    socket.on('matchFound', onMatchFound);
+    socket.on('matchFailed', onMatchFailed);
     socket.on('rejoined', onRejoined);
     socket.on('playerDisconnected', onPlayerDisconnected);
     socket.on('roomCreated', onRoomCreated);
@@ -627,7 +710,6 @@ export function GameProvider({ children }) {
     socket.on('votingInconclusive', onVotingInconclusive);
     socket.on('roundResult', onRoundResult);
     socket.on('readyProgress', onReadyProgress);
-    socket.on('guestPassRestored', onGuestPassRestored);
     socket.on('backToLobby', onBackToLobby);
     socket.on('roundAborted', onRoundAborted);
     socket.on('quizQuestion', onQuizQuestion);
@@ -641,6 +723,13 @@ export function GameProvider({ children }) {
     return () => {
       socket.off('connect', onConnect);
       socket.off('rejoinFailed', onRejoinFailed);
+      socket.off('coinsEarned', onCoinsEarned);
+      socket.off('hardModeCharged', onHardModeCharged);
+      socket.off('playerReported', onPlayerReported);
+      socket.off('queueUpdate', onQueueUpdate);
+      socket.off('queueLeft', onQueueLeft);
+      socket.off('matchFound', onMatchFound);
+      socket.off('matchFailed', onMatchFailed);
       socket.off('rejoined', onRejoined);
       socket.off('playerDisconnected', onPlayerDisconnected);
       socket.off('roomCreated', onRoomCreated);
@@ -665,32 +754,36 @@ export function GameProvider({ children }) {
       socket.off('whoamiRoundStarted', onWhoamiRoundStarted);
       socket.off('whoamiTurnUpdate', onWhoamiTurnUpdate);
       socket.off('whoamiReveal', onWhoamiReveal);
-      socket.off('guestPassRestored', onGuestPassRestored);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // roomPass ใช้เฉพาะตอนไม่ได้ล็อกอิน — server มองข้ามค่านี้ไปเลยถ้า socket มี session ของสมาชิกอยู่
+  // สร้างห้องฟรีสำหรับทุกคน — ไม่มีบัตรผ่าน เหรียญ หรือชื่อเล่นให้แนบไปกับ event นี้ (server กำหนดชื่อเอง)
   const createRoom = useCallback(
-    (nickname, mode, clueRounds) => {
-      nicknameRef.current = nickname;
-      dispatch({ type: 'SET_NICKNAME', nickname });
-      socket.emit('createRoom', {
-        nickname,
-        pid: state.pid,
-        mode,
-        clueRounds,
-        roomPass: state.user ? undefined : state.guestRoomPass || undefined,
-      });
+    (mode, clueRounds, difficulty = 'standard') => {
+      socket.emit('createRoom', { pid: state.pid, mode, clueRounds, difficulty });
     },
-    [state.pid, state.user, state.guestRoomPass]
+    [state.pid]
   );
 
-  const joinRoom = useCallback((code, nickname) => {
-    nicknameRef.current = nickname;
-    dispatch({ type: 'SET_NICKNAME', nickname });
-    socket.emit('joinRoom', { code, nickname, pid: state.pid });
+  const joinRoom = useCallback((code) => {
+    socket.emit('joinRoom', { code, pid: state.pid });
   }, [state.pid]);
+
+  // เข้าคิวสุ่มหาผู้เล่น — สมาชิกเท่านั้น server เป็นคนปฏิเสธ (MM-2) · เปลี่ยนหน้าเป็น queue ทันที ถ้า server ปฏิเสธจะได้ gameError
+  const joinQueue = useCallback(() => {
+    dispatch({ type: 'QUEUE_JOINED', status: null });
+    socket.emit('joinQueue', { pid: state.pid });
+  }, [state.pid]);
+  const leaveQueue = useCallback(() => {
+    socket.emit('leaveQueue');
+    dispatch({ type: 'QUEUE_LEFT' });
+  }, []);
+
+  // รายงานผู้เล่นในห้องเดียวกัน — guest กดได้ (design.md MD-5)
+  const reportPlayer = useCallback((reportedId) => {
+    socket.emit('reportPlayer', { reportedId });
+  }, []);
 
   const startRound = useCallback(() => {
     socket.emit('startRound');
@@ -728,11 +821,11 @@ export function GameProvider({ children }) {
     socket.emit('leaveRoom');
     clearSession();
     dispatch({ type: 'LEAVE_ROOM' });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const goLeaderboard = useCallback(() => dispatch({ type: 'GO_LEADERBOARD' }), []);
   const goHome = useCallback(() => dispatch({ type: 'GO_HOME' }), []);
+  const goHeadsUp = useCallback(() => dispatch({ type: 'GO_HEADSUP' }), []);
 
   // เรียกตอนเพิ่งล็อกอินสำเร็จ — ต้องต่อ socket ใหม่ให้ handshake อ่าน cookie ที่เพิ่งได้มา
   // ไม่งั้น socket.data.user ฝั่ง server จะยังเป็น null จนกว่าจะรีเฟรชหน้า (สร้างห้องไม่ได้ทั้งที่ UI บอกว่าล็อกอินแล้ว)
@@ -744,10 +837,9 @@ export function GameProvider({ children }) {
   // หลังดูโฆษณาจบ: อัปเดตยอดเหรียญที่การ์ดสมาชิกโดยไม่แตะ session/socket
   const setCoins = useCallback((coins) => dispatch({ type: 'SET_COINS', coins }), []);
 
-  const setGuestRoomPass = useCallback((pass) => {
-    saveGuestRoomPass(pass);
-    dispatch({ type: 'SET_GUEST_PASS', pass });
-  }, []);
+  // หลังเปลี่ยนรูปโปรไฟล์/กรอบ — เซิร์ฟเวอร์ตอบ user ชุดเต็มกลับมาเสมอ ใช้ค่านั้นตรงๆ ไม่ต้องเดาเอง
+  // คนอื่นในห้องจะยังเห็นของเดิมจนกว่าจะออกแล้วเข้าใหม่ (Room ถ่ายสำเนาอวาตาร์ไว้ตอนเข้าห้อง)
+  const setProfile = useCallback((user) => dispatch({ type: 'SET_PROFILE', user }), []);
 
   const logout = useCallback(async () => {
     try {
@@ -762,6 +854,9 @@ export function GameProvider({ children }) {
     createRoom,
     joinRoom,
     startRound,
+    joinQueue,
+    leaveQueue,
+    reportPlayer,
     submitClue,
     skipTurn,
     submitVote,
@@ -774,9 +869,10 @@ export function GameProvider({ children }) {
     playAgain,
     goLeaderboard,
     goHome,
+    goHeadsUp,
     setUser,
     setCoins,
-    setGuestRoomPass,
+    setProfile,
     logout,
   };
 
@@ -785,16 +881,4 @@ export function GameProvider({ children }) {
       <GameActionsContext.Provider value={actions}>{children}</GameActionsContext.Provider>
     </GameStateContext.Provider>
   );
-}
-
-export function useGameState() {
-  const ctx = useContext(GameStateContext);
-  if (!ctx) throw new Error('useGameState must be used within GameProvider');
-  return ctx;
-}
-
-export function useGameActions() {
-  const ctx = useContext(GameActionsContext);
-  if (!ctx) throw new Error('useGameActions must be used within GameProvider');
-  return ctx;
 }

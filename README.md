@@ -25,15 +25,18 @@
    ```
    cp .env.example .env
    ```
-   **ต้องตั้ง `GOOGLE_CLIENT_ID` กับ `JWT_SECRET` ด้วยเสมอ** — ถ้าไม่ตั้งจะล็อกอินไม่ได้เลย และ
-   ระบบไม่มี dev fallback ให้สร้างห้องได้โดยไม่ล็อกอิน (ดูหัวข้อ "ระบบสมาชิก" ด้านล่างว่าต้องตั้งค่าไหนบ้าง)
+   **ต้องตั้ง `GOOGLE_CLIENT_IDS` (รายการคั่นจุลภาค) กับ `JWT_SECRET` ด้วยเสมอ** — ถ้าไม่ตั้งจะล็อกอินด้วย Google ไม่ได้เลย
+   (ล็อกอินด้วย Apple ต้องตั้ง `APPLE_BUNDLE_ID`) และระบบไม่มี dev fallback ให้เชื่อมต่อได้โดยไม่มี token
+   (ดูหัวข้อ "ระบบสมาชิก" ด้านล่างว่าต้องตั้งค่าไหนบ้าง)
+   **หลังอัปเดตโค้ดรอบแอปมือถือ**: `GOOGLE_CLIENT_ID` เดี่ยวของเว็บเลิกใช้แล้ว (เปลี่ยนเป็น `GOOGLE_CLIENT_IDS`) ·
+   `CORS_ORIGIN` · `COOKIE_SECURE` · `CLIENT_DIST_DIR` ถูกถอด — ค่าเหล่านี้ใน `.env` เก่าจะถูกมองข้าม
 3. เปิด PostgreSQL ด้วย Docker:
    ```
    docker compose up -d
    ```
-4. สร้างตาราง:
+4. สร้างตาราง (migration runner — รันแต่ละไฟล์ครั้งเดียวต่อฐาน ไม่ลบข้อมูลที่มีอยู่):
    ```
-   npm run db:init
+   npm run db:migrate
    ```
 5. Seed คลังคำเริ่มต้น (นักเตะ/สโมสร/ทีมชาติ ฯลฯ):
    ```
@@ -48,10 +51,22 @@
    npm start
    ```
    (ระหว่างพัฒนาฝั่ง backend ใช้ `npm run dev` เพื่อให้รีสตาร์ทอัตโนมัติเมื่อไฟล์เปลี่ยน)
-8. เปิดเบราว์เซอร์ที่ [http://localhost:3000](http://localhost:3000) — เปิดหลายแท็บ/หลายเครื่องเพื่อทดสอบมัลติเพลเยอร์ (ต้องมีอย่างน้อย 3 คนถึงจะเริ่มเกมได้)
-9. หน้าจัดการคลังคำ (เพิ่ม/ลบนักเตะ, จับคู่) อยู่ที่ [http://localhost:3000/admin.html](http://localhost:3000/admin.html) ต้องใส่ `ADMIN_KEY` ที่ตั้งไว้ใน `.env`
+8. **server เป็น API ล้วน ไม่เสิร์ฟหน้าเว็บอีกแล้ว** (design.md MA-10 · T-1307) — `http://localhost:3000` ตอบเฉพาะ `/api/*` และ Socket.io ·
+   ผู้เล่นใช้แอปมือถือ (`mobile/` — ยังไม่มี) · โฟลเดอร์ `client/` (เว็บเดิม) เลิกพัฒนาและเชื่อมต่อ server ไม่ได้แล้ว (auth เปลี่ยนเป็น Bearer) — เก็บไว้เป็นต้นแบบอ้างอิงจนกว่าจะลบ (T-2105)
+9. หน้าจัดการคลังคำ `/admin.html` **ไม่ถูกเสิร์ฟชั่วคราว** (เดิมอยู่ใน `client/dist`) จนกว่าจะมีหน้า `/admin` ใหม่ที่ server เสิร์ฟเอง (MA-15 · T-2401) · ระหว่างนี้เรียก API แอดมินด้วย `x-admin-key` ตรง ๆ (ADMIN_KEY ใน `.env`)
 
-ถ้าไม่ได้ใช้ Docker ให้ตั้งค่า `DATABASE_URL` ใน `.env` ให้ชี้ไปที่ Postgres instance ของตัวเอง แล้วรัน `npm run db:init` + `npm run db:seed` ตามปกติ
+ถ้าไม่ได้ใช้ Docker ให้ตั้งค่า `DATABASE_URL` ใน `.env` ให้ชี้ไปที่ Postgres instance ของตัวเอง แล้วรัน `npm run db:migrate` + `npm run db:seed` ตามปกติ
+
+### ฐานข้อมูล: migration runner
+
+`npm run db:migrate` รันไฟล์ใน `server/src/db/migrations/` (ชื่อ `NNNN_ชื่อ.sql`) ที่ยังไม่เคยรันบนฐานนั้น — **แต่ละไฟล์รันครั้งเดียวต่อฐาน** แล้วบันทึกลงตาราง `schema_migrations` · รันซ้ำกี่ครั้งก็ไม่ลบหรือเขียนทับข้อมูลที่มีอยู่ · ไฟล์ที่บันทึกแล้วห้ามแก้ (ระบบเทียบ checksum) ต้องการเปลี่ยนอะไรให้ทำเป็นไฟล์ใหม่เลขถัดไป
+
+- **ฐานที่สร้างก่อนมี runner** (มีตารางอยู่แล้วแต่ไม่มี `schema_migrations`): runner จะไม่รันอะไรเอง ให้ดูก่อนด้วย `npm run db:migrate -- --baseline --dry-run` แล้วค่อยรัน `npm run db:migrate -- --baseline` **ครั้งเดียว** (ตรวจว่าฐานรันไฟล์เดิมครบแล้วจึงบันทึก ไม่แตะตารางของแอป)
+- **ขั้นที่ถอยกลับไม่ได้ต้องใส่ธง**: ไฟล์ที่ติดป้าย `-- migrate:irreversible` จะไม่ถูกรันจนกว่าจะใส่ `--allow-irreversible <id ของไฟล์>` (ทีละไฟล์) · runner `pg_dump` ทั้งฐานลง `backups/` ก่อนเสมอ และบน production ต้องมี `--confirm-production` ด้วย · ดูแผนและธงที่ต้องใส่ด้วย `npm run db:migrate -- --dry-run` ก่อนรันจริงทุกครั้ง
+- ดูสถานะ (ไม่เขียนอะไร): `npm run db:migrate -- --status`
+- **ห้ามรันไฟล์ใน `server/src/db/migrations/legacy/` ด้วยมือ** — เป็นประวัติของ migration ชุดเดิมที่ลบข้อมูลทิ้งเมื่อรัน ของที่ใช้จริงคือ `0001_baseline.sql`
+- `npm run db:init` เป็นชื่อเรียกอีกชื่อของ `db:migrate` (ทำงานเหมือนกันทุกประการ) · ไม่มีคำสั่งล้างฐานโดยเจตนา
+- server ตรวจตอนบูตว่าฐานตรงกับไฟล์ migration: บน production (`NODE_ENV=production` หรือ host ของ `DATABASE_URL` ไม่ใช่เครื่องตัวเอง) ถ้ามีไฟล์ค้างจะไม่เริ่ม ส่วนบน dev แค่เตือน · server ไม่รัน migration เอง
 
 ### พัฒนาหน้าเว็บ (React) แบบ hot reload
 
@@ -66,25 +81,27 @@ npm run dev:client   # terminal 2: Vite dev server ที่ :5173 (hot reload, 
 
 ## ก่อน deploy จริง
 
-- รัน **`npm run build`** ก่อนเสมอ (หลัง `npm install`) — เซิร์ฟเวอร์เสิร์ฟไฟล์ที่ build ไว้ล่วงหน้าจาก `client/dist/` ไม่ได้ auto-build ตอน `npm start`
+- เซิร์ฟเวอร์ไม่เสิร์ฟ `client/dist/` อีกแล้ว (T-1307) — ไม่ต้องรัน `npm run build` ก่อน deploy ฝั่ง server
 - **ตั้ง `ADMIN_KEY` เป็นค่าสุ่มที่คาดเดายากของตัวเอง** (ค่าใน `.env.example` เป็นแค่ placeholder ห้ามใช้จริง) หน้าแอดมินไม่มีการล็อกอินอื่นนอกจากคีย์นี้
-- ตั้ง `CORS_ORIGIN` เป็นโดเมนจริงที่ deploy (เช่น `https://yourdomain.com`) ถ้าไม่ตั้งค่านี้ ระบบจะไม่เปิด CORS ข้ามโดเมนให้เลย (ปลอดภัยสุดถ้าเสิร์ฟหน้าเว็บกับ API จากโดเมนเดียวกัน ซึ่งเป็นค่าเริ่มต้นของโปรเจกต์นี้อยู่แล้ว)
+- ไม่มี CORS (`CORS_ORIGIN` ถูกถอด) — แอปมือถือไม่ผ่าน CORS ของเบราว์เซอร์ · production ต้องเป็น HTTPS/WSS (Bearer token วิ่งผ่าน header ทุกคำขอ)
 - state ของห้อง/เกมทั้งหมดเก็บอยู่ใน memory ของ Node process เดียว **ไม่รองรับการรันหลาย instance พร้อมกัน** (เช่น behind load balancer แบบ round-robin หรือ auto-scaling) เพราะแต่ละ instance จะเห็นห้องคนละชุดกัน ถ้าต้อง scale ต้องทำ session affinity (sticky session) และ/หรือย้าย state ไปเก็บที่ shared store (เช่น Redis) ก่อน
 - รีสตาร์ทเซิร์ฟเวอร์ = ห้อง/เกมที่กำลังเล่นอยู่ทั้งหมดหายทันที (เฉพาะสถิติผู้เล่นใน Postgres เท่านั้นที่รอด)
-- **ต้องตั้ง `GOOGLE_CLIENT_ID` และ `JWT_SECRET`** (ดูหัวข้อ "ระบบสมาชิก" ด้านล่าง) ไม่มี dev fallback — ถ้าลืมตั้งค่า จะไม่มีใครสร้างห้องได้เลยทั้งระบบ (เข้าร่วมห้องคนอื่นแบบ guest ยังทำได้ปกติ)
+- **ต้องตั้ง `GOOGLE_CLIENT_IDS` และ `JWT_SECRET`** (ดูหัวข้อ "ระบบสมาชิก" ด้านล่าง) production ไม่ยอมบูตถ้าขาด · ตั้ง `APPLE_BUNDLE_ID` ด้วยถ้าจะเปิดล็อกอินด้วย Apple (ไม่ตั้ง = เส้น `/api/auth/apple` ตอบ 401)
 
 ## ระบบสมาชิก (ล็อกอิน Google + guest mode + เหรียญ)
 
-- **ล็อกอินด้วย Google เท่านั้น** — ไม่มีระบบ email/password ของตัวเอง สมัครสมาชิกอัตโนมัติตอนล็อกอินครั้งแรก
-  ต้องสร้าง OAuth Client ID ที่ [Google Cloud Console](https://console.cloud.google.com/apis/credentials)
-  (เลือกประเภท "Web application" แล้วเพิ่มโดเมนที่รันจริงกับ `http://localhost:3000`/`:5173` ไว้ใน Authorized JavaScript origins)
-  แล้วเอาค่ามาใส่ `GOOGLE_CLIENT_ID` ทั้งฝั่ง server (verify token) และฝั่ง client (ปุ่ม Sign-in) ใช้ค่าเดียวกัน
-- `JWT_SECRET` ใช้เซ็น session cookie หลังล็อกอินสำเร็จ — ต้องตั้งเป็นค่าสุ่มยาวอย่างน้อย 32 ตัวอักษรของตัวเองก่อน deploy จริง
-- **Guest mode**: ไม่ล็อกอินก็เข้าร่วมห้องคนอื่นได้ฟรี (ชื่อเล่นสุ่มให้อัตโนมัติ ไม่ต้องพิมพ์เอง) แต่ **สร้างห้องเองไม่ได้**
-  เพราะสร้างห้องเสียเหรียญ (guest ไม่มีกระเป๋าเหรียญ) — สถิติของ guest จะไม่ขึ้นตารางคะแนน และถูกลบทิ้งทันทีที่ออกจากห้อง/หลุดการเชื่อมต่อเกิน grace period
-- **เหรียญ**: ล็อกอินครั้งแรกได้โบนัส (ค่าเริ่มต้น `COIN_SIGNUP_BONUS` เหรียญ) สร้างห้อง 1 ครั้งหักเหรียญตาม `COIN_ROOM_COST`
-  (ดูค่า default ที่ `server/src/config/env.js`) ถ้าสร้างห้องแล้วไม่มีใครเริ่มเกมเลยสักรอบก่อนห้องถูกทิ้ง (ทุกคนออกหมด) จะได้เหรียญคืนอัตโนมัติ
-  ระบบเติมเงินจริง (Omise) และแลกเหรียญจากโฆษณายังไม่ได้ต่อเข้าระบบ (มีแค่ schema/data model เตรียมไว้)
+- **ล็อกอินด้วย Google หรือ Apple** (design.md MA-7/MA-8) — ไม่มีระบบ email/password ของตัวเอง สมัครสมาชิกอัตโนมัติตอนล็อกอินครั้งแรก · **ไม่จับคู่บัญชีด้วยอีเมล** (Google กับ Apple อีเมลเดียวกัน = สองบัญชี)
+  - Google: `POST /api/auth/google { idToken }` — server ตรวจ ID token ที่แอปได้จาก native Google Sign-In · ใส่ OAuth client ID ของแอปทุกตัว (iOS · Android) ใน `GOOGLE_CLIENT_IDS` คั่นด้วยจุลภาค (`aud` ต้องตรงตัวใดตัวหนึ่ง) —
+    สร้างที่ [Google Cloud Console](https://console.cloud.google.com/apis/credentials)
+  - Apple: `POST /api/auth/apple { identityToken, rawNonce, fullName? }` — ตรวจด้วย JWKS ของ Apple (`iss` · `aud` = `APPLE_BUNDLE_ID` · `exp` · `nonce` = sha256(`rawNonce`))
+  - ทั้งสองเส้นคืน `{ token, user }` — **auth เป็น Bearer token ใน header `Authorization: Bearer <token>`** (ไม่มี cookie แล้ว) · Socket.io ส่ง token ใน `auth: { token }` ตอน handshake ·
+    ทุกเส้นต้องมี token ยกเว้น `/api/health` · `/api/auth/google|apple` · `/api/leaderboard` · callback ที่เชื่อลายเซ็น · เส้นแอดมิน (`x-admin-key`)
+- `JWT_SECRET` ใช้เซ็น token หลังล็อกอินสำเร็จ — ต้องตั้งเป็นค่าสุ่มยาวอย่างน้อย 32 ตัวอักษรของตัวเองก่อน deploy จริง
+- **Guest**: ทุกการเชื่อมต่อต้องมี token แล้ว (MA-6 · T-1304) — บัญชี guest แบบผูกเครื่อง (`POST /api/auth/guest` · กระเป๋าเหรียญ · อัปเกรดเป็นสมาชิก) เป็นงานเฟส 14 (T-1401…)
+  **ที่ยังไม่มี ณ ตอนนี้ ผู้เล่นต้องล็อกอินด้วย Google/Apple ก่อนจึงเชื่อมต่อและเล่นได้** (ไม่มีทางเข้าแบบไม่ล็อกอินอีกแล้ว)
+- **เหรียญ**: ล็อกอินครั้งแรกได้โบนัส (ค่าเริ่มต้น `COIN_SIGNUP_BONUS` เหรียญ ดูที่ `server/src/config/env.js`)
+  **สร้างห้องไม่เสียเหรียญ** — เหรียญใช้ซื้อได้แต่ของที่ไม่กั้นการเล่น (กรอบโปรไฟล์ ฯลฯ)
+  ระบบเติมเงินจริง (Omise) ยังไม่ได้ต่อเข้าระบบ (มีแค่ schema/data model เตรียมไว้)
 
 ## วิธีเล่น
 
@@ -133,10 +150,10 @@ npm run dev:client   # terminal 2: Vite dev server ที่ :5173 (hot reload, 
 ```
 package.json          workspace root — สคริปต์ทั้งหมดสั่งต่อไปที่ server/ หรือ client/ (ไม่มี dependency ของตัวเอง)
 docker-compose.yml    Postgres สำหรับ dev
-.env                  ค่า config ของ backend (PORT, DATABASE_URL, ADMIN_KEY, CORS_ORIGIN)
+.env                  ค่า config ของ backend (PORT, DATABASE_URL, ADMIN_KEY, JWT_SECRET, GOOGLE_CLIENT_IDS, APPLE_BUNDLE_ID)
 
 server/                          ⚙️ backend ทั้งหมด
-  scripts/                       สคริปต์ CLI (db-init.js, db-seed.js)
+  scripts/                       สคริปต์ CLI (db-migrate.js, db-init.js = ชื่อเรียกอีกชื่อ, db-seed.js)
   src/
     index.js                     entrypoint: ประกอบ express + socket.io แล้ว listen
     app.js                       สร้าง express app (ไม่ listen เอง — เอาไปเทสต์ได้)
@@ -162,7 +179,8 @@ server/                          ⚙️ backend ทั้งหมด
     db/                          🗄️ ชั้นข้อมูล
       pool.js                    connection pool เดียวของทั้งแอป
       repositories/              SQL ทั้งหมดอยู่ในนี้ แยกตามตาราง
-      migrations/schema.sql      โครงสร้างตาราง
+      migrate.js                 migration runner (ใช้ร่วมกับด่านตอนบูตของ server)
+      migrations/                NNNN_*.sql — 0001_baseline.sql = โครงตารางตั้งต้น · legacy/ = ไฟล์ชุดเดิม เก็บเป็นประวัติ ห้ามรันด้วยมือ
       seeds/seed.sql             คลังคำเริ่มต้น
 
 client/                          🖥️ frontend ทั้งหมด
@@ -174,6 +192,8 @@ client/                          🖥️ frontend ทั้งหมด
 ทิศทางการพึ่งพาไหลทางเดียวเสมอ: `realtime`/`api` → `game` → `db` — ชั้นล่างไม่รู้จักชั้นบน เช่น `game/` ไม่มีการ `emit` และ `db/` ไม่รู้เรื่องกติกาเกม
 
 ## เพิ่ม/แก้คลังคำและคำถาม
+
+> **หมายเหตุ (T-1307)**: server ไม่เสิร์ฟ `/admin.html` ชั่วคราว (ดูหัวข้อ "ติดตั้ง" ข้อ 9) — ข้อความด้านล่างอธิบายหน้าเดิมใน `client/public/admin.html` ที่จะถูกแทนด้วย `/admin` ของ T-2401
 
 เข้าหน้า **`/admin.html`** จะเจอหน้าประตูให้กรอก `ADMIN_KEY` ก่อน (ค่าที่ตั้งไว้ใน `.env`) พอผ่านแล้วจะเข้าสู่หน้าจัดการซึ่งแบ่งเป็น 2 แท็บ:
 
@@ -195,4 +215,4 @@ SELECT a.id, b.id FROM entities a, entities b
 WHERE (a.name_en, b.name_en) = ('Cristiano Ronaldo', 'Lionel Messi');
 ```
 
-จากนั้นรัน `npm run db:seed` — สคริปต์นี้จะ **ข้ามการ seed ถ้าตาราง `entities` มีข้อมูลอยู่แล้ว** ดังนั้นถ้าแก้ `seed.sql` หลัง seed ไปแล้วรอบแรก ต้องรัน SQL เพิ่มเองผ่าน `psql` หรือหน้าแอดมินแทน (หรือรัน `npm run db:init` ใหม่เพื่อล้างตารางทั้งหมดแล้ว `npm run db:seed` ใหม่อีกครั้ง แต่จะเสียข้อมูล `players`/`games`/`game_rounds` เดิมไปด้วย)
+จากนั้นรัน `npm run db:seed` — สคริปต์นี้จะ **ข้ามการ seed ถ้าตาราง `entities` มีข้อมูลอยู่แล้ว** ดังนั้นถ้าแก้ `seed.sql` หลัง seed ไปแล้วรอบแรก ต้องรัน SQL เพิ่มเองผ่าน `psql` หรือหน้าแอดมินแทน 

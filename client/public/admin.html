@@ -53,6 +53,8 @@
       <div class="tab-bar">
         <button class="tab-btn active" data-tab="blacksheep">🐑 คลังคำแกะดำ</button>
         <button class="tab-btn" data-tab="quiz">⚽ คำถามทายผล</button>
+        <button class="tab-btn" data-tab="reports">🚩 รายงานผู้เล่น</button>
+        <button class="tab-btn" data-tab="headsup">🎯 ทายนักเตะบนหัว</button>
       </div>
       <button id="logoutBtn" class="link-btn">ออกจากระบบ</button>
     </div>
@@ -156,6 +158,85 @@
             <tr><th>คำถาม</th><th>เฉลย</th><th>หมวด</th><th>ระดับ</th><th></th></tr>
           </thead>
           <tbody id="quizBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- แท็บ 3: รายงานผู้เล่น (requirement.md F-12 · design.md MD-8) — ส่งมอบพร้อมปุ่มรายงาน ไม่ใช่ทำทีหลัง -->
+    <div id="tab-reports" class="tab-panel">
+      <div class="card">
+        <h2>รายงานผู้เล่น (<span id="reportCount">0</span>)</h2>
+        <p style="margin:0 0 10px;color:#666;font-size:13px;">
+          รายงานเป็น log ให้คนดู ระบบไม่ปิดบัญชีอัตโนมัติ · ปิดบัญชีได้เฉพาะสมาชิก (guest ไม่มีบัญชี — รายงานได้แต่บันทึกไว้) ·
+          ข้อความในช่อง "คำใบ้ (ค่าดิบ)" คือของจริงก่อนเซ็นเซอร์ เห็นได้เฉพาะหน้านี้
+        </p>
+        <label style="font-size:13px;"><input type="checkbox" id="reportShowAll" /> แสดงที่ตรวจแล้วด้วย</label>
+        <table class="leaderboard-table small-table">
+          <thead>
+            <tr><th>เวลา</th><th>ห้อง</th><th>ผู้ถูกรายงาน</th><th>ถูกรายงานรวม</th><th>คำใบ้ (ค่าดิบ)</th><th>ผู้รายงาน</th><th></th></tr>
+          </thead>
+          <tbody id="reportsBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- แท็บ 4: เกมทายนักเตะบนหัว — จัดการหมวดนักเตะ ราคา และรายชื่อในหมวด (มีผลกับเกมนี้เกมเดียว) -->
+    <div id="tab-headsup" class="tab-panel">
+      <div class="card">
+        <h2 id="huFormTitle">เพิ่มหมวดใหม่</h2>
+        <p class="hint" style="margin:0 0 10px;">
+          หมวดที่เสียเหรียญ = ผู้เล่นซื้อครั้งเดียวปลดล็อคถาวร · เปลี่ยนราคา/ฟรีได้ทันทีไม่ต้อง deploy · ผู้ที่ซื้อไปแล้วยังถือสิทธิ์ต่อแม้ขึ้นราคาหรือเปลี่ยนเป็นฟรี ·
+          นักเตะมาจากคลัง entity (ประเภท "นักเตะ") — เพิ่มนักเตะใหม่ได้ที่แท็บ "คลังคำแกะดำ" แล้วกลับมาติ๊กเข้าหมวดที่นี่
+        </p>
+        <div class="row">
+          <input id="huCode" type="text" placeholder="รหัสหมวด (a-z 0-9 ไม่เกิน 24) เช่น lfc" maxlength="24" />
+          <input id="huName" type="text" placeholder="ชื่อหมวด เช่น นักเตะลิเวอร์พูล" maxlength="40" />
+        </div>
+        <div class="row">
+          <input id="huSubtitle" type="text" placeholder="คำอธิบายสั้น เช่น หงส์แดง" maxlength="60" />
+          <input id="huSort" type="number" placeholder="ลำดับ (น้อยขึ้นก่อน)" value="0" />
+        </div>
+        <div class="row">
+          <select id="huFree" aria-label="ฟรีหรือเสียเหรียญ">
+            <option value="free">ฟรี</option>
+            <option value="paid">เสียเหรียญ (ปลดล็อคถาวร)</option>
+          </select>
+          <input id="huPrice" type="number" min="1" max="100000" placeholder="ราคา (เหรียญ)" value="50" disabled />
+        </div>
+        <p class="hint" style="margin:8px 0 2px;">หน้าตาตัวการ์ตูนของหมวด (แค่ตกแต่งบนหน้าเลือกหมวด)</p>
+        <div class="row" style="align-items:center;">
+          <label>เสื้อ <input id="huKit" type="color" value="#c8333b" /></label>
+          <label>ขอบเสื้อ <input id="huTrim" type="color" value="#f2f2f2" /></label>
+          <label>ผิว <input id="huSkin" type="color" value="#f1c7a5" /></label>
+          <label>ผม <input id="huHairColor" type="color" value="#3a2618" /></label>
+        </div>
+        <div class="row">
+          <select id="huHair" aria-label="ทรงผม">
+            <option value="short">ผมสั้น</option>
+            <option value="spiky">ผมตั้ง</option>
+            <option value="afro">ผมหยิกฟู</option>
+            <option value="long">ผมยาว</option>
+            <option value="mohawk">โมฮอว์ก</option>
+          </select>
+          <input id="huShirt" type="number" min="1" max="99" placeholder="เลขเสื้อ" value="10" />
+        </div>
+        <label style="font-size:13px;display:block;margin:8px 0;"><input type="checkbox" id="huActive" checked /> เปิดใช้งาน (ปิด = ซ่อนจากผู้เล่น)</label>
+
+        <h3 style="margin:12px 0 4px;font-size:1rem;">นักเตะในหมวด (<span id="huPickedCount">0</span> คน)</h3>
+        <input id="huFilter" type="text" placeholder="ค้นหาชื่อนักเตะ..." />
+        <div id="huPlayers" style="max-height:260px;overflow:auto;border:1px solid #ddd;border-radius:8px;padding:6px 10px;margin:6px 0;"></div>
+
+        <button id="huSubmitBtn" class="primary-btn">เพิ่มหมวด</button>
+        <button id="huCancelBtn" class="secondary-btn hidden">ยกเลิกการแก้ไข</button>
+      </div>
+
+      <div class="card">
+        <h2>หมวดทั้งหมด (<span id="huCount">0</span>)</h2>
+        <table class="leaderboard-table small-table">
+          <thead>
+            <tr><th>ลำดับ</th><th>หมวด</th><th>รหัส</th><th>ราคา</th><th>นักเตะ</th><th>สถานะ</th><th></th></tr>
+          </thead>
+          <tbody id="huBody"></tbody>
         </table>
       </div>
     </div>
@@ -503,6 +584,240 @@ async function deleteQuizQuestion(id) {
     showToast(err.message);
   }
 }
+
+// ---------- แท็บรายงานผู้เล่น (design.md MD-8) ----------
+function renderReports(reports) {
+  document.getElementById('reportCount').textContent = reports.length;
+  const body = document.getElementById('reportsBody');
+  body.innerHTML = reports.map((r) => {
+    const member = r.reportedUserId !== null;
+    const who = member
+      ? `${escapeHtml(r.reportedName)}<br><small>สมาชิก #${r.reportedUserId}${r.reportedCurrentName && r.reportedCurrentName !== r.reportedName ? ' (ตอนนี้ชื่อ ' + escapeHtml(r.reportedCurrentName) + ')' : ''}${r.reportedIsActive === false ? ' · <b style="color:#e05252">ปิดบัญชีแล้ว</b>' : ''}</small>`
+      : `${escapeHtml(r.reportedName)}<br><small>guest — ไม่มีบัญชีให้ปิด</small>`;
+    const reporter = r.reporterUserId !== null ? `สมาชิก #${r.reporterUserId}` : `guest (${escapeHtml(String(r.reporterPid || '').slice(0, 8))}…)`;
+    const actions = [];
+    if (!r.reviewedAt) actions.push(`<button data-id="${r.id}" class="link-btn review-report-btn">ตรวจแล้ว</button>`);
+    if (member && r.reportedIsActive !== false) actions.push(`<button data-user="${r.reportedUserId}" data-active="false" class="link-btn toggle-active-btn" style="color:#e05252;border-color:#e05252;">ปิดบัญชี</button>`);
+    if (member && r.reportedIsActive === false) actions.push(`<button data-user="${r.reportedUserId}" data-active="true" class="link-btn toggle-active-btn">เปิดบัญชี</button>`);
+    return `<tr${r.reviewedAt ? ' style="opacity:.55"' : ''}>
+      <td>${escapeHtml(new Date(r.createdAt).toLocaleString('th-TH'))}${r.reviewedAt ? '<br><small>ตรวจแล้ว' + (r.reviewedNote ? ': ' + escapeHtml(r.reviewedNote) : '') + '</small>' : ''}</td>
+      <td>${escapeHtml(r.roomCode || '-')}</td>
+      <td>${who}</td>
+      <td>${member ? r.reportedTotal : '-'}</td>
+      <td style="white-space:pre-wrap;max-width:260px;">${escapeHtml(r.contextText || '(ไม่มีคำใบ้)')}</td>
+      <td>${reporter}</td>
+      <td>${actions.join(' ')}</td>
+    </tr>`;
+  }).join('');
+  body.querySelectorAll('.review-report-btn').forEach((btn) => btn.addEventListener('click', () => reviewReport(btn.dataset.id)));
+  body.querySelectorAll('.toggle-active-btn').forEach((btn) => btn.addEventListener('click', () => setUserActive(btn.dataset.user, btn.dataset.active === 'true')));
+}
+
+async function loadReports() {
+  try {
+    const all = document.getElementById('reportShowAll').checked;
+    const { reports } = await api(`/api/reports?status=${all ? 'all' : 'pending'}`);
+    renderReports(reports);
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+async function reviewReport(id) {
+  const note = window.prompt('บันทึกผลตรวจ (ไม่บังคับ)', '') ;
+  if (note === null) return;
+  try {
+    await api(`/api/reports/${id}/review`, { method: 'POST', body: JSON.stringify({ note }) });
+    showToast('บันทึกแล้ว', false);
+    loadReports();
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+// การปิดบัญชีเป็นการตัดสินของคน (design.md MD-7) — ยืนยันก่อนเสมอ และมีผลทันทีทั้งระบบ (ตารางคะแนน · กรอบ · ล็อกอิน)
+async function setUserActive(userId, active) {
+  if (!window.confirm(active ? `เปิดบัญชี #${userId} กลับ?` : `ปิดบัญชี #${userId}? — จะหลุดจากตารางคะแนน ไม่ได้กรอบรางวัล และล็อกอินไม่ได้จนกว่าจะเปิดกลับ`)) return;
+  try {
+    await api(`/api/reports/users/${userId}/active`, { method: 'POST', body: JSON.stringify({ active }) });
+    showToast(active ? 'เปิดบัญชีแล้ว' : 'ปิดบัญชีแล้ว', false);
+    loadReports();
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+document.getElementById('reportShowAll').addEventListener('change', loadReports);
+document.querySelector('.tab-btn[data-tab="reports"]').addEventListener('click', loadReports);
+
+// ---------- แท็บทายนักเตะบนหัว ----------
+let huCache = [];
+let huPlayers = [];
+let huEditingId = null;
+let huPicked = new Set();
+
+const huEl = (id) => document.getElementById(id);
+
+function huSyncPriceField() {
+  huEl('huPrice').disabled = huEl('huFree').value === 'free';
+}
+
+function huRenderPlayers() {
+  const q = huEl('huFilter').value.trim().toLowerCase();
+  const rows = huPlayers.filter((e) => !q || e.name_th.toLowerCase().includes(q) || e.name_en.toLowerCase().includes(q));
+  huEl('huPlayers').innerHTML = rows.length
+    ? rows
+        .map(
+          (e) => `<label style="display:block;font-size:13px;padding:2px 0;">
+            <input type="checkbox" data-id="${e.id}" ${huPicked.has(e.id) ? 'checked' : ''} /> ${escapeHtml(e.name_th)}
+            <span class="tag">${escapeHtml(e.name_en)}</span></label>`
+        )
+        .join('')
+    : '<span class="hint">ไม่พบนักเตะ — เพิ่มได้ที่แท็บ "คลังคำแกะดำ" (ประเภท นักเตะ)</span>';
+  huEl('huPickedCount').textContent = huPicked.size;
+}
+
+huEl('huPlayers').addEventListener('change', (e) => {
+  const id = Number(e.target.dataset.id);
+  if (!id) return;
+  if (e.target.checked) huPicked.add(id);
+  else huPicked.delete(id);
+  huEl('huPickedCount').textContent = huPicked.size;
+});
+huEl('huFilter').addEventListener('input', huRenderPlayers);
+huEl('huFree').addEventListener('change', huSyncPriceField);
+
+function huClearForm() {
+  huEditingId = null;
+  huPicked = new Set();
+  huEl('huFormTitle').textContent = 'เพิ่มหมวดใหม่';
+  huEl('huSubmitBtn').textContent = 'เพิ่มหมวด';
+  huEl('huCancelBtn').classList.add('hidden');
+  huEl('huCode').disabled = false;
+  for (const [id, v] of Object.entries({ huCode: '', huName: '', huSubtitle: '', huSort: '0', huPrice: '50', huShirt: '10', huFilter: '' })) huEl(id).value = v;
+  for (const [id, v] of Object.entries({ huKit: '#c8333b', huTrim: '#f2f2f2', huSkin: '#f1c7a5', huHairColor: '#3a2618' })) huEl(id).value = v;
+  huEl('huFree').value = 'free';
+  huEl('huHair').value = 'short';
+  huEl('huActive').checked = true;
+  huSyncPriceField();
+  huRenderPlayers();
+}
+
+function huStartEdit(id) {
+  const c = huCache.find((x) => x.id === id);
+  if (!c) return;
+  huEditingId = id;
+  huPicked = new Set(c.entityIds);
+  huEl('huFormTitle').textContent = `แก้ไขหมวด: ${c.nameTh}`;
+  huEl('huSubmitBtn').textContent = 'บันทึกการแก้ไข';
+  huEl('huCancelBtn').classList.remove('hidden');
+  huEl('huCode').value = c.code;
+  huEl('huCode').disabled = true; // รหัสเป็นส่วนหนึ่งของรหัสสินค้า เปลี่ยนไม่ได้หลังสร้าง
+  huEl('huName').value = c.nameTh;
+  huEl('huSubtitle').value = c.subtitle;
+  huEl('huSort').value = c.sortOrder;
+  huEl('huFree').value = c.isFree ? 'free' : 'paid';
+  huEl('huPrice').value = c.priceCoins ?? 50;
+  huEl('huKit').value = c.kitColor;
+  huEl('huTrim').value = c.trimColor;
+  huEl('huSkin').value = c.skinColor;
+  huEl('huHairColor').value = c.hairColor;
+  huEl('huHair').value = c.hairStyle;
+  huEl('huShirt').value = c.shirtNo;
+  huEl('huActive').checked = c.isActive;
+  huSyncPriceField();
+  huRenderPlayers();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function huRender() {
+  huEl('huCount').textContent = huCache.length;
+  huEl('huBody').innerHTML = huCache
+    .map(
+      (c) => `<tr>
+        <td>${c.sortOrder}</td>
+        <td>${escapeHtml(c.nameTh)}<br><span class="hint">${escapeHtml(c.subtitle)}</span></td>
+        <td><code>${escapeHtml(c.code)}</code></td>
+        <td>${c.isFree ? 'ฟรี' : `${c.priceCoins ?? '—'} เหรียญ`}</td>
+        <td>${c.entityIds.length}</td>
+        <td>${c.isActive ? 'เปิด' : '<span class="tag">ปิด</span>'}</td>
+        <td>
+          <button data-id="${c.id}" class="link-btn hu-edit-btn">แก้ไข</button>
+          <button data-id="${c.id}" class="link-btn hu-del-btn" style="color:#e05252;border-color:#e05252;">ลบ</button>
+        </td></tr>`
+    )
+    .join('');
+}
+
+async function huLoad() {
+  try {
+    const [{ categories }, { entities }] = await Promise.all([api('/api/headsup/admin/categories'), api('/api/entities')]);
+    huCache = categories;
+    huPlayers = entities.filter((e) => e.entity_type === 'player');
+    huRender();
+    huRenderPlayers();
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+huEl('huBody').addEventListener('click', async (e) => {
+  const id = Number(e.target.dataset.id);
+  if (!id) return;
+  if (e.target.classList.contains('hu-edit-btn')) return huStartEdit(id);
+  if (e.target.classList.contains('hu-del-btn')) {
+    const c = huCache.find((x) => x.id === id);
+    if (!window.confirm(`ลบหมวด "${c.nameTh}"? — ผู้เล่นจะไม่เห็นหมวดนี้อีก (นักเตะในคลังไม่ถูกลบ)`)) return;
+    try {
+      await api(`/api/headsup/admin/categories/${id}`, { method: 'DELETE' });
+      showToast('ลบหมวดแล้ว', false);
+      if (huEditingId === id) huClearForm();
+      huLoad();
+    } catch (err) {
+      showToast(err.message);
+    }
+  }
+});
+
+huEl('huCancelBtn').addEventListener('click', huClearForm);
+
+huEl('huSubmitBtn').addEventListener('click', async () => {
+  const isFree = huEl('huFree').value === 'free';
+  const body = {
+    code: huEl('huCode').value.trim().toLowerCase(),
+    nameTh: huEl('huName').value.trim(),
+    subtitle: huEl('huSubtitle').value.trim(),
+    sortOrder: Number(huEl('huSort').value || 0),
+    isFree,
+    priceCoins: isFree ? undefined : Number(huEl('huPrice').value),
+    kitColor: huEl('huKit').value,
+    trimColor: huEl('huTrim').value,
+    skinColor: huEl('huSkin').value,
+    hairColor: huEl('huHairColor').value,
+    hairStyle: huEl('huHair').value,
+    shirtNo: Number(huEl('huShirt').value || 10),
+    isActive: huEl('huActive').checked,
+    entityIds: [...huPicked],
+  };
+  if (!body.nameTh) return showToast('กรอกชื่อหมวด');
+  try {
+    if (huEditingId) {
+      await api(`/api/headsup/admin/categories/${huEditingId}`, { method: 'PUT', body: JSON.stringify(body) });
+      showToast('บันทึกแล้ว', false);
+    } else {
+      if (!body.code) return showToast('กรอกรหัสหมวด');
+      await api('/api/headsup/admin/categories', { method: 'POST', body: JSON.stringify(body) });
+      showToast('เพิ่มหมวดแล้ว', false);
+    }
+    huClearForm();
+    huLoad();
+  } catch (err) {
+    showToast(err.message);
+  }
+});
+
+document.querySelector('.tab-btn[data-tab="headsup"]').addEventListener('click', huLoad);
+huClearForm();
 
 // ---------- เริ่มต้น: ถ้ามี key เก่าเก็บไว้ ลองเข้าอัตโนมัติเลย ----------
 const savedKey = localStorage.getItem('adminKey');

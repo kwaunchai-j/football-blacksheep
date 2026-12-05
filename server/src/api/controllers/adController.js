@@ -1,15 +1,17 @@
 const adRewardService = require('../../ads/adRewardService');
-const guestPassStore = require('../../ads/guestPassStore');
+const admobSsvService = require('../../ads/admobSsvService');
 const asyncHandler = require('../middlewares/asyncHandler');
-const { parseTicket, parsePid } = require('../validators/adValidator');
-const { AppError } = require('../../shared/errors');
+const { parseTicket } = require('../validators/adValidator');
 
-// ค่าตั้งต้นของโฆษณาแลกรางวัล — ไม่ใช่ความลับ client ต้องใช้วาดปุ่ม/ตัวนับถอยหลัง
+// ค่าตั้งต้นของโฆษณาทั้งสองแบบ — ไม่ใช่ความลับ client ต้องใช้วาดปุ่ม/ตัวนับถอยหลัง (rewarded) และกล่องแบนเนอร์ (display)
+// รูปทรง { rewarded, display } คงที่เสมอแม้ค่าว่าง (design.md DA-4)
 const config = asyncHandler(async (req, res) => {
-  res.json(adRewardService.rewardedAdConfig());
+  res.json(adRewardService.adsConfig());
 }, 'โหลดค่าตั้งต้นระบบโฆษณาไม่สำเร็จ');
 
-// ----- สมาชิก: ดูโฆษณา -> ได้เหรียญเข้ากระเป๋า -----
+// ----- ดูโฆษณา rewarded (สมาชิกและ guest · requireAuth ที่ route) -----
+// ออกตั๋ว -> client ดูโฆษณาพร้อม SSV options -> AdMob เรียก SSV callback -> เหรียญเข้ากระเป๋า (AD-3)
+// ไม่มี endpoint ที่ client บอกว่า "ดูจบแล้ว" เพื่อขอเหรียญ (AD-2)
 
 const issueRewardedTicket = asyncHandler(async (req, res) => {
   const result = await adRewardService.issueTicket({
@@ -20,43 +22,26 @@ const issueRewardedTicket = asyncHandler(async (req, res) => {
   res.json(result);
 }, 'ขอตั๋วดูโฆษณาไม่สำเร็จ');
 
-const claimRewardedTicket = asyncHandler(async (req, res) => {
-  const ticket = parseTicket(req.body);
-  const result = await adRewardService.claimReward({ userId: req.user.id, ticket });
-  res.json(result);
-}, 'รับเหรียญจากโฆษณาไม่สำเร็จ');
+const getRewardedTicketStatus = asyncHandler(async (req, res) => {
+  const ticket = parseTicket({ ticket: req.params.ticket });
+  res.json(await adRewardService.getTicketStatus({ userId: req.user.id, ticket }));
+}, 'ดูสถานะตั๋วโฆษณาไม่สำเร็จ');
 
-// ----- guest: ดูโฆษณา -> ได้สิทธิ์สร้างห้อง 1 ครั้ง (ไม่มีกระเป๋าเหรียญให้เติม) -----
-//
-// คนที่ล็อกอินอยู่แล้วไม่ต้องใช้ทางนี้ — มีเหรียญเป็นทางจ่ายอยู่แล้ว และการปล่อยให้สมาชิก
-// ใช้ทางนี้ได้ = ช่องเลี่ยงไม่ต้องเสียเหรียญค่าสร้างห้อง
+// ----- callback ของ AdMob (SSV) — ไม่มี requireAuth ความน่าเชื่อถือมาจากลายเซ็นเท่านั้น (AD-4 · AD-6 · MA-11 ข้อ 4) -----
+// ตอบ 200 ทุกกรณีที่ประมวลผลแล้ว รวมที่ปฏิเสธ (AdMob ลองใหม่เมื่อไม่ได้ 200) · 5xx เฉพาะ server ล้มจริง (ผ่าน asyncHandler)
+// ต้องส่ง query "ดิบ" จาก originalUrl: ข้อความที่ AdMob เซ็นคือ bytes ตามลำดับที่ส่งมา req.query ที่ Express parse แล้วใช้ไม่ได้
+const admobSsvCallback = asyncHandler(async (req, res) => {
+  const queryStart = req.originalUrl.indexOf('?');
+  const rawQuery = queryStart === -1 ? '' : req.originalUrl.slice(queryStart + 1);
+  await admobSsvService.handleCallback({ rawQuery });
+  res.sendStatus(200);
+}, 'ประมวลผล callback ของ AdMob ไม่สำเร็จ');
 
-function rejectMembers(req) {
-  if (req.user) {
-    throw new AppError('บัญชีสมาชิกใช้เหรียญสร้างห้องได้เลย (ทางนี้สำหรับผู้เล่นที่ไม่ได้ล็อกอิน)', 400);
-  }
-}
-
-const issueGuestRoomTicket = asyncHandler(async (req, res) => {
-  rejectMembers(req);
-  const pid = parsePid(req.body);
-  // ใช้ด่านเดียวกับฝั่งสมาชิก — สิทธิ์สร้างห้องมีมูลค่าจริง (เท่ากับเหรียญค่าสร้างห้อง)
-  // จึงต้องไม่แจกจากโฆษณาที่ยังพิสูจน์ไม่ได้ว่าดูจริงเหมือนกัน
-  const provider = adRewardService.requireProvider();
-  res.json(guestPassStore.issueTicket({ pid, provider }));
-}, 'ขอตั๋วดูโฆษณาไม่สำเร็จ');
-
-const claimGuestRoomPass = asyncHandler(async (req, res) => {
-  rejectMembers(req);
-  const pid = parsePid(req.body);
-  const ticket = parseTicket(req.body);
-  res.json(guestPassStore.claimPass({ pid, ticket }));
-}, 'รับสิทธิ์สร้างห้องไม่สำเร็จ');
+// บัตรผ่านสร้างห้องของ guest (guest-room) ถูกถอดตั้งแต่ 2026-09-12 และไม่กลับมา — แต่ guest ดู rewarded ได้เหรียญแล้ว (AD-13 · guest มีกระเป๋า)
 
 module.exports = {
   config,
   issueRewardedTicket,
-  claimRewardedTicket,
-  issueGuestRoomTicket,
-  claimGuestRoomPass,
+  getRewardedTicketStatus,
+  admobSsvCallback,
 };

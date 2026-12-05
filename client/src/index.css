@@ -2,37 +2,36 @@
   box-sizing: border-box;
 }
 
+/* ต้องตรงกับ token ใน theme.js — ที่นี่ใช้กับสิ่งที่ antd เอื้อมไม่ถึง (body, scrollbar, คลาสของเราเอง) */
 :root {
-  --neon-green: #39ff88;
-  --neon-gold: #ffd60a;
-  --neon-pink: #ff3d81;
-  --bg-base: #0a0e1a;
-  --bg-card: #1a2138;
+  --accent: #d9714a;
+  --success: #7fae78;
+  --highlight: #d6a44a;
+  --info: #6fa3bd;
+  --danger: #d4685c;
+
+  --bg-base: #17181c;
+  --surface: #22242b;
+  --surface-alt: #2b2e36;
+  --border: #2f323a;
+
+  --ink: #e9eaee;
+  --ink-muted: #a0a4ae;
+  --ink-subtle: #6f747f;
 }
 
 html {
-  scrollbar-color: var(--neon-green) transparent;
+  scrollbar-color: var(--ink-subtle) transparent;
 }
 
 body {
   margin: 0;
   font-family: 'Kanit', 'Segoe UI', 'Noto Sans Thai', system-ui, sans-serif;
-  color: #f2f4ff;
+  color: var(--ink);
   min-height: 100vh;
+  /* พื้นเรียบสีเดียว — ธีมเดิมมี radial-gradient นีออนสามจุดที่ขยับตลอดเวลา (animation: bgPulse)
+     ซึ่งดึงสายตาออกจากสิ่งที่ต้องกดตลอดเวลา ตัดทิ้งทั้งชุด */
   background-color: var(--bg-base);
-  background-image:
-    radial-gradient(circle at 12% 15%, rgba(57, 255, 136, 0.22), transparent 42%),
-    radial-gradient(circle at 88% 12%, rgba(255, 214, 10, 0.16), transparent 40%),
-    radial-gradient(circle at 50% 100%, rgba(255, 61, 129, 0.14), transparent 45%),
-    linear-gradient(180deg, #0a0e1a 0%, #10142a 50%, #0a0e1a 100%);
-  background-attachment: fixed;
-  background-repeat: no-repeat;
-  animation: bgPulse 12s ease-in-out infinite alternate;
-}
-
-@keyframes bgPulse {
-  0% { background-position: 0% 0%, 100% 0%, 50% 100%, 0 0; }
-  100% { background-position: 4% 6%, 94% 4%, 50% 94%, 0 0; }
 }
 
 ::-webkit-scrollbar {
@@ -43,14 +42,16 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(57, 255, 136, 0.4);
+  background: var(--border);
   border-radius: 8px;
 }
 
 .app-shell {
-  max-width: 640px;
+  max-width: 480px;
   margin: 0 auto;
-  padding: 18px 16px 40px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: 0;
 }
 
 .app-header {
@@ -63,99 +64,405 @@ body {
 .app-title {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   margin: 0;
-  font-weight: 800;
-  letter-spacing: 0.5px;
-  color: #fff;
-  text-shadow: 0 0 18px rgba(57, 255, 136, 0.55);
+  font-weight: 700;
+  font-size: 1.1rem;
+  color: var(--ink);
 }
 
 .app-title .ball {
   display: inline-block;
-  font-size: 1.3em;
-  animation: bounce 2.2s ease-in-out infinite;
+  font-size: 1.25em;
 }
 
-@keyframes bounce {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  50% { transform: translateY(-6px) rotate(20deg); }
+/* การ์ดหลักของแอป: พื้นเทาเข้มยกขึ้นจากพื้นหลัง แยกชั้นด้วยขอบ 1px + เงาบางๆ ไม่ใช่แสงเรือง */
+.panel {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
 }
 
-/* การ์ดหลักของแอป: การ์ดมืดขอบเรืองแสง แทน card ขาวเรียบๆ แบบเดิม */
-.glow-card {
-  background: linear-gradient(180deg, var(--bg-card) 0%, #161c30 100%) !important;
-  border: 1px solid rgba(57, 255, 136, 0.18) !important;
-  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.02) inset;
+/* โทนของการ์ดบอกสถานะด้วยขีดสีบางๆ ด้านบน ไม่ใช่ขอบเรืองแสงทั้งใบ
+   ตั้งใจให้เบามาก: การ์ดยังอ่านเหมือนกันหมด สีเป็นแค่ตัวช่วยจำว่ากำลังอยู่ขั้นไหน */
+.panel.tone-accent {
+  border-top: 3px solid var(--accent) !important;
+}
+.panel.tone-highlight {
+  border-top: 3px solid var(--highlight) !important;
+}
+.panel.tone-danger {
+  border-top: 3px solid var(--danger) !important;
+}
+.panel.tone-info {
+  border-top: 3px solid var(--info) !important;
 }
 
-.glow-card.accent-gold {
-  border-color: rgba(255, 214, 10, 0.35) !important;
-  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.6), 0 0 24px -8px rgba(255, 214, 10, 0.35);
-}
-
-.glow-card.accent-pink {
-  border-color: rgba(255, 61, 129, 0.4) !important;
-  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.6), 0 0 28px -6px rgba(255, 61, 129, 0.4);
-}
-
-.glow-card.accent-green {
-  border-color: rgba(57, 255, 136, 0.4) !important;
-  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.6), 0 0 28px -6px rgba(57, 255, 136, 0.4);
-}
-
-.glow-card.accent-blue {
-  border-color: rgba(56, 189, 248, 0.4) !important;
-  box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.6), 0 0 28px -6px rgba(56, 189, 248, 0.4);
-}
-
-/* เข้าฉากทีละหน้าจอ: fade + slide up เล็กน้อยทุกครั้งที่เปลี่ยนหน้า */
+/* เข้าฉากทีละหน้าจอ: fade สั้นๆ พอให้รู้ว่าเปลี่ยนหน้า ไม่เด้ง */
 .screen-enter {
-  animation: screenIn 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: screenIn 0.24s ease-out;
 }
 
 @keyframes screenIn {
-  from { opacity: 0; transform: translateY(14px); }
+  from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
 .pulse-ring {
-  animation: pulseRing 1.6s ease-in-out infinite;
+  animation: pulseRing 1.8s ease-in-out infinite;
 }
 
 @keyframes pulseRing {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(255, 214, 10, 0.55); }
-  50% { box-shadow: 0 0 0 10px rgba(255, 214, 10, 0); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(217, 113, 74, 0.4); }
+  50% { box-shadow: 0 0 0 8px rgba(217, 113, 74, 0); }
 }
 
+/* การ์ดที่กดเลือกได้ (โหมดเกม) — ปุ่มจริงๆ ไม่ใช่ div ที่บังเอิญกดได้ */
 .selectable-card {
-  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+  display: block;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  /* ยกขึ้นอีกชั้นจากการ์ดที่มันอยู่ข้างใน ไม่งั้นสีเดียวกันหมดจนแยกไม่ออกบนพื้นมืด */
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 14px;
+  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
-.selectable-card:active {
-  transform: scale(0.97);
+.selectable-card:hover {
+  border-color: var(--ink-subtle);
+}
+
+.selectable-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.selectable-card[aria-pressed='true'] {
+  background: rgba(217, 113, 74, 0.14);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 
 .word-reveal {
   display: inline-block;
   padding: 10px 22px;
-  border-radius: 14px;
-  font-weight: 800;
+  border-radius: 12px;
+  font-weight: 700;
   font-size: 1.5rem;
-  background: linear-gradient(135deg, rgba(57, 255, 136, 0.18), rgba(57, 255, 136, 0.06));
-  border: 1px solid rgba(57, 255, 136, 0.45);
-  color: var(--neon-green);
-  text-shadow: 0 0 16px rgba(57, 255, 136, 0.5);
-  animation: wordPop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-@keyframes wordPop {
-  from { opacity: 0; transform: scale(0.85); }
-  to { opacity: 1; transform: scale(1); }
+  background: var(--surface-alt);
+  border: 1px solid var(--accent);
+  color: var(--accent);
 }
 
 @media (max-width: 480px) {
   .app-title {
-    font-size: 1.15rem;
+    font-size: 1rem;
   }
+}
+
+/* ===== โครงหน้าจอมือถือ (design "Blacksheep Mobile UI") =====
+   หน้าจอเกมทุกหน้าเป็นคอลัมน์เดียว: หัว · เนื้อหา · แถบปุ่มล่างที่ติดขอบจอ (ไม่ใช่การ์ดลอยกลางหน้า)
+   แถบล่างต้องเผื่อ safe-area (แถบ home ของ iPhone) — viewport-fit=cover อยู่ใน index.html */
+.m-screen {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.m-topbar {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: calc(env(safe-area-inset-top) + 8px) 12px 0;
+}
+
+.m-header {
+  padding: calc(env(safe-area-inset-top) + 16px) 20px 8px;
+}
+.m-topbar + .screen-enter .m-header,
+.m-topbar ~ * .m-header {
+  padding-top: 8px;
+}
+
+.m-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 20px 20px;
+  min-width: 0;
+}
+
+.m-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 20px calc(16px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: #1c1d22;
+}
+
+.m-section-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  letter-spacing: 0.04em;
+}
+
+.m-card {
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+.m-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.m-ico-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+/* ปุ่มหลัก/รองในแถบล่าง — สูง 56/44 ตามดีไซน์ (touch target ≥ 44px) */
+.ant-btn.m-cta {
+  height: 56px;
+  border-radius: 16px;
+  font-size: 17px;
+  font-weight: 600;
+}
+.ant-btn.m-secondary {
+  height: 48px;
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 500;
+}
+.ant-btn.m-ghost {
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 15px;
+  box-shadow: none;
+}
+
+.m-input-row {
+  display: flex;
+  gap: 8px;
+}
+.m-input-row .ant-input {
+  height: 52px;
+  border-radius: 14px;
+  font-size: 16px;
+}
+.ant-btn.m-send {
+  flex: 0 0 52px;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border-radius: 14px;
+}
+
+.m-rank {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 14px;
+  border-radius: 14px;
+  background: var(--surface);
+}
+.m-rank.is-me {
+  background: var(--surface-alt);
+}
+.m-rank-place {
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* แถวที่กดเลือกได้เต็มความกว้าง (โหวต / ตัวเลือกคำตอบ) */
+.m-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 18px;
+  border: 2px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.m-choice:disabled {
+  cursor: default;
+}
+.m-choice:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* แท็บล่างของหน้าแรก/ตารางคะแนน */
+.m-nav {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: #1c1d22;
+}
+.m-nav button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 48px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.m-nav button[aria-current='page'] {
+  color: var(--accent);
+}
+.m-nav button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* ===== ทายนักเตะบนหัว — หน้าเล่นแนวนอนเต็มจอ =====
+   เกมถูกออกแบบให้ถือเครื่องแนวนอนแปะหน้าผาก · ถ้าผู้ใช้ยังถือแนวตั้ง (เว็บล็อกการหมุนจอเองไม่ได้ทุกเบราว์เซอร์)
+   หมุนเนื้อหา 90° ให้เต็มจอเอง — ตัวตรวจการเอียงไม่ขึ้นกับทิศของจอ (ดู client/src/headsup.js) จึงใช้ได้ทั้งสองท่า */
+.heads-play {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 50;
+  width: 100vw;
+  height: 100vh;
+  width: 100dvw;
+  height: 100dvh;
+  display: flex;
+  align-items: stretch;
+  color: var(--ink);
+  transition: background 0.15s ease;
+}
+@media (orientation: portrait) {
+  .heads-play {
+    top: 0;
+    left: 100%;
+    width: 100vh;
+    height: 100vw;
+    width: 100dvh;
+    height: 100dvw;
+    transform-origin: top left;
+    transform: rotate(90deg);
+  }
+}
+
+.heads-side {
+  flex: 0 0 18%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.03);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.heads-side:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.heads-side:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+}
+
+.heads-center {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 12px 16px;
+  text-align: center;
+}
+
+.heads-card {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 0;
+}
+
+.heads-name {
+  font-size: clamp(34px, 9vh, 64px);
+  font-weight: 700;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.heads-end {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  color: var(--ink-muted);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
 }

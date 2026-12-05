@@ -33,17 +33,9 @@ CREATE TABLE entity_pairs (
   UNIQUE (entity_a_id, entity_b_id)
 );
 
-CREATE TABLE players (
-  id SERIAL PRIMARY KEY,
-  nickname TEXT UNIQUE NOT NULL,
-  games_played INT NOT NULL DEFAULT 0,
-  games_won INT NOT NULL DEFAULT 0,
-  times_as_blacksheep INT NOT NULL DEFAULT 0,
-  blacksheep_wins INT NOT NULL DEFAULT 0,
-  -- true = สร้างจากผู้เล่นที่ไม่ได้ล็อกอิน (guest mode) — กันออกจากตารางคะแนน และลบทิ้งตอนปิด session
-  is_guest BOOLEAN NOT NULL DEFAULT false,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
+-- ตาราง players (สถิติรายชื่อเล่น) ถูกยกเลิกไปแล้ว — สถิติของสมาชิกย้ายไปผูกกับบัญชี+ฤดูกาล
+-- ที่ player_season_stats ใน profile-frames.sql ส่วน guest ไม่เก็บสถิติอีกต่อไป (ไม่เคยมีใครอ่าน)
+-- game_rounds ด้านล่างเก็บชื่อเล่นเป็น TEXT อยู่แล้ว ไม่เคยมี FK มาที่ players จึงไม่มีอะไรพัง
 
 CREATE TABLE games (
   id SERIAL PRIMARY KEY,

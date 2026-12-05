@@ -1,14 +1,15 @@
 import { useState } from 'react';
-import { Card, Typography, Progress, Input, Button, Timeline, Space, Tag } from 'antd';
-import { SoundOutlined, StepForwardOutlined } from '@ant-design/icons';
-import { useGameState, useGameActions } from '../GameContext';
-import { NEON_GOLD, NEON_GREEN } from '../theme';
+import { Input, Button } from 'antd';
+import { StepForwardOutlined } from '@ant-design/icons';
+import { useGameState, useGameActions } from '../gameContexts';
+import ReportPlayerButton from '../components/ReportPlayerButton';
 import CountdownRing from '../components/CountdownRing';
-
-const { Text, Paragraph } = Typography;
+import PlayerAvatar from '../components/PlayerAvatar';
+import { SectionTitle, SendIcon } from '../components/mobile';
+import { ACCENT, BORDER, INK_MUTED, INK_SUBTLE } from '../theme';
 
 export default function ClueScreen() {
-  const { clue, turnTimeoutMs } = useGameState();
+  const { clue, turnTimeoutMs, pid } = useGameState();
   const { submitClue, skipTurn } = useGameActions();
   const [value, setValue] = useState('');
 
@@ -21,70 +22,94 @@ export default function ClueScreen() {
     setValue('');
   };
 
-  const percent = Math.round(((clue.roundNumber - 1) / clue.roundsRequired) * 100);
-
   return (
-    <Card className={`glow-card ${clue.isYourTurn ? 'accent-gold' : 'accent-green'}`}>
-      <Text type="secondary">หมวด: {clue.category}</Text>
-      <div style={{ margin: '8px 0 12px' }}>
-        <Text style={{ display: 'block', marginBottom: 6, color: 'rgba(255,255,255,0.7)' }}>คำของคุณ</Text>
-        <span className="word-reveal">{clue.yourWord}</span>
+    <div className="m-screen">
+      <header className="m-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ display: 'flex', flexDirection: 'column' }}>
+          <span style={{ fontSize: 12, color: INK_MUTED }}>รอบใบ้ · หมวด {clue.category}</span>
+          <span style={{ fontSize: 20, fontWeight: 600 }}>
+            {clue.roundNumber} <span style={{ color: INK_MUTED, fontWeight: 400 }}>/ {clue.roundsRequired}</span>
+          </span>
+        </div>
+        <div style={{ display: 'flex', gap: 4 }} role="img" aria-label={`รอบใบ้ที่ ${clue.roundNumber} จาก ${clue.roundsRequired}`}>
+          {Array.from({ length: clue.roundsRequired }, (_, i) => (
+            <span key={i} style={{ width: 28, height: 6, borderRadius: 3, background: i < clue.roundNumber ? ACCENT : BORDER }} />
+          ))}
+        </div>
+      </header>
+
+      <section className="m-card" style={{ margin: '12px 20px 0', padding: 20, display: 'flex', alignItems: 'center', gap: 16, borderRadius: 22 }}>
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+          <span style={{ fontSize: 13, color: INK_MUTED }}>คำของคุณ</span>
+          <span style={{ fontSize: 32, fontWeight: 700, lineHeight: 1.2, overflowWrap: 'anywhere' }}>{clue.yourWord}</span>
+          <span style={{ fontSize: 12, color: INK_SUBTLE }}>
+            อย่าพูดคำนี้ตรงๆ · ถ้าคุณเป็นแกะดำ ให้ฟังคนอื่นแล้วเดาให้เนียน
+          </span>
+        </div>
+        <CountdownRing deadline={clue.deadline} totalMs={turnTimeoutMs} size={72} />
+      </section>
+
+      <div className="m-body" style={{ paddingTop: 22 }}>
+        <SectionTitle>คำใบ้รอบนี้</SectionTitle>
+        <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {clue.clues.map((c, i) => (
+            <li
+              key={i}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 14,
+                background: 'var(--surface)', border: '1px solid var(--surface)',
+              }}
+            >
+              <PlayerAvatar name={c.nickname} size={36} />
+              <span style={{ fontSize: 14, color: INK_MUTED, width: 72, flexShrink: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {c.nickname}
+              </span>
+              <span style={{ fontSize: 16, fontWeight: 500, flex: 1, minWidth: 0, overflowWrap: 'anywhere', color: c.skipped ? INK_SUBTLE : undefined }}>
+                {c.skipped ? '(ข้ามตา)' : c.clue}
+              </span>
+              {/* คำใบ้ที่เห็นถูกเซ็นเซอร์ที่ server แล้ว (***) — ปุ่มรายงานส่งค่าดิบให้ทีมงานดู ไม่ใช่ให้ผู้เล่นคนอื่น */}
+              {c.id !== pid && !c.skipped && <ReportPlayerButton playerId={c.id} nickname={c.nickname} />}
+            </li>
+          ))}
+          {!clue.isYourTurn && (
+            <li
+              style={{
+                display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 14,
+                border: '1px solid var(--border)', color: INK_SUBTLE, fontSize: 15,
+              }}
+            >
+              รอ {clue.currentTurnNickname} พูดคำใบ้…
+            </li>
+          )}
+        </ul>
       </div>
-      <Paragraph type="secondary">
-        พูดคำใบ้สั้นๆ ที่เกี่ยวกับคำของคุณ โดยไม่พูดคำนั้นตรงๆ (ถ้าคุณเป็นแกะดำ ให้ฟังคนอื่นแล้วเดาให้เนียนที่สุด!)
-      </Paragraph>
 
-      <Progress percent={percent} showInfo={false} strokeColor={NEON_GREEN} trailColor="rgba(255,255,255,0.08)" style={{ marginBottom: 4 }} />
-      <Paragraph type="secondary" style={{ marginBottom: 16 }}>
-        รอบใบ้ที่ {clue.roundNumber} / {clue.roundsRequired}
-      </Paragraph>
-
-      <Space align="center" style={{ marginBottom: 16, width: '100%', justifyContent: 'space-between' }}>
-        <Tag
-          icon={<SoundOutlined />}
-          color={clue.isYourTurn ? 'gold' : 'default'}
-          className={clue.isYourTurn ? 'pulse-ring' : undefined}
-          style={{ fontSize: 14, padding: '6px 12px', borderRadius: 999 }}
-        >
-          {clue.isYourTurn ? 'ถึงตาคุณแล้ว! พูดคำใบ้ของคุณ' : `รอ ${clue.currentTurnNickname} พูดคำใบ้...`}
-        </Tag>
-        <CountdownRing deadline={clue.deadline} totalMs={turnTimeoutMs} size={56} />
-      </Space>
-
-      {clue.isYourTurn && (
-        <>
-          <Space.Compact style={{ width: '100%', marginBottom: 8 }}>
-            <Input
-              size="large"
-              placeholder="พิมพ์คำใบ้..."
-              maxLength={60}
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-              onPressEnter={handleSubmit}
-              autoFocus
-            />
-            <Button type="primary" size="large" onClick={handleSubmit} style={{ color: '#04140a' }}>
-              ส่งคำใบ้
+      <footer className="m-footer" style={{ gap: 10 }}>
+        {clue.isYourTurn ? (
+          <>
+            <p className="pulse-ring" style={{ margin: 0, fontSize: 15, fontWeight: 600, color: ACCENT, alignSelf: 'flex-start', borderRadius: 999 }}>
+              ถึงตาคุณแล้ว! พิมพ์คำใบ้ของคุณ
+            </p>
+            <div className="m-input-row">
+              <Input
+                aria-label="คำใบ้"
+                placeholder="พิมพ์คำใบ้..."
+                maxLength={60}
+                value={value}
+                onChange={(e) => setValue(e.target.value)}
+                onPressEnter={handleSubmit}
+                autoFocus
+              />
+              <Button type="primary" className="m-send" aria-label="ส่งคำใบ้" disabled={!value.trim()} onClick={handleSubmit} icon={<SendIcon />} />
+            </div>
+            <Button block className="m-ghost" icon={<StepForwardOutlined />} onClick={skipTurn}>
+              ข้ามตานี้
             </Button>
-          </Space.Compact>
-          <Button block icon={<StepForwardOutlined />} onClick={skipTurn} style={{ marginBottom: 16 }}>
-            ข้ามตานี้
-          </Button>
-        </>
-      )}
-
-      <Timeline
-        style={{ maxHeight: 260, overflowY: 'auto', paddingTop: 8 }}
-        items={clue.clues.map((c, i) => ({
-          key: i,
-          color: c.skipped ? 'gray' : NEON_GOLD,
-          children: (
-            <>
-              <Text strong>{c.nickname}:</Text> {c.clue}
-            </>
-          ),
-        }))}
-      />
-    </Card>
+          </>
+        ) : (
+          <p style={{ margin: 0, fontSize: 15, color: INK_MUTED, textAlign: 'center' }}>รอ {clue.currentTurnNickname} พูดคำใบ้...</p>
+        )}
+      </footer>
+    </div>
   );
 }

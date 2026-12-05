@@ -23,3 +23,28 @@ client/dist/
 /escalation-policy.yaml
 /layout.yaml
 /test-pyramid.yaml
+
+# log ของงานตามเวลา (season:rollover ที่ Task Scheduler/cron เรียก)
+logs/
+# สำเนา pg_dump ที่ migration runner ทำก่อนรันไฟล์ที่ถอยกลับไม่ได้ (backups/<id>-<timestamp>.sql · MR-9/MR-11)
+# มีข้อมูลส่วนบุคคลทั้งฐาน ไม่ขึ้น git (season:reset ถูกถอดแล้ว)
+backups/
+
+# แอปมือถือ Expo (mobile/) — โฟลเดอร์ native สร้างใหม่ได้จาก app.json + config plugin (Continuous Native Generation)
+# ไฟล์ credential ของ native (keystore/provisioning/คีย์ .p8 .p12) ห้ามขึ้น git เด็ดขาด
+mobile/.expo/
+mobile/dist/
+mobile/web-build/
+mobile/expo-env.d.ts
+mobile/ios/
+mobile/android/
+mobile/coverage/
+mobile/.metro-health-check*
+mobile/*.tsbuildinfo
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.pem
+.env*.local

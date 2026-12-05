@@ -1,5 +1,6 @@
-const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const { TooManyRequestsError } = require('../../shared/errors');
+const { env } = require('../../config/env');
 
 // ทุก limiter ในระบบรวมไว้ที่ไฟล์นี้ที่เดียว จะได้เห็นภาพรวมว่าอะไรถูกจำกัดแค่ไหน
 //
@@ -7,10 +8,14 @@ const { TooManyRequestsError } = require('../../shared/errors');
 // ถ้า deploy หลัง reverse proxy ต้องตั้ง TRUST_PROXY ให้ตรงจำนวนชั้น (ดู config/env.js)
 // ไม่งั้น express จะเห็น IP ของ proxy เหมือนกันหมด = ผู้ใช้ทุกคนใช้โควตาร่วมถังเดียว
 
-function createLimiter({ windowMs, limit, message, keyGenerator }) {
+/**
+ * @param {{ windowMs: number, limit: number, message: string, keyGenerator?: (req: any) => string, skip?: (req: any, res: any) => boolean }} options
+ */
+function createLimiter({ windowMs, limit, message, keyGenerator, skip }) {
   return rateLimit({
     windowMs,
     limit,
+    ...(skip ? { skip } : {}),
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     keyGenerator,
@@ -36,6 +41,24 @@ const authLimiter = createLimiter({
   message: 'พยายามเข้าสู่ระบบบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่',
 });
 
+// ออก nonce ของ Apple (POST /api/auth/apple/nonce · MA-8 ข้อ 2 · T-1312) — **ถังแยกจาก authLimiter** เพื่อไม่ให้การขอ nonce
+// กินโควตาของ /apple · /google · ค่าต่อ IP เท่าเดิม (60/15 นาที) แต่ตัวนับของถังนี้นับเฉพาะเส้น nonce
+const appleNonceLimiter = createLimiter({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  message: 'ขอเริ่มเข้าสู่ระบบบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่',
+});
+
+// เพดาน "สร้างบัญชี guest ใหม่" ต่อ IP (design.md GA-3 · plan.md T-1401) — ถังของตัวเอง ไม่ใช้ร่วมกับ authLimiter
+// นับเฉพาะคำขอที่จะสร้างแถวใหม่: การกลับเข้าบัญชีเดิม (เปิดแอปซ้ำ · token หมดอายุ) ไม่กินโควตาของคนหลัง NAT เดียวกัน
+// res.locals.guest ตั้งโดย authController.prepareGuestLogin ซึ่งต้องอยู่ก่อนตัวนี้ใน route
+const guestCreateLimiter = createLimiter({
+  windowMs: 60 * 60 * 1000,
+  limit: env.guest.createLimitPerHour,
+  message: 'สร้างบัญชีผู้เล่นจากเครือข่ายนี้บ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่',
+  skip: (req, res) => Boolean(res.locals.guest?.existing),
+});
+
 // หน้าแอดมินใช้ shared secret ตัวเดียว ถ้าไม่จำกัดก็ brute-force ได้เรื่อยๆ
 const adminLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
@@ -57,20 +80,25 @@ const adRewardLimiter = createLimiter({
   message: 'ขอรับเหรียญจากโฆษณาถี่เกินไป กรุณารอสักครู่',
 });
 
-// เปิดห้อง = เสียเหรียญจริง ถ้าปล่อยให้ยิงรัวได้จะหักเหรียญพลาดได้ง่ายตอนเน็ตกระตุก
-// ipKeyGenerator จัดการ IPv6 ให้ถูกต้อง (นับเป็น /64 ไม่ใช่รายที่อยู่) — อย่าเขียน req.ip เองตรงๆ
-const roomCreateLimiter = createLimiter({
-  windowMs: 60 * 1000,
-  limit: 10,
-  message: 'สร้างห้องถี่เกินไป กรุณารอสักครู่',
-  keyGenerator: (req) => (req.user ? `user:${req.user.id}` : ipKeyGenerator(req.ip)),
+// ปรับแต่งโปรไฟล์ (เปลี่ยนรูป/ใส่กรอบ/ซื้อกรอบ) — เป็นการเขียน DB ที่ผู้ใช้กดเองได้ไม่จำกัด
+// ตั้งไว้หลวมพอให้กดเล่นเลือกกรอบไปมาได้จริง แต่ยังกันสคริปต์ยิงรัวเขียนทับ users ทั้งวัน
+// การซื้อกรอบมีด่านจริงอยู่แล้วที่ยอดเหรียญ + PK ของ user_frames อันนี้เป็นแค่ด่านหน้า
+const writeLimiter = createLimiter({
+  windowMs: 5 * 60 * 1000,
+  limit: 120,
+  message: 'ปรับแต่งโปรไฟล์ถี่เกินไป กรุณารอสักครู่',
 });
+
+// การสร้างห้องไม่ได้อยู่ที่นี่: มันเกิดบน socket ไม่ใช่ HTTP route — เพดานของมันอยู่ที่ realtime/rateLimit.js
+// (เคยมี roomCreateLimiter เขียนไว้ตรงนี้แต่ไม่เคยถูกใช้เลย เพราะ express ครอบช่องทาง socket ไม่ได้)
 
 module.exports = {
   apiLimiter,
   authLimiter,
+  appleNonceLimiter,
+  guestCreateLimiter,
   adminLimiter,
   paymentLimiter,
   adRewardLimiter,
-  roomCreateLimiter,
+  writeLimiter,
 };

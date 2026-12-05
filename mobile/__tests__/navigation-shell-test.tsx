@@ -1,0 +1,289 @@
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { renderRouter } from 'expo-router/testing-library';
+
+import { createMemoryStore, GUEST_TOKEN_KEY, MEMBER_TOKEN_KEY } from '../src/auth/storage';
+import { createServices, type Services } from '../src/services';
+import { createFakeSocket, roomPayload } from '../test-utils/fakeSocket';
+import { BETA_CONFIG, FULL_CONFIG, createFakeServer, flush, makeUser, type FakeHandler } from '../test-utils/harness';
+
+// เทสต์โครงนำทางจริง (src/app) + ด่านทางเข้า (T-1203 · T-2001 · T-2002 · T-2707) — ไม่ mock route
+// mock เฉพาะ extra ที่ app.config.ts ฝังตอน build, ที่เก็บของเครื่อง และ services ตัวเดียวของแอป (สลับต่อเทสต์)
+jest.mock('expo-constants', () => ({
+  __esModule: true,
+  default: { expoConfig: { extra: { appEnv: 'development', apiBaseUrl: 'http://192.168.1.50:3000', googleWebClientId: null, googleIosClientId: null } } },
+}));
+// expo-crypto เป็น native module — ใช้ตัวปลอมที่คืนค่าคงที่
+jest.mock('expo-crypto', () => ({
+  getRandomBytes: (n: number) => Uint8Array.from({ length: n }, (_, i) => (i * 11 + 5) % 256),
+  digestStringAsync: async (_alg: unknown, input: string) => `sha256(${input})`,
+  CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
+  CryptoEncoding: { HEX: 'hex' },
+}));
+jest.mock('../src/auth/defaultStores', () => {
+  const { createMemoryStore: memory } = jest.requireActual('../src/auth/storage');
+  return { secureStore: memory(), localStore: memory() };
+});
+jest.mock('../src/servicesInstance', () => ({
+  get services() {
+    return (globalThis as unknown as { __TEST_SERVICES__: unknown }).__TEST_SERVICES__;
+  },
+}));
+
+const APP_DIR = './src/app';
+jest.setTimeout(60_000);
+
+type Opts = {
+  token?: 'member' | 'guest';
+  user?: ReturnType<typeof makeUser>;
+  config?: typeof BETA_CONFIG | typeof FULL_CONFIG | 'fail';
+  handlers?: Record<string, FakeHandler>;
+};
+
+function boot({ token, user, config = BETA_CONFIG, handlers = {} }: Opts = {}) {
+  const server = createFakeServer({
+    'GET /api/app/config': config === 'fail' ? { status: 500, body: {} } : { body: config },
+    'GET /api/auth/me': { body: { user: user ?? makeUser({ kind: token === 'guest' ? 'guest' : 'member' }) } },
+    'GET /api/frames': { body: { frames: [] } },
+    ...handlers,
+  });
+  const secure = createMemoryStore();
+  const local = createMemoryStore();
+  if (token === 'member') void secure.setItem(MEMBER_TOKEN_KEY, 'MT');
+  if (token === 'guest') void local.setItem(GUEST_TOKEN_KEY, 'GT');
+  const real: Services = createServices({
+    apiBaseUrl: 'https://api.test',
+    secure,
+    local,
+    fetchImpl: server.fetchImpl as unknown as typeof fetch,
+    io: jest.fn(() => ({ on: jest.fn(), off: jest.fn(), emit: jest.fn(), connect: jest.fn(), disconnect: jest.fn(), connected: false, active: false })) as never,
+  });
+  // socket ปลอม: ยิง event ของ server เข้าไปได้ (ที่เหลือเป็น services จริง) · รอบที่ไม่ได้ต่อ = ไม่ต่อ
+  const fake = createFakeSocket();
+  const services: Services = { ...real, socket: fake.socket, getPid: async () => 'ME' };
+  (globalThis as unknown as { __TEST_SERVICES__: Services }).__TEST_SERVICES__ = services;
+  return { services, server, fake };
+}
+
+describe('navigation shell (T-1203 · T-2101)', () => {
+  it('renders the real home screen with the embedded build profile and API_BASE_URL (dev build)', async () => {
+    boot({ token: 'member' });
+    await renderRouter(APP_DIR);
+    expect(await screen.findByTestId('create-room')).toBeTruthy();
+    expect(screen.getByTestId('build-profile').props.children.join('')).toContain('development');
+    expect(screen.getByTestId('api-base-url').props.children.join('')).toContain('http://192.168.1.50:3000');
+    expect(screen.getByTestId('home-user').props.children).toBe('สมชาย'); // publicName เท่านั้น (MA-14)
+  });
+
+  it('navigates from home to the profile route', async () => {
+    boot({ token: 'member' });
+    await renderRouter(APP_DIR);
+    await fireEvent.press(await screen.findByTestId('home-profile-link'));
+    await waitFor(() => expect(screen).toHavePathname('/profile'));
+  });
+
+  it('connects the one app socket when the app starts', async () => {
+    const { fake } = boot({ token: 'member' });
+    await renderRouter(APP_DIR);
+    await screen.findByTestId('create-room');
+    expect(fake.socket.connect).toHaveBeenCalled();
+  });
+});
+
+describe('game flow routes on server state changes (T-2101)', () => {
+  it('lobby → game screens → back to lobby → leave goes home; every room screen is reached from server events only', async () => {
+    const { fake } = boot({ token: 'member' });
+    await renderRouter(APP_DIR);
+    await fireEvent.press(await screen.findByTestId('create-room'));
+    await act(async () => void (await flush()));
+    await act(async () => fake.fire('roomCreated', roomPayload()));
+    await waitFor(() => expect(screen).toHavePathname('/lobby'));
+    expect(screen.getByTestId('room-code').props.children).toBe('AB12C');
+
+    const go = async (event: string, payload: unknown, path: string) => {
+      await act(async () => fake.fire(event, payload));
+      await waitFor(() => expect(screen).toHavePathname(path));
+    };
+    await go('gameStarted', { category: 'c', yourWord: 'w', turnOrder: [], currentTurnNickname: 'a', currentTurnId: 'ME', isYourTurn: true, clueRoundNumber: 1, clueRoundsRequired: 3, turnTimeoutMs: 30000 }, '/clue');
+    await go('cluePhaseComplete', { clues: [], players: [] }, '/voting');
+    await go('roundResult', { readyTimeoutMs: 30000 }, '/result');
+    await go('quizQuestion', { questionIndex: 0, totalQuestions: 1, question: 'q', choices: {}, category: 'x', timeoutMs: 1000 }, '/question');
+    await go('quizQuestionReveal', {}, '/quiz-reveal');
+    await go('quizFinished', { scoreboard: [] }, '/quiz-finished');
+    await go('whoamiRoundStarted', { others: [], entityChoices: [], turnTimeoutMs: 1000 }, '/whoami-turn');
+    await go('whoamiReveal', { readyTimeoutMs: 1000 }, '/whoami-reveal');
+    await go('backToLobby', { players: [] }, '/lobby');
+  });
+
+  it('a placeholder game screen still lets the player leave the room (with a confirm)', async () => {
+    const { fake } = boot({ token: 'member' });
+    await renderRouter(APP_DIR);
+    await screen.findByTestId('create-room');
+    await act(async () => fake.fire('roomCreated', roomPayload()));
+    await act(async () =>
+      fake.fire('gameStarted', { category: 'c', yourWord: 'w', turnOrder: [], currentTurnNickname: 'a', currentTurnId: 'ME', isYourTurn: true, clueRoundNumber: 1, clueRoundsRequired: 3, turnTimeoutMs: 30000 }),
+    );
+    await waitFor(() => expect(screen).toHavePathname('/clue'));
+    await fireEvent.press(screen.getByTestId('leave-room'));
+    await fireEvent.press(screen.getByTestId('leave-dialog-confirm'));
+    expect(fake.count('leaveRoom')).toBe(1);
+    await waitFor(() => expect(screen).toHavePathname('/'));
+  });
+
+  it('joining the queue goes to the queue screen; matchFound goes to the lobby and the game follows', async () => {
+    const { fake } = boot({ token: 'guest' });
+    await renderRouter(APP_DIR);
+    await fireEvent.press(await screen.findByTestId('join-queue'));
+    await waitFor(() => expect(screen).toHavePathname('/queue'));
+    await act(async () => fake.fire('matchFound', { ...roomPayload({ isHost: false }), matchmade: true }));
+    await waitFor(() => expect(screen).toHavePathname('/lobby'));
+  });
+
+  it('a rejected join returns to the home screen with the server message', async () => {
+    const { fake } = boot({ token: 'member' });
+    await renderRouter(APP_DIR);
+    await fireEvent.press(await screen.findByTestId('join-queue'));
+    await waitFor(() => expect(screen).toHavePathname('/queue'));
+    await act(async () => fake.fire('gameError', { message: 'ออกจากห้องปัจจุบันก่อนเข้าคิว' }));
+    await waitFor(() => expect(screen).toHavePathname('/'));
+    expect(screen.getByTestId('notice-text').props.children).toBe('ออกจากห้องปัจจุบันก่อนเข้าคิว');
+  });
+
+  it('signing out in a room returns to login without a crash', async () => {
+    const { fake, services } = boot({ token: 'member', handlers: { 'POST /api/auth/logout': { status: 204 } } });
+    await renderRouter(APP_DIR);
+    await screen.findByTestId('create-room');
+    await act(async () => fake.fire('roomCreated', roomPayload()));
+    await waitFor(() => expect(screen).toHavePathname('/lobby'));
+    await act(() => services.signOut());
+    expect(await screen.findByTestId('login-guest')).toBeTruthy();
+  });
+});
+
+describe('entry gate (T-2001 · T-2002)', () => {
+  it('no stored token → the login screen, not the home screen', async () => {
+    boot();
+    await renderRouter(APP_DIR);
+    expect(await screen.findByTestId('login-guest')).toBeTruthy();
+    expect(screen.queryByTestId('create-room')).toBeNull();
+    expect(screen).toHavePathname('/login');
+  });
+
+  it('a stored token goes straight to the app — the login screen is never the final screen', async () => {
+    boot({ token: 'guest' });
+    await renderRouter(APP_DIR);
+    expect(await screen.findByTestId('create-room')).toBeTruthy();
+    expect(screen.queryByTestId('login-guest')).toBeNull();
+  });
+
+  it('a member who has not set a public name is held at set-name (PN-7): home is unreachable', async () => {
+    boot({ token: 'member', user: makeUser({ needsName: true }) });
+    await renderRouter(APP_DIR);
+    expect(await screen.findByTestId('set-name-input')).toBeTruthy();
+    expect(screen.queryByTestId('create-room')).toBeNull();
+    expect(screen).toHavePathname('/set-name');
+  });
+
+  it('after the name is saved the member enters the app', async () => {
+    const { services } = boot({
+      token: 'member',
+      user: makeUser({ needsName: true }),
+      handlers: { 'PUT /api/profile/name': { body: { user: makeUser({ publicName: 'นักเตะ', needsName: false }) } } },
+    });
+    await renderRouter(APP_DIR);
+    await fireEvent.changeText(await screen.findByTestId('set-name-input'), 'นักเตะ');
+    await fireEvent.press(screen.getByTestId('set-name-submit'));
+    expect(await screen.findByTestId('create-room')).toBeTruthy();
+    expect(services.user.get().user?.publicName).toBe('นักเตะ');
+  });
+
+  it('a guest never sees set-name', async () => {
+    boot({ token: 'guest', user: makeUser({ kind: 'guest', needsName: true }) });
+    await renderRouter(APP_DIR);
+    expect(await screen.findByTestId('create-room')).toBeTruthy();
+    expect(screen.queryByTestId('set-name-input')).toBeNull();
+  });
+
+  it('login as guest from the login screen lands on home (services.login → hold → session)', async () => {
+    const { server } = boot({
+      handlers: { 'POST /api/auth/guest': { body: { token: 'GT', user: makeUser({ kind: 'guest', publicName: 'guest7', email: null, provider: null }) } } },
+    });
+    await renderRouter(APP_DIR);
+    await fireEvent.press(await screen.findByTestId('login-guest'));
+    expect(await screen.findByTestId('create-room')).toBeTruthy();
+    expect(screen.getByTestId('home-user').props.children).toBe('guest7');
+    expect(server.callsTo('GET', '/api/auth/me')).toHaveLength(0); // ผลของ login คือ user แล้ว
+    expect(server.callsTo('GET', '/api/app/config')).toHaveLength(1); // อ่าน release mode หลัง login
+  });
+
+  it('signing out brings the login screen back', async () => {
+    const { services } = boot({ token: 'member', handlers: { 'POST /api/auth/logout': { status: 204 } } });
+    await renderRouter(APP_DIR);
+    expect(await screen.findByTestId('create-room')).toBeTruthy();
+    await act(() => services.signOut());
+    expect(await screen.findByTestId('login-guest')).toBeTruthy();
+  });
+
+  it('cannot load the user (offline): a retry overlay, session kept — not the login screen', async () => {
+    const { services, server } = boot({ token: 'member', handlers: { 'GET /api/auth/me': 'network-error' } });
+    await renderRouter(APP_DIR);
+    expect(await screen.findByTestId('boot-error')).toBeTruthy();
+    expect(services.session.getToken()).toBe('MT');
+    server.set('GET /api/auth/me', { body: { user: makeUser() } });
+    await fireEvent.press(screen.getByTestId('boot-retry'));
+    expect(await screen.findByTestId('create-room')).toBeTruthy();
+    expect(screen.queryByTestId('boot-overlay')).toBeNull();
+  });
+
+  it('a dead stored token (401) falls back to the login screen', async () => {
+    boot({ token: 'member', handlers: { 'GET /api/auth/me': { status: 401, body: { error: 'x' } } } });
+    await renderRouter(APP_DIR);
+    expect(await screen.findByTestId('login-guest')).toBeTruthy();
+  });
+});
+
+describe('release mode on the shell (T-2707 · RM-8)', () => {
+  it('beta: no leaderboard and no Heads Up entry point; the profile and the free queue are there', async () => {
+    boot({ token: 'member', config: BETA_CONFIG });
+    await renderRouter(APP_DIR);
+    expect(await screen.findByText('โปรไฟล์')).toBeTruthy();
+    expect(screen.getByText('สุ่มหาผู้เล่น')).toBeTruthy();
+    expect(screen.queryByText('ตารางคะแนน')).toBeNull();
+    expect(screen.queryByText('ทายนักเตะบนหัว')).toBeNull();
+  });
+
+  it('beta: the leaderboard and Heads Up routes are unreachable even by navigating (not just hidden links)', async () => {
+    boot({ token: 'member', config: BETA_CONFIG });
+    await renderRouter(APP_DIR);
+    await screen.findByTestId('create-room');
+    const { router } = jest.requireActual<typeof import('expo-router')>('expo-router');
+    await act(async () => router.push('/leaderboard'));
+    await flush();
+    expect(screen).not.toHavePathname('/leaderboard');
+    await act(async () => router.push('/headsup'));
+    await flush();
+    expect(screen).not.toHavePathname('/headsup');
+  });
+
+  it('full: the leaderboard and Heads Up entry points appear — read from the server, not built in', async () => {
+    boot({ token: 'member', config: FULL_CONFIG });
+    await renderRouter(APP_DIR);
+    await waitFor(() => expect(screen.getByText('ตารางคะแนน')).toBeTruthy());
+    expect(screen.getByText('ทายนักเตะบนหัว')).toBeTruthy();
+  });
+
+  it('config call fails → behaves as beta (entry points hidden)', async () => {
+    boot({ token: 'member', config: 'fail' });
+    await renderRouter(APP_DIR);
+    expect(await screen.findByTestId('create-room')).toBeTruthy();
+    await flush();
+    expect(screen.queryByText('ตารางคะแนน')).toBeNull();
+    expect(screen.queryByText('ทายนักเตะบนหัว')).toBeNull();
+  });
+
+  it('full: the leaderboard route opens', async () => {
+    boot({ token: 'member', config: FULL_CONFIG });
+    await renderRouter(APP_DIR);
+    await fireEvent.press(await screen.findByText('ตารางคะแนน'));
+    await waitFor(() => expect(screen).toHavePathname('/leaderboard'));
+  });
+});

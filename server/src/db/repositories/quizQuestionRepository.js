@@ -8,13 +8,19 @@ async function findAll() {
   return rows;
 }
 
-async function findRandomMany(count) {
+// difficulty = null → ทุกชั้น (ระดับมาตรฐาน) · 'ยาก' → โหมด hard (game/hardMode.js)
+async function findRandomMany(count, difficulty = null) {
   const { rows } = await query(
     `SELECT id, question_th, choice_a, choice_b, choice_c, choice_d, correct_choice, category
-     FROM quiz_questions WHERE is_active ORDER BY random() LIMIT $1`,
-    [count]
+     FROM quiz_questions WHERE is_active AND ($2::text IS NULL OR difficulty = $2) ORDER BY random() LIMIT $1`,
+    [count, difficulty]
   );
   return rows;
+}
+
+async function countByDifficulty(difficulty) {
+  const { rows } = await query('SELECT count(*)::int AS n FROM quiz_questions WHERE is_active AND difficulty = $1', [difficulty]);
+  return rows[0].n;
 }
 
 async function insert({ questionTh, choiceA, choiceB, choiceC, choiceD, correctChoice, category, difficulty }) {
@@ -43,4 +49,5 @@ async function remove(id) {
   await query('DELETE FROM quiz_questions WHERE id = $1', [id]);
 }
 
-module.exports = { findAll, findRandomMany, insert, update, remove };
+module.exports = {
+  countByDifficulty, findAll, findRandomMany, insert, update, remove };

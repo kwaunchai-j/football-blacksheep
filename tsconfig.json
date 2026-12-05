@@ -1,0 +1,36 @@
+{
+  // โปรเจกต์นี้เป็น JavaScript ล้วน ไม่ได้จะย้ายไป TypeScript — tsc ถูกใช้เป็น "ด่านตรวจ" อย่างเดียว
+  // (noEmit) เพื่อจับพวกพิมพ์ชื่อ property ผิด, เรียกฟังก์ชันด้วยจำนวน argument ผิด, import ที่ไม่มีจริง
+  // ซึ่ง lint จับไม่ได้ — `.agent-team/config.yaml` ประกาศ `npm run typecheck` ไว้เป็นด่านกลไกของ QA
+  //
+  // strict ปิดไว้โดยตั้งใจ: เปิดแล้วโค้ด JS ที่ทำงานถูกต้องอยู่แล้วจะพ่น error หลักพันจาก implicit any
+  // ซึ่งไม่ใช่บั๊ก — ด่านที่พ่น noise จนไม่มีใครอ่านคือด่านที่ตายแล้ว
+  "compilerOptions": {
+    "target": "es2023",
+    "lib": ["es2023", "dom", "dom.iterable"],
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": false,
+    "noImplicitAny": false,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "allowSyntheticDefaultImports": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true
+  },
+  // include ของ tsconfig ไม่รองรับ brace expansion — "client/src/**/*.{js,jsx}" ไม่ match อะไรเลย
+  // และทำให้ด่านนี้เคยข้ามฝั่ง client ทั้งก้อนโดยไม่มีใครรู้ ต้องเขียนแยกนามสกุลเสมอ
+  "include": [
+    "server/src/**/*.js",
+    "server/scripts/**/*.js",
+    "client/src/**/*.js",
+    "client/src/**/*.jsx",
+    "client/src/**/*.d.ts",
+    "client/vite.config.js"
+  ],
+  "exclude": ["node_modules", "client/dist", "client/public"]
+}

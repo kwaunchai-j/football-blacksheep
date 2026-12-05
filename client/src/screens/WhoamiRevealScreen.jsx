@@ -1,24 +1,25 @@
-import { Card, Typography, List, Avatar, Button, Space, Modal } from 'antd';
-import { TrophyOutlined, CheckCircleFilled, CloseCircleFilled, ExclamationCircleFilled } from '@ant-design/icons';
-import { useGameState, useGameActions } from '../GameContext';
-import { colorForName, NEON_GOLD, NEON_GREEN, NEON_PINK } from '../theme';
+import { Button, Modal } from 'antd';
+import { CheckCircleFilled, CloseCircleFilled, ExclamationCircleFilled } from '@ant-design/icons';
+import { useGameState, useGameActions } from '../gameContexts';
 import CountdownRing from '../components/CountdownRing';
-
-const { Title, Text, Paragraph } = Typography;
-const MEDALS = ['🥇', '🥈', '🥉'];
+import AdBanner from '../components/AdBanner';
+import PlayerAvatar from '../components/PlayerAvatar';
+import { RankList, SectionTitle } from '../components/mobile';
+import { SUCCESS, DANGER, INK_MUTED } from '../theme';
 
 export default function WhoamiRevealScreen() {
-  const { whoamiReveal, isHost } = useGameState();
+  const { whoamiReveal, isHost, players, pid } = useGameState();
   const { markReady, playAgain } = useGameActions();
 
   if (!whoamiReveal) return null;
 
   const allReady = whoamiReveal.readyCount >= whoamiReveal.totalPlayers;
+  const me = players?.find((p) => p.id === pid)?.nickname ?? null;
 
   const confirmPlayAgain = () => {
     Modal.confirm({
       title: 'จบเกมกลับห้องรอ?',
-      icon: <ExclamationCircleFilled style={{ color: NEON_PINK }} />,
+      icon: <ExclamationCircleFilled style={{ color: DANGER }} />,
       content: 'ทุกคนในห้องจะถูกพากลับไปหน้ารอ (lobby) แทนที่จะเล่นรอบต่อไปทันที',
       okText: 'จบเกม',
       okButtonProps: { danger: true },
@@ -28,74 +29,59 @@ export default function WhoamiRevealScreen() {
   };
 
   return (
-    <Space direction="vertical" size={16} style={{ width: '100%' }}>
-      <Card className="glow-card accent-pink">
-        <div style={{ textAlign: 'center', padding: '8px 0 4px' }}>
-          <div style={{ fontSize: 44, lineHeight: 1 }}>🕵️</div>
-          <Title level={3} style={{ color: NEON_PINK, marginTop: 8, marginBottom: 4 }}>
-            เฉลยตัวตนทุกคน!
-          </Title>
-        </div>
-        <List
-          style={{ marginTop: 8 }}
-          dataSource={whoamiReveal.reveals}
-          renderItem={(r) => (
-            <List.Item style={{ borderColor: 'rgba(255,255,255,0.08)' }}>
-              <Space>
-                <Avatar style={{ backgroundColor: colorForName(r.nickname), color: '#04140a', fontWeight: 700 }}>
-                  {r.nickname.slice(0, 1).toUpperCase()}
-                </Avatar>
-                <Text>{r.nickname}</Text>
-                {r.guessedCorrectly ? (
-                  <CheckCircleFilled style={{ color: NEON_GREEN }} />
-                ) : (
-                  <CloseCircleFilled style={{ color: NEON_PINK }} />
-                )}
-              </Space>
-              <Text strong style={{ color: NEON_GOLD }}>{r.entity ? r.entity.nameTh : '?'}</Text>
-            </List.Item>
-          )}
-        />
-      </Card>
+    <div className="m-screen">
+      <section style={{ padding: 'calc(env(safe-area-inset-top) + 40px) 24px 14px', textAlign: 'center' }}>
+        <h1 style={{ margin: 0, fontSize: 28, fontWeight: 700, color: DANGER, lineHeight: 1.2 }}>เฉลยตัวตนทุกคน!</h1>
+      </section>
 
-      <Card className="glow-card accent-gold">
-        <Text strong style={{ fontSize: 16, color: '#fff' }}>
-          <TrophyOutlined style={{ color: NEON_GOLD, marginRight: 6 }} />
-          คะแนนสะสมในห้องนี้
-        </Text>
-        <List
-          style={{ marginTop: 12 }}
-          dataSource={whoamiReveal.scoreboard}
-          renderItem={(row, i) => (
-            <List.Item style={{ borderColor: 'rgba(255,255,255,0.08)' }}>
-              <Space>
-                <span style={{ fontSize: 18, width: 24, display: 'inline-block' }}>{MEDALS[i] || `#${i + 1}`}</span>
-                <Text>{row.nickname}</Text>
-              </Space>
-              <Text strong style={{ color: NEON_GOLD }}>{row.points} แต้ม</Text>
-            </List.Item>
-          )}
-        />
-      </Card>
+      <div className="m-body" style={{ paddingTop: 4 }}>
+        <SectionTitle>ตัวตนของทุกคน</SectionTitle>
+        <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {whoamiReveal.reveals.map((r) => (
+            <li
+              key={r.nickname}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 16,
+                background: r.nickname === me ? 'var(--surface-alt)' : 'var(--surface)',
+              }}
+            >
+              <PlayerAvatar name={r.nickname} avatar={r.avatar} size={36} />
+              <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+                <span style={{ fontSize: 15, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.nickname}</span>
+                <span style={{ fontSize: 13, color: INK_MUTED }}>{r.entity ? r.entity.nameTh : '?'}</span>
+              </div>
+              <span aria-label={r.guessedCorrectly ? 'ทายถูก' : 'ทายไม่ถูก'} style={{ fontSize: 18, display: 'grid' }}>
+                {r.guessedCorrectly ? <CheckCircleFilled style={{ color: SUCCESS }} /> : <CloseCircleFilled style={{ color: DANGER }} />}
+              </span>
+            </li>
+          ))}
+        </ul>
 
-      <Card className="glow-card accent-green">
-        <Space direction="vertical" style={{ width: '100%' }} align="center">
-          {!allReady && (
-            <CountdownRing deadline={whoamiReveal.deadline} totalMs={whoamiReveal.readyTimeoutMs} size={56} label="กดพร้อมภายใน" />
-          )}
-          <Button type="primary" size="large" block disabled={whoamiReveal.alreadyReady} onClick={markReady} style={{ color: '#04140a' }}>
-            {whoamiReveal.alreadyReady ? 'รอผู้เล่นคนอื่น...' : 'พร้อมเล่นรอบต่อไป'}
+        <div style={{ height: 12 }} />
+        <SectionTitle>คะแนนสะสมในห้องนี้</SectionTitle>
+        <RankList rows={whoamiReveal.scoreboard} unit="แต้ม" highlightName={me} />
+        {/* แบนเนอร์หลังผลรอบ — ช่วงที่ทุกคนหยุดอ่านผล · ไม่วาดถ้ายังไม่ตั้ง AdSense */}
+        <AdBanner slot="result" />
+      </div>
+
+      <footer className="m-footer">
+        {!allReady && (
+          <div style={{ display: 'flex', justifyContent: 'center' }}>
+            <CountdownRing deadline={whoamiReveal.deadline} totalMs={whoamiReveal.readyTimeoutMs} size={48} label="กดพร้อมภายใน" />
+          </div>
+        )}
+        <Button type="primary" block className="m-cta" disabled={whoamiReveal.alreadyReady} onClick={markReady}>
+          {whoamiReveal.alreadyReady ? 'รอผู้เล่นคนอื่น...' : 'พร้อมเล่นรอบต่อไป'}
+        </Button>
+        <span style={{ fontSize: 12, color: INK_MUTED, textAlign: 'center' }}>
+          พร้อมแล้ว {whoamiReveal.readyCount}/{whoamiReveal.totalPlayers} คน
+        </span>
+        {isHost && (
+          <Button block className="m-ghost" onClick={confirmPlayAgain}>
+            จบเกม กลับห้องรอ (หัวห้อง)
           </Button>
-          <Paragraph type="secondary" style={{ margin: 0 }}>
-            พร้อมแล้ว {whoamiReveal.readyCount}/{whoamiReveal.totalPlayers} คน
-          </Paragraph>
-          {isHost && (
-            <Button block onClick={confirmPlayAgain}>
-              จบเกม กลับห้องรอ (หัวห้อง)
-            </Button>
-          )}
-        </Space>
-      </Card>
-    </Space>
+        )}
+      </footer>
+    </div>
   );
 }

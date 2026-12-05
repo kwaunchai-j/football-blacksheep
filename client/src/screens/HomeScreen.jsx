@@ -1,25 +1,54 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Card, Input, Button, Typography, Space, Segmented, Tag, message } from 'antd';
-import { PlusCircleOutlined, LoginOutlined, LogoutOutlined, PlayCircleOutlined } from '@ant-design/icons';
-import { useGameActions, useGameState } from '../GameContext';
+import { useEffect, useRef, useState } from 'react';
+import { Input, Button, Segmented, message } from 'antd';
+import { useGameActions, useGameState } from '../gameContexts';
 import { fetchAuthConfig, loginWithGoogle, renderGoogleButton } from '../auth';
-import {
-  fetchAdConfig,
-  requestAdTicket,
-  claimAdReward,
-  requestGuestRoomTicket,
-  claimGuestRoomPass,
-} from '../wallet';
+import { fetchAdConfig, requestAdTicket, claimAdReward, rewardedAdsAvailable } from '../wallet';
 import RewardedAdModal from '../components/RewardedAdModal';
-import { generateGuestNickname } from '../socket';
-import { NEON_GOLD, NEON_GREEN, NEON_BLUE, NEON_PINK } from '../theme';
+import PlayerAvatar from '../components/PlayerAvatar';
+import ProfileCustomizeModal from '../components/ProfileCustomizeModal';
+import CoinHistoryModal from '../components/CoinHistoryModal';
+import ShopModal from '../components/ShopModal';
+import { BottomNav, SectionTitle } from '../components/mobile';
+import { ACCENT, HIGHLIGHT, INFO, PLUM, INK, INK_MUTED, INK_SUBTLE, ON_SOLID } from '../theme';
 
-const { Title, Paragraph, Text } = Typography;
+// คำอธิบายสั้นตามดีไซน์ mobile — การ์ดต้องอ่านจบในสายตาเดียว ไม่ใช่ย่อหน้า
+// "ทายนักเตะบนหัว" ต่างจากสามโหมดบน: เล่นบนเครื่องเดียว ไม่มีห้อง → การ์ดนี้เปิดหน้าตั้งค่าของเกมเลย (opens) ไม่ได้เลือกโหมดของห้อง
+const MODE_ICONS = {
+  blacksheep: (
+    <g fill="none" strokeWidth="2" strokeLinejoin="round">
+      <path d="M8 20a4 4 0 0 1-1-7.6A4.5 4.5 0 0 1 15 9a4.5 4.5 0 0 1 8 2 4 4 0 0 1 1 8" />
+      <path d="M10 20v5M21 20v5" />
+      <ellipse cx="25" cy="15" rx="3" ry="3.5" fill="currentColor" />
+    </g>
+  ),
+  quiz: (
+    <g fill="none" strokeWidth="1.8" strokeLinejoin="round" transform="scale(1.33)">
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7l4 3-1.5 4.5h-5L8 10z" />
+      <path d="M12 3v4M21 10l-5 0M16.5 19l-2-4.5M7.5 19l2-4.5M3 10h5" />
+    </g>
+  ),
+  whoami: (
+    <g fill="none" strokeWidth="1.8" strokeLinecap="round" transform="scale(1.33)">
+      <circle cx="12" cy="9" r="4" />
+      <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+      <path d="M10.5 8.5h.01M13.5 8.5h.01" />
+    </g>
+  ),
+  headsup: (
+    <g fill="none" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" transform="scale(1.33)">
+      <circle cx="12" cy="15" r="5.5" />
+      <rect x="7" y="2.5" width="10" height="6" rx="1.5" />
+      <path d="M12 8.5v1" />
+    </g>
+  ),
+};
 
 const GAME_MODES = [
-  { value: 'blacksheep', emoji: '🐑', label: 'แกะดำฟุตบอล', desc: 'ใบ้คำ แล้วจับให้ได้ว่าใครไม่เหมือนคนอื่น', color: NEON_GREEN },
-  { value: 'quiz', emoji: '⚽', label: 'ทายคำถามฟุตบอล', desc: 'ตอบคำถามฟุตบอลแข่งกับเพื่อน ใครตอบถูกเร็วได้แต้มเยอะกว่า', color: NEON_BLUE },
-  { value: 'whoami', emoji: '🕵️', label: 'ใครคือใคร', desc: 'ทุกคนเห็นตัวตนคุณ ยกเว้นตัวคุณเอง ถามคำถาม yes/no ไขให้ได้ว่าคุณคือใคร', color: NEON_PINK },
+  { value: 'blacksheep', label: 'แกะดำ', desc: 'ใบ้คำ แล้วจับคนที่ไม่เหมือนใคร · 3–12 คน', tint: ACCENT },
+  { value: 'quiz', label: 'ทายคำถามฟุตบอล', desc: 'ตอบเร็วและถูก ได้แต้มเยอะ · 3–12 คน', tint: INFO },
+  { value: 'whoami', label: 'ใครคือใคร', desc: 'ทุกคนเห็นตัวตนคุณ ยกเว้นคุณ · 3–12 คน', tint: PLUM },
+  { value: 'headsup', label: 'ทายนักเตะบนหัว', desc: 'แปะมือถือที่หน้าผาก ให้เพื่อนใบ้ · 2+ คน', tint: HIGHLIGHT, opens: true, isNew: true },
 ];
 
 // ปุ่ม Google Sign-In — ใช้ร่วมกันทั้งแท็บสร้างห้องและแจ้งเตือนตอนล็อกอินอยู่แล้ว
@@ -50,72 +79,110 @@ function GoogleSignInButton() {
   return <div ref={containerRef} />;
 }
 
-// ตัวเลือกโหมด + จำนวนรอบใบ้ ใช้ร่วมกันทั้งทางของสมาชิกและทางของ guest
-function RoomOptions({ gameMode, setGameMode, clueRounds, setClueRounds }) {
+// การ์ดเลือกโหมดหนึ่งใบ — เป็น <button> จริง ไม่ใช่ div ที่ผูก onClick ไว้เฉยๆ
+// (คีย์บอร์ดกดได้ และสถานะ "เลือกอยู่" บอกผ่าน aria-pressed ไม่ใช่แค่สี)
+function GameModeCard({ mode, selected, onSelect }) {
   return (
-    <>
-      <Text style={{ color: 'rgba(255,255,255,0.7)' }}>เลือกโหมดเกม</Text>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
-        {GAME_MODES.map((m) => {
-          const selected = gameMode === m.value;
-          return (
-            <div
-              key={m.value}
-              className="selectable-card"
-              onClick={() => setGameMode(m.value)}
-              style={{
-                cursor: 'pointer',
-                borderRadius: 14,
-                padding: '14px 10px',
-                textAlign: 'center',
-                border: `2px solid ${selected ? m.color : 'rgba(255,255,255,0.12)'}`,
-                background: selected ? `${m.color}22` : 'rgba(255,255,255,0.03)',
-                boxShadow: selected ? `0 0 20px -4px ${m.color}` : 'none',
-              }}
-            >
-              <div style={{ fontSize: 28 }}>{m.emoji}</div>
-              <div style={{ fontWeight: 700, color: '#fff', marginTop: 4 }}>{m.label}</div>
-              <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.6)', marginTop: 4 }}>{m.desc}</div>
-            </div>
-          );
-        })}
-      </div>
-
-      {gameMode === 'blacksheep' && (
-        <>
-          <Text style={{ color: 'rgba(255,255,255,0.7)' }}>จำนวนรอบใบ้ (ก่อนเปิดโหวต)</Text>
-          <Segmented
-            block
-            value={clueRounds}
-            onChange={setClueRounds}
-            options={[
-              { label: '3 รอบ', value: 3 },
-              { label: '5 รอบ', value: 5 },
-              { label: '7 รอบ', value: 7 },
-            ]}
-          />
-        </>
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onSelect}
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'flex-start',
+        gap: 8,
+        minHeight: 132,
+        padding: 14,
+        borderRadius: 18,
+        border: `2px solid ${selected ? ACCENT : 'transparent'}`,
+        background: 'var(--surface)',
+        color: INK,
+        font: 'inherit',
+        textAlign: 'left',
+        cursor: 'pointer',
+        position: 'relative',
+      }}
+    >
+      {mode.isNew && (
+        <span style={{ position: 'absolute', top: 12, right: 12, fontSize: 10, fontWeight: 600, background: HIGHLIGHT, color: ON_SOLID, padding: '0 6px', borderRadius: 6, lineHeight: '16px' }}>
+          ใหม่
+        </span>
       )}
-    </>
+      <div style={{ width: 40, height: 40, borderRadius: 12, background: 'var(--surface-alt)', display: 'grid', placeItems: 'center', color: mode.tint }}>
+        <svg width="24" height="24" viewBox="0 0 32 32" stroke="currentColor" aria-hidden="true">
+          {MODE_ICONS[mode.value]}
+        </svg>
+      </div>
+      <span style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.25 }}>{mode.label}</span>
+      <span style={{ fontSize: 12, color: INK_MUTED, lineHeight: 1.35 }}>{mode.desc}</span>
+    </button>
+  );
+}
+
+// ส่วนหัวหน้าแรก: สมาชิก = อวาตาร์จริง (<PlayerAvatar> ตัวเดียวกับในเกม) + ชื่อ + ยอดเหรียญ · guest = ชื่อแอป
+function HomeHeader({ user, onProfile, onHistory }) {
+  if (!user) {
+    return (
+      <header className="m-header">
+        <span style={{ fontSize: 12, color: INK_MUTED }}>เล่นเป็น guest</span>
+        <div style={{ fontSize: 16, fontWeight: 600 }}>ยินดีต้อนรับ</div>
+      </header>
+    );
+  }
+  return (
+    <header className="m-header" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+      <button
+        type="button"
+        onClick={onProfile}
+        aria-label="ปรับแต่งโปรไฟล์"
+        style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, padding: 0, border: 0, background: 'none', color: INK, font: 'inherit', textAlign: 'left', cursor: 'pointer' }}
+      >
+        <PlayerAvatar name={user.publicName || user.displayName} avatar={user.avatar} size={40} />
+        <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+          <span style={{ fontSize: 12, color: INK_MUTED, lineHeight: 1.2 }}>สวัสดี</span>
+          <span style={{ fontSize: 16, fontWeight: 600, lineHeight: 1.3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {user.publicName || user.displayName}
+          </span>
+        </span>
+      </button>
+      {/* กดที่ยอดเหรียญ = เปิดประวัติเหรียญ (design.md §3.10) */}
+      <button
+        type="button"
+        onClick={onHistory}
+        aria-label={`เหรียญ ${user.coins} ดูประวัติเหรียญ`}
+        style={{ display: 'flex', alignItems: 'center', gap: 6, height: 40, padding: '0 14px', borderRadius: 20, border: '1px solid var(--border)', background: 'var(--surface)', color: INK, font: 'inherit', fontSize: 15, fontWeight: 600, cursor: 'pointer', flex: '0 0 auto' }}
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={HIGHLIGHT} strokeWidth="2" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v10M9.5 9.5h4a1.5 1.5 0 0 1 0 3h-3a1.5 1.5 0 0 0 0 3h4" />
+        </svg>
+        {user.coins}
+        <span style={{ color: INK_MUTED, fontWeight: 400 }}>›</span>
+      </button>
+    </header>
   );
 }
 
 export default function HomeScreen() {
-  const { createRoom, joinRoom, setCoins, setGuestRoomPass } = useGameActions();
-  const { user, authChecked, guestRoomPass, pid } = useGameState();
-  const [tab, setTab] = useState('create');
+  const { createRoom, joinRoom, setCoins, joinQueue, goLeaderboard, goHeadsUp } = useGameActions();
+  const { user, authChecked } = useGameState();
   const [gameMode, setGameMode] = useState('blacksheep');
   const [clueRounds, setClueRounds] = useState(3);
-  const [createNickname, setCreateNickname] = useState('');
+  // 'standard' ฟรี · 'hard' หัวห้องจ่าย 2 เหรียญตอนเริ่มเกม (หรือมีสิทธิ์ถาวร) — guest เลือกไม่ได้ (ไม่มีกระเป๋าเหรียญ)
+  const [difficulty, setDifficulty] = useState('standard');
+  const [joining, setJoining] = useState(false); // แสดงช่องใส่รหัสห้องหรือยัง
   const [joinCode, setJoinCode] = useState('');
-  const [joinNickname, setJoinNickname] = useState('');
-  const [guestNickname, setGuestNickname] = useState(generateGuestNickname);
   const [adConfig, setAdConfig] = useState(null);
-  const [adPurpose, setAdPurpose] = useState(null); // null | 'coins' | 'guest-room'
+  const [watchingAd, setWatchingAd] = useState(false); // กล่องโฆษณาแลกเหรียญของสมาชิกเปิดอยู่ไหม
+  const [customizing, setCustomizing] = useState(false);
+  const [showingHistory, setShowingHistory] = useState(false);
+  const [shopping, setShopping] = useState(false);
+  const signInRef = useRef(null);
 
-  useEffect(() => {
-    if (user) setCreateNickname((prev) => prev || user.displayName);
-  }, [user]);
+  // ชื่อในห้องไม่มีให้พิมพ์อีกแล้ว (design.md PN-12 · เคาะ 2026-09-12 รอบสอง) — server กำหนดเอง:
+  // สมาชิกใช้ชื่อสาธารณะ (publicName) เสมอ · guest ได้ guest<เลข> ตอนเข้าห้อง
+  // ปิดช่องเลี่ยงกฎห้ามซ้ำในห้อง และคนอื่นเห็นชื่อเดียวกับบนตารางคะแนน
 
   useEffect(() => {
     fetchAdConfig()
@@ -123,226 +190,185 @@ export default function HomeScreen() {
       .catch(() => setAdConfig(null));
   }, []);
 
-  // provider = null แปลว่าปิดระบบโฆษณาไว้ ต้องซ่อนทุกปุ่มที่พาไปทางตัน
-  const adsAvailable = Boolean(adConfig?.provider);
-
-  const requestTicket = useCallback(
-    () => (adPurpose === 'coins' ? requestAdTicket() : requestGuestRoomTicket(pid)),
-    [adPurpose, pid]
-  );
-
-  const claimTicket = useCallback(
-    (ticket) => (adPurpose === 'coins' ? claimAdReward(ticket) : claimGuestRoomPass(pid, ticket)),
-    [adPurpose, pid]
-  );
+  // /api/ads/config ตอบ { rewarded, display } เสมอ (DA-4) — หน้านี้สนใจแค่ rewarded (ปุ่มดูโฆษณาแลกเหรียญของสมาชิก)
+  // สวิตช์ปิดหรือไม่มี provider = ซ่อนปุ่มดูโฆษณาทั้งหมด ไม่ใช่วาดแล้วกดไม่ได้ (design.md AD-2)
+  const rewardedConfig = adConfig?.rewarded ?? null;
+  const adsAvailable = rewardedAdsAvailable(rewardedConfig);
 
   const handleAdSuccess = (result) => {
-    if (adPurpose === 'coins') {
-      setCoins(result.balance);
-      message.success(`ได้รับ ${result.coins} เหรียญ (คงเหลือ ${result.balance})`);
-    } else {
-      setGuestRoomPass(result.pass);
-      message.success('ได้สิทธิ์สร้างห้องแล้ว กดสร้างห้องได้เลย');
-    }
-    setAdPurpose(null);
+    setCoins(result.balance);
+    message.success(`ได้รับ ${result.coins} เหรียญ (คงเหลือ ${result.balance})`);
+    setWatchingAd(false);
   };
 
+  // สร้างห้องฟรีสำหรับทุกคน (เคาะ 2026-09-12) — ไม่มีโฆษณาหรือการล็อกอินคั่นกลาง
   const handleCreate = () => {
-    const nickname = createNickname.trim();
-    if (!nickname) return;
-    createRoom(nickname, gameMode, gameMode === 'blacksheep' ? clueRounds : undefined);
-  };
-
-  // guest ไม่พิมพ์ชื่อเอง — ใช้ชื่อที่ระบบสุ่มให้ (กติกาเดียวกับตอนเข้าร่วมห้อง)
-  const handleGuestCreate = () => {
-    createRoom(guestNickname, gameMode, gameMode === 'blacksheep' ? clueRounds : undefined);
+    createRoom(gameMode, gameMode === 'blacksheep' ? clueRounds : undefined, user ? difficulty : 'standard');
   };
 
   const handleJoin = () => {
     const code = joinCode.trim().toUpperCase();
-    const nickname = user ? joinNickname.trim() : guestNickname;
-    if (!code || !nickname) return;
-    joinRoom(code, nickname);
+    if (!code) return;
+    joinRoom(code);
   };
 
-  return (
-    <Space direction="vertical" size={18} style={{ width: '100%' }}>
-      <div style={{ textAlign: 'center', padding: '8px 0 4px' }}>
-        <Title level={2} style={{ color: '#fff', marginBottom: 4, textShadow: `0 0 22px rgba(57,255,136,0.4)` }}>
-          🐑 ใครคือแกะดำ?
-        </Title>
-        <Paragraph style={{ color: 'rgba(255,255,255,0.65)', margin: 0 }}>
-          เกมปาร์ตี้ทายใจ 3-12 คน ใบ้กันสั้นๆ แล้วจับให้ได้ว่าใครไม่เหมือนคนอื่น
-        </Paragraph>
-      </div>
+  // ร้านค้า/โปรไฟล์ต้องมีบัญชี — guest พาไปที่ปุ่ม Google แทนที่จะเปิดกล่องที่ใช้ไม่ได้
+  const openMemberOnly = (open) => {
+    if (user) {
+      open();
+      return;
+    }
+    message.info('เข้าสู่ระบบด้วย Google ก่อนจึงจะใช้ส่วนนี้ได้');
+    signInRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
 
-      {/* แสดงเฉพาะตอนล็อกอินอยู่ — ปุ่ม Google สำหรับคนที่ยังไม่ล็อกอินอยู่ในแท็บ "สร้างห้อง" อยู่แล้ว
-          (ไม่ซ้ำปุ่มที่นี่ ไม่งั้น google.accounts.id.initialize() จะถูกเรียกซ้อนกันสองจุด) */}
-      {authChecked && user && (
-        <Card className="glow-card accent-gold" size="small">
-          <Space align="center" style={{ width: '100%', justifyContent: 'space-between' }} wrap>
-            <Text style={{ color: '#fff' }}>
-              👋 {user.displayName} <Tag color="gold">{user.coins} เหรียญ</Tag>
-            </Text>
-            <Space size={8}>
-              {adsAvailable && (
-                <Button
-                  size="small"
-                  icon={<PlayCircleOutlined />}
-                  onClick={() => setAdPurpose('coins')}
-                  style={{ borderColor: NEON_GOLD, color: NEON_GOLD }}
-                >
-                  ดูโฆษณา +{adConfig.coins}
-                </Button>
-              )}
-              <GameActionsLogout />
-            </Space>
-          </Space>
-        </Card>
+  const queueDisabled = !user || (user.coins ?? 0) < 2;
+
+  return (
+    <div className="m-screen">
+      {authChecked && (
+        <HomeHeader user={user} onProfile={() => setCustomizing(true)} onHistory={() => setShowingHistory(true)} />
       )}
 
-      <Card className="glow-card accent-green">
-        <Segmented
-          block
-          size="large"
-          value={tab}
-          onChange={setTab}
-          options={[
-            { label: 'สร้างห้อง', value: 'create', icon: <PlusCircleOutlined /> },
-            { label: 'เข้าร่วมห้อง', value: 'join', icon: <LoginOutlined /> },
-          ]}
-          style={{ marginBottom: 20 }}
-        />
+      <section style={{ padding: '12px 20px 4px' }}>
+        <h1 style={{ margin: 0, fontSize: 30, fontWeight: 700, lineHeight: 1.2 }}>แกะดำฟุตบอล</h1>
+        <p style={{ margin: '4px 0 0', fontSize: 15, color: INK_MUTED }}>เลือกเกม แล้วชวนเพื่อนมาเล่นกัน</p>
+      </section>
 
-        {tab === 'create' ? (
-          !authChecked ? (
-            // รอเช็ค /api/auth/me ให้จบก่อน — กันจอกระพริบ "ต้องเข้าสู่ระบบก่อน" ให้คนที่ล็อกอินค้างอยู่แล้วเห็นแวบนึงทุกครั้ง
-            <div style={{ padding: '24px 0' }} />
-          ) : !user ? (
-            <Space direction="vertical" style={{ width: '100%' }} size={12}>
-              <RoomOptions
-                gameMode={gameMode}
-                setGameMode={setGameMode}
-                clueRounds={clueRounds}
-                setClueRounds={setClueRounds}
-              />
+      <div className="m-body">
+        <SectionTitle>เลือกเกม</SectionTitle>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+          {GAME_MODES.map((m) => (
+            <GameModeCard key={m.value} mode={m} selected={!m.opens && gameMode === m.value} onSelect={() => (m.opens ? goHeadsUp() : setGameMode(m.value))} />
+          ))}
+        </div>
 
-              <Space align="center" style={{ width: '100%', justifyContent: 'space-between' }}>
-                <Text style={{ color: 'rgba(255,255,255,0.7)' }}>
-                  สร้างในชื่อ <Text strong style={{ color: NEON_GOLD }}>{guestNickname}</Text>
-                </Text>
-                <Button size="small" onClick={() => setGuestNickname(generateGuestNickname())}>
-                  สุ่มชื่อใหม่
-                </Button>
-              </Space>
-
-              {!adsAvailable ? (
-                <Text style={{ color: 'rgba(255,255,255,0.7)', textAlign: 'center' }}>
-                  ตอนนี้ต้องเข้าสู่ระบบด้วย Google ก่อนถึงจะสร้างห้องได้ (เข้าร่วมห้องคนอื่นได้ฟรีโดยไม่ต้องล็อกอิน)
-                </Text>
-              ) : guestRoomPass ? (
-                <Button type="primary" size="large" block onClick={handleGuestCreate} style={{ color: '#04140a' }}>
-                  สร้างห้องใหม่ (ใช้สิทธิ์จากโฆษณา)
-                </Button>
-              ) : (
-                <Button
-                  size="large"
-                  block
-                  icon={<PlayCircleOutlined />}
-                  onClick={() => setAdPurpose('guest-room')}
-                  style={{ borderColor: NEON_GOLD, color: NEON_GOLD }}
-                >
-                  ดูโฆษณา 1 คลิป เพื่อสร้างห้องฟรี
-                </Button>
-              )}
-
-              <Space direction="vertical" size={8} style={{ width: '100%', alignItems: 'center', paddingTop: 4 }}>
-                <Text style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12, textAlign: 'center' }}>
-                  หรือเข้าสู่ระบบด้วย Google เพื่อใช้เหรียญสร้างห้อง เก็บสถิติ และขึ้นกระดานผู้นำ
-                </Text>
-                <GoogleSignInButton />
-              </Space>
-            </Space>
-          ) : (
-            <Space direction="vertical" style={{ width: '100%' }} size={12}>
-              <RoomOptions
-                gameMode={gameMode}
-                setGameMode={setGameMode}
-                clueRounds={clueRounds}
-                setClueRounds={setClueRounds}
-              />
-
-              <Input
-                size="large"
-                placeholder="ชื่อเล่นของคุณ"
-                maxLength={20}
-                value={createNickname}
-                onChange={(e) => setCreateNickname(e.target.value)}
-                onPressEnter={handleCreate}
-              />
-              <Button type="primary" size="large" block onClick={handleCreate} style={{ color: '#04140a' }}>
-                สร้างห้องใหม่
-              </Button>
-            </Space>
-          )
-        ) : (
-          <Space direction="vertical" style={{ width: '100%' }} size={12}>
-            <Input
+        {gameMode === 'blacksheep' && (
+          <>
+            <div style={{ height: 6 }} />
+            <SectionTitle>จำนวนรอบใบ้ (ก่อนเปิดโหวต)</SectionTitle>
+            <Segmented
+              block
               size="large"
+              value={clueRounds}
+              onChange={setClueRounds}
+              options={[
+                { label: '3 รอบ', value: 3 },
+                { label: '5 รอบ', value: 5 },
+                { label: '7 รอบ', value: 7 },
+              ]}
+            />
+          </>
+        )}
+
+        {/* ระดับความยาก — requirement.md F-10: มาตรฐานฟรีตลอดไป · ยาก 2 เหรียญ/เกม หรือ 100 ปลดถาวร */}
+        {authChecked && user && (
+          <>
+            <div style={{ height: 6 }} />
+            <SectionTitle>ระดับความยาก</SectionTitle>
+            <Segmented
+              block
+              size="large"
+              value={difficulty}
+              onChange={setDifficulty}
+              options={[
+                { label: 'มาตรฐาน (ฟรี)', value: 'standard' },
+                { label: 'ยาก · 2 เหรียญ/เกม', value: 'hard' },
+              ]}
+            />
+          </>
+        )}
+
+        <div style={{ height: 8 }} />
+
+        {/* คิวสุ่มหาผู้เล่น (requirement.md F-11) — สมาชิกเท่านั้นโดยเจตนา: คิวเป็นเหตุให้สมัคร · guest เห็นแต่กดไม่ได้ (T-1106) */}
+        {authChecked && (
+          <>
+            <Button type="primary" block className="m-cta" disabled={queueDisabled} onClick={joinQueue}>
+              {user && (user.coins ?? 0) < 2 ? 'เหรียญไม่พอ (ต้องมี 2)' : 'สุ่มหาผู้เล่น · 2 เหรียญ'}
+            </Button>
+            <p style={{ margin: 0, fontSize: 12, color: INK_MUTED, textAlign: 'center', lineHeight: 1.4 }}>
+              {user
+                ? 'ครบ 3 คนเกมเริ่มทันที (แกะดำ ระดับมาตรฐาน) · หักเหรียญตอนเกมเริ่มจริง รอคิวฟรี'
+                : 'เข้าสู่ระบบด้วย Google เพื่อใช้คิว — guest สร้างห้องหรือใส่รหัสห้องได้ตามปกติ'}
+            </p>
+          </>
+        )}
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+          <Button block className="m-secondary" onClick={handleCreate}>
+            สร้างห้อง
+          </Button>
+          <Button block className="m-secondary" aria-expanded={joining} onClick={() => setJoining((v) => !v)}>
+            ใส่รหัสห้อง
+          </Button>
+        </div>
+
+        {joining && (
+          <div className="m-input-row">
+            <Input
               placeholder="รหัสห้อง 5 ตัวอักษร"
+              aria-label="รหัสห้อง"
               maxLength={5}
+              autoFocus
               style={{ textTransform: 'uppercase', letterSpacing: 3, fontWeight: 700 }}
               value={joinCode}
               onChange={(e) => setJoinCode(e.target.value)}
+              onPressEnter={handleJoin}
             />
-            {user ? (
-              <Input
-                size="large"
-                placeholder="ชื่อเล่นของคุณ"
-                maxLength={20}
-                value={joinNickname}
-                onChange={(e) => setJoinNickname(e.target.value)}
-                onPressEnter={handleJoin}
-              />
-            ) : (
-              <Space align="center" style={{ width: '100%', justifyContent: 'space-between' }}>
-                <Text style={{ color: 'rgba(255,255,255,0.7)' }}>
-                  เข้าร่วมแบบไม่ล็อกอินในชื่อ <Text strong style={{ color: NEON_GOLD }}>{guestNickname}</Text>
-                </Text>
-                <Button size="small" onClick={() => setGuestNickname(generateGuestNickname())}>
-                  สุ่มชื่อใหม่
-                </Button>
-              </Space>
-            )}
-            <Button
-              size="large"
-              block
-              onClick={handleJoin}
-              style={{ borderColor: NEON_GOLD, color: NEON_GOLD }}
-            >
-              เข้าร่วมห้อง
+            <Button type="primary" className="m-send" aria-label="เข้าร่วมห้อง" disabled={!joinCode.trim()} onClick={handleJoin}>
+              เข้า
             </Button>
-          </Space>
+          </div>
         )}
-      </Card>
+
+        <p style={{ margin: 0, fontSize: 12, color: INK_SUBTLE, textAlign: 'center' }}>
+          {user ? (
+            <>เล่นในชื่อ <strong style={{ color: INK }}>{user.publicName}</strong> (เปลี่ยนได้ที่โปรไฟล์)</>
+          ) : (
+            'คุณจะได้ชื่อ guest ตามด้วยตัวเลขตอนเข้าห้อง'
+          )}
+        </p>
+
+        {authChecked && user && adsAvailable && (
+          <Button block className="m-secondary" onClick={() => setWatchingAd(true)}>
+            ดูโฆษณา +{rewardedConfig.coins} เหรียญ
+          </Button>
+        )}
+
+        {/* ปุ่ม Google วาดที่เดียวในหน้านี้ — google.accounts.id.initialize() ห้ามถูกเรียกซ้อนกันสองจุด */}
+        {authChecked && !user && (
+          <div ref={signInRef} className="m-card" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontSize: 12, color: INK_SUBTLE, textAlign: 'center' }}>
+              เข้าสู่ระบบด้วย Google เพื่อเก็บสถิติ ตั้งชื่อเอง ใช้ร้านค้า และขึ้นกระดานผู้นำ
+            </span>
+            <GoogleSignInButton />
+          </div>
+        )}
+      </div>
+
+      <BottomNav
+        active="home"
+        onHome={() => {}}
+        onRank={goLeaderboard}
+        onShop={() => openMemberOnly(() => setShopping(true))}
+        onProfile={() => openMemberOnly(() => setCustomizing(true))}
+      />
 
       <RewardedAdModal
-        open={adPurpose !== null}
-        purpose={adPurpose}
-        onCancel={() => setAdPurpose(null)}
+        open={watchingAd}
+        onCancel={() => setWatchingAd(false)}
         onSuccess={handleAdSuccess}
-        requestTicket={requestTicket}
-        claimReward={claimTicket}
+        requestTicket={requestAdTicket}
+        claimReward={claimAdReward}
       />
-    </Space>
-  );
-}
-
-function GameActionsLogout() {
-  const { logout } = useGameActions();
-  return (
-    <Button size="small" icon={<LogoutOutlined />} onClick={logout}>
-      ออกจากระบบ
-    </Button>
+      {user && (
+        <>
+          <ProfileCustomizeModal open={customizing} onClose={() => setCustomizing(false)} />
+          <CoinHistoryModal open={showingHistory} onClose={() => setShowingHistory(false)} />
+          <ShopModal open={shopping} onClose={() => setShopping(false)} />
+        </>
+      )}
+    </div>
   );
 }

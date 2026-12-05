@@ -37,6 +37,8 @@ CREATE TABLE IF NOT EXISTS coin_transactions (
   user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   amount INT NOT NULL CHECK (amount <> 0),
   balance_after INT NOT NULL CHECK (balance_after >= 0),
+  -- 'room_create' / 'refund' เลิกใช้เมื่อ 2026-09-12 (สร้างห้องฟรี ไม่มีอะไรให้คืน) แต่ห้ามถอดออกจาก CHECK:
+  -- แถวเก่าในฐาน dev ยังมีค่านี้อยู่ และการถอดค่าที่มีแถวใช้อยู่ทำให้ ALTER ล้ม — ปล่อยเป็นค่าที่ไม่มีใครเขียนใหม่
   reason TEXT NOT NULL CHECK (reason IN
     ('signup_bonus', 'topup', 'ad_reward', 'room_create', 'refund', 'admin_adjust')),
   -- ตัวอ้างอิงฝั่งต้นทาง: payment id / ตั๋วโฆษณา / โค้ดห้อง — ใช้กันบันทึกซ้ำด้วย
@@ -78,7 +80,7 @@ CREATE TABLE IF NOT EXISTS ad_reward_tickets (
   id BIGSERIAL PRIMARY KEY,
   ticket TEXT NOT NULL UNIQUE,
   user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  provider TEXT NOT NULL,  -- 'gam' (Google Ad Manager) | 'mock' (โหมดทดสอบ)
+  provider TEXT NOT NULL,  -- 'gam' (Google Ad Manager) | 'mock' (โหมดทดสอบ) | 'adsense' (รับได้ถ้าเปิดกลับ — ไม่มี CHECK จึงไม่ต้อง migration) · ทั้งเส้นปิดด้วย ADS_REWARDED_ENABLED ตั้งแต่ 2026-09-12
   coins INT NOT NULL CHECK (coins > 0),
   status TEXT NOT NULL DEFAULT 'issued' CHECK (status IN ('issued', 'rewarded', 'rejected')),
   issued_at TIMESTAMPTZ NOT NULL DEFAULT now(),

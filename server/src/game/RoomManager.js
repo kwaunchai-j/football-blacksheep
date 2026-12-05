@@ -2,6 +2,7 @@ const Room = require('./Room');
 const { getMode } = require('./modes');
 const { generateRoomCode, generateSecretToken, safeCompare } = require('./random');
 const { GameError, NotFoundError } = require('../shared/errors');
+const { parseDifficulty } = require('./hardMode');
 const {
   ROOM_STATUS,
   ROOM_MODES,
@@ -41,7 +42,7 @@ class RoomManager {
   // ---------- สมาชิกในห้อง ----------
 
   // คืน { room, rejoinToken } — rejoinToken ต้องส่งให้เจ้าตัวคนเดียวเท่านั้น ห้าม broadcast
-  createRoom({ pid, socketId, nickname, userId, mode, clueRounds }) {
+  createRoom({ pid, socketId, nickname, userId, avatar, mode, clueRounds, difficulty }) {
     let code;
     do {
       code = generateRoomCode();
@@ -55,14 +56,16 @@ class RoomManager {
       hostSocketId: socketId,
       hostRejoinToken: rejoinToken,
       hostUserId: userId,
+      hostAvatar: avatar,
       mode: ROOM_MODES.includes(mode) ? mode : 'blacksheep',
       initialClueRounds: clampClueRounds(clueRounds),
+      difficulty: parseDifficulty(difficulty),
     });
     this.rooms.set(code, room);
     return { room, rejoinToken };
   }
 
-  joinRoom({ code, pid, socketId, nickname, userId }) {
+  joinRoom({ code, pid, socketId, nickname, userId, avatar }) {
     const room = this.requireRoom(code);
     if (room.status !== ROOM_STATUS.LOBBY) throw new GameError('เกมเริ่มไปแล้ว กรุณารอรอบถัดไป');
     if (room.has(pid)) throw new GameError('คุณอยู่ในห้องนี้อยู่แล้ว');
@@ -77,7 +80,7 @@ class RoomManager {
     if (nameTaken) throw new GameError('ชื่อนี้มีคนใช้ในห้องแล้ว');
 
     const rejoinToken = generateSecretToken();
-    room.players.set(pid, { nickname, rejoinToken, userId });
+    room.players.set(pid, { nickname, rejoinToken, userId, avatar: avatar || null });
     room.connections.set(pid, socketId);
     return { room, rejoinToken };
   }
@@ -115,16 +118,7 @@ class RoomManager {
 
     if (room.playerCount() === 0) {
       this.rooms.delete(room.code);
-      // roundNumber === 0 = ไม่มีใครเริ่มเกมสักรอบเลยตลอดอายุห้องนี้ (ค่านี้ไม่ถูกล้างระหว่างรอบ
-      // ดู Room.resetRoundState) — ห้องถูกทิ้งทั้งที่ยังไม่ถูกใช้งาน คืนเหรียญที่หักตอนสร้างห้องให้คนสร้าง
-      return {
-        room: null,
-        deleted: true,
-        removedPlayer,
-        refundEligible: room.roundNumber === 0,
-        creatorUserId: room.creatorUserId,
-        creatorPid: room.creatorPid,
-      };
+      return { room: null, deleted: true, removedPlayer };
     }
 
     if (room.hostId === pid) {

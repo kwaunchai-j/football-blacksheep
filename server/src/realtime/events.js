@@ -9,6 +9,11 @@ const CLIENT_EVENTS = {
   LEAVE_ROOM: 'leaveRoom',
   DISCONNECT: 'disconnect',
   START_ROUND: 'startRound',
+  // รายงานผู้เล่นในห้องเดียวกัน — guest กดได้ (design.md MD-5) · ผลคือ log ให้คนดู ไม่มีอะไรอัตโนมัติ (MD-6)
+  REPORT_PLAYER: 'reportPlayer',
+  // คิวสุ่มหาผู้เล่น (design.md §3.11) — สมาชิกเท่านั้น
+  JOIN_QUEUE: 'joinQueue',
+  LEAVE_QUEUE: 'leaveQueue',
   READY_FOR_NEXT_ROUND: 'readyForNextRound',
   PLAY_AGAIN: 'playAgain',
   // โหมดแกะดำ
@@ -35,7 +40,15 @@ const SERVER_EVENTS = {
   ROUND_ABORTED: 'roundAborted',
   BACK_TO_LOBBY: 'backToLobby',
   READY_PROGRESS: 'readyProgress',
-  GUEST_PASS_RESTORED: 'guestPassRestored',
+  // หัวห้องถูกหักค่าเข้าโหมด hard ตอนเกมเริ่ม — ส่งให้หัวห้องคนเดียว
+  HARD_MODE_CHARGED: 'hardModeCharged',
+  // ตอบกลับผู้รายงานคนเดียว — ข้อความต้องไม่สัญญาว่าจะมีการลงโทษ (design.md R-13)
+  PLAYER_REPORTED: 'playerReported',
+  // คิวสุ่มหาผู้เล่น
+  QUEUE_UPDATE: 'queueUpdate', // สถานะรอ (ส่งให้คนในคิวแต่ละคน)
+  QUEUE_LEFT: 'queueLeft',
+  MATCH_FOUND: 'matchFound', // จับคู่ได้ + หักค่าเข้าแล้ว + เกมกำลังเริ่ม (payload เหมือน roomJoined + matchmade/balance)
+  MATCH_FAILED: 'matchFailed', // จับคู่แล้วเริ่มไม่ได้ (คนหลุด/เหรียญไม่พอ) — ไม่มีใครถูกหัก
   // โหมดแกะดำ
   GAME_STARTED: 'gameStarted',
   CLUE_SUBMITTED: 'clueSubmitted',
@@ -53,6 +66,8 @@ const SERVER_EVENTS = {
   WHOAMI_ROUND_STARTED: 'whoamiRoundStarted',
   WHOAMI_TURN_UPDATE: 'whoamiTurnUpdate',
   WHOAMI_REVEAL: 'whoamiReveal',
+  // ยอดเหรียญเปลี่ยน (เหรียญจากโฆษณา rewarded ผ่าน SSV · AD-3) — ส่งเข้า room user:<id> ของเจ้าของคนเดียว payload { balance, coins }
+  WALLET_UPDATED: 'walletUpdated',
 };
 
 module.exports = { CLIENT_EVENTS, SERVER_EVENTS };

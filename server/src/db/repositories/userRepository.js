@@ -1,19 +1,66 @@
 const { query } = require('../pool');
+const { ConflictError } = require('../../shared/errors');
 
-// คอลัมน์ที่ปลอดภัยจะส่งออกไปนอก server ได้ — ห้ามมี google_id ติดไปเด็ดขาด (ผูกกับบัญชี Google จริงของผู้ใช้)
-const PUBLIC_COLUMNS = 'id, email, display_name, coin_balance, token_version, is_active, created_at';
+// คอลัมน์ที่ปลอดภัยจะส่งออกไปนอก server ได้ — ห้ามมี google_id / apple_id / guest_device_hash ติดไปเด็ดขาด (ผูกกับบัญชีจริงของผู้ใช้)
+// แทนที่จะดึงตัว id ออกมา ดึงแค่ "มีหรือไม่มี" (has_google / has_apple) ไว้ให้บอก provider ใน toPublicUser เท่านั้น
+// "PUBLIC" ที่นี่แปลว่า "ปลอดภัยพอที่จะออกจาก server ได้" ไม่ได้แปลว่า "เอาไปโชว์หน้าสาธารณะได้ทั้งก้อน"
+// — `email` กับ `display_name` (ชื่อจริงจาก Google) อยู่ในนี้ด้วย และทั้งคู่ต้องไม่หลุดไปหน้าที่ guest เปิดดูได้
+// ทุกเส้นทางจึงต้องกรองผ่าน `toPublicUser()` หรือ `publicAvatar()` ก่อนเสมอ ห้าม `res.json({ user })` ตรงๆ
+// email / display_name เป็น NULL ได้ตั้งแต่ 0002_mobile_app (guest ไม่มี · Apple ให้ครั้งแรกครั้งเดียวและอาจซ่อน) — ผู้อ่านต้องรับ NULL
+// account_kind: 'guest' | 'member' — **ด่านสิทธิ์ทุกด่านต้องอ่านจากคอลัมน์นี้ (ที่มาจากฐาน) ไม่ใช่จาก claim ใน token** (design.md MA-4)
+const PUBLIC_COLUMNS = `id, email, display_name, public_name, public_name_set_at, coin_balance, token_version, is_active, created_at,
+  avatar_kind, avatar_ref, equipped_frame_code, account_kind,
+  (google_id IS NOT NULL) AS has_google, (apple_id IS NOT NULL) AS has_apple`;
 
 async function findByGoogleId(googleId) {
   const { rows } = await query(`SELECT ${PUBLIC_COLUMNS} FROM users WHERE google_id = $1`, [googleId]);
   return rows[0] || null;
 }
 
+// อ้างด้วย apple_id (= claim `sub` ของ identity token) เท่านั้น — ห้ามหาด้วยอีเมลเด็ดขาด (design.md MA-9)
+async function findByAppleId(appleId) {
+  const { rows } = await query(`SELECT ${PUBLIC_COLUMNS} FROM users WHERE apple_id = $1`, [appleId]);
+  return rows[0] || null;
+}
+
+// บัญชี guest อ้างด้วย sha256 ของ device secret เท่านั้น (design.md GA-2) — ผู้เรียกส่งค่าที่ hash แล้ว ห้ามส่งค่าดิบมาถึงชั้นนี้
+async function findByGuestDeviceHash(hash) {
+  const { rows } = await query(`SELECT ${PUBLIC_COLUMNS} FROM users WHERE guest_device_hash = $1`, [hash]);
+  return rows[0] || null;
+}
+
+// แถว guest ใหม่: ไม่มี google_id/apple_id/email/display_name · ชื่อ = guest<เลขจาก SEQUENCE> (PN-10) · public_name_set_at = NULL (GA-1)
+async function createGuest(hash) {
+  const { rows } = await query(
+    `INSERT INTO users (account_kind, guest_device_hash, public_name)
+     VALUES ('guest', $1, 'guest' || nextval('guest_name_seq'))
+     RETURNING ${PUBLIC_COLUMNS}`,
+    [hash]
+  );
+  return rows[0];
+}
+
+// public_name ตั้งจาก id ที่เพิ่งได้มา จึงไม่มีทางซ้ำและไม่ต้องวนสุ่มใหม่ให้ชนกันเอง
+// ห้ามหยิบมาจาก displayName เด็ดขาด — นั่นคือชื่อ-นามสกุลจริงจาก Google และตารางคะแนนเป็นหน้าสาธารณะ
+// ไม่รับและไม่เก็บรูปจาก Google (design.md AV-2) — avatar_kind เริ่มที่ 'letter' ตาม DEFAULT ของคอลัมน์
+// email / displayName เป็น null ได้ (Google ไม่ส่งมา) — account_kind เป็น 'member' ตาม DEFAULT ของคอลัมน์
 async function createWithGoogle({ googleId, email, displayName }) {
   const { rows } = await query(
-    `INSERT INTO users (google_id, email, display_name)
-     VALUES ($1, $2, $3)
+    `INSERT INTO users (google_id, email, display_name, public_name)
+     VALUES ($1, $2, $3, 'ผู้เล่น' || nextval(pg_get_serial_sequence('users', 'id')))
      RETURNING ${PUBLIC_COLUMNS}`,
-    [googleId, email, displayName]
+    [googleId, email ?? null, displayName ?? null]
+  );
+  return rows[0];
+}
+
+// สมาชิกที่เข้าด้วย Apple — email มีแค่ตอนแรกและอาจเป็น relay · fullName ที่เก็บใน display_name ห้ามแสดงที่ไหน (F-2)
+async function createWithApple({ appleId, email, displayName }) {
+  const { rows } = await query(
+    `INSERT INTO users (apple_id, email, display_name, public_name)
+     VALUES ($1, $2, $3, 'ผู้เล่น' || nextval(pg_get_serial_sequence('users', 'id')))
+     RETURNING ${PUBLIC_COLUMNS}`,
+    [appleId, email ?? null, displayName ?? null]
   );
   return rows[0];
 }
@@ -23,13 +70,69 @@ async function findById(id) {
   return rows[0] || null;
 }
 
-// เตะ JWT เก่าทุกใบของบัญชีนี้ (ใช้ตอนกด "ออกจากระบบทุกเครื่อง")
-async function bumpTokenVersion(id) {
+// เปลี่ยนรูปโปรไฟล์ — 'letter' (ref null) หรือ 'preset' (ref = อีโมจิในลิสต์) · CHECK users_avatar_kind_check คุมค่าที่ระดับฐาน
+async function setAvatar(id, { kind, ref }) {
   const { rows } = await query(
-    'UPDATE users SET token_version = token_version + 1, updated_at = now() WHERE id = $1 RETURNING token_version',
-    [id]
+    `UPDATE users SET avatar_kind = $2, avatar_ref = $3, updated_at = now()
+      WHERE id = $1
+      RETURNING ${PUBLIC_COLUMNS}`,
+    [id, kind, ref]
   );
-  return rows[0]?.token_version ?? null;
+  return rows[0] || null;
 }
 
-module.exports = { findByGoogleId, createWithGoogle, findById, bumpTokenVersion };
+// ใส่/ถอดกรอบ — null = ไม่ใส่กรอบ · ผู้เรียกต้องเช็คก่อนว่าเป็นเจ้าของกรอบนั้นจริง
+// (FK users_equipped_frame_fk การันตีแค่ว่ากรอบมีอยู่จริง ไม่ได้การันตีว่าเป็นของคนนี้)
+async function setEquippedFrame(id, frameCode) {
+  const { rows } = await query(
+    `UPDATE users SET equipped_frame_code = $2, updated_at = now()
+      WHERE id = $1
+      RETURNING ${PUBLIC_COLUMNS}`,
+    [id, frameCode]
+  );
+  return rows[0] || null;
+}
+
+// เปลี่ยนชื่อที่แสดงต่อสาธารณะ — ความไม่ซ้ำบังคับโดย unique index บน lower(public_name)
+// จับ error 23505 ตรงนี้แทนที่จะ SELECT เช็คก่อน เพราะการเช็คก่อนแล้วค่อยเขียนมีช่องว่างระหว่างสองคำสั่ง
+// ที่คำขออีกอันชิงชื่อไปได้พอดี (check-then-act race) — ให้ฐานข้อมูลเป็นคนตัดสินคนแพ้เสมอ
+// public_name_set_at = now() ในคำสั่งเดียวกัน (PN-9/IT-6): NULL → ตั้งครั้งแรก (ฟรี) · ไม่ NULL → เคยตั้งแล้ว (ครั้งถัดไปต้องใช้การ์ด)
+// รับ client ของทรานแซกชันได้ เพื่อให้การกินการ์ดเปลี่ยนชื่อโรลแบ็กพร้อมกันเมื่อชื่อซ้ำ (IT-7)
+async function setPublicName(id, publicName, client = { query }) {
+  try {
+    const { rows } = await client.query(
+      `UPDATE users SET public_name = $2, public_name_set_at = now(), updated_at = now()
+        WHERE id = $1
+        RETURNING ${PUBLIC_COLUMNS}`,
+      [id, publicName]
+    );
+    return rows[0] || null;
+  } catch (err) {
+    if (err.code === '23505') throw new ConflictError('ชื่อนี้มีคนใช้แล้ว กรุณาเลือกชื่ออื่น');
+    throw err;
+  }
+}
+
+// ชื่อ guest = 'guest' || nextval('guest_name_seq') (design.md §2.6 · PN-10) — ไม่ซ้ำแม้รีสตาร์ทหรือรันหลายอินสแตนซ์
+// guest ไม่มีแถวใน users จึงไม่มี unique index ไหนกันชื่อซ้ำให้ได้ ต้องพึ่ง SEQUENCE ของฐานข้อมูล
+async function nextGuestName() {
+  const { rows } = await query("SELECT 'guest' || nextval('guest_name_seq') AS name");
+  return rows[0].name;
+}
+
+// การเพิ่ม token_version และการตั้ง is_active = false ไม่อยู่ที่นี่ — อยู่ที่ auth/sessionRevocation.js ที่เดียว
+// เพราะต้องตัด socket ที่เชื่อมอยู่หลัง COMMIT ด้วย (design.md MA-16 · plan.md T-1407) ห้ามเขียนซ้ำที่นี่
+
+module.exports = {
+  findByGoogleId,
+  findByAppleId,
+  findByGuestDeviceHash,
+  createGuest,
+  createWithGoogle,
+  createWithApple,
+  findById,
+  setAvatar,
+  setEquippedFrame,
+  setPublicName,
+  nextGuestName,
+};

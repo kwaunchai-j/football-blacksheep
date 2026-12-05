@@ -5,11 +5,6 @@ const quizFlow = require('./quizFlow');
 const whoamiFlow = require('./whoamiFlow');
 const { clearReadyTimer } = require('./readyFlow');
 const { MIN_PLAYERS, RECONNECT_GRACE_MS } = require('../../game/constants');
-const playerRepository = require('../../db/repositories/playerRepository');
-const walletRepository = require('../../db/repositories/walletRepository');
-const { generateSecretToken } = require('../../game/random');
-const { env } = require('../../config/env');
-const logger = require('../../shared/logger');
 
 // flow ที่ใช้ร่วมกันทุกโหมด: เริ่มรอบ, กระจายรายชื่อผู้เล่น, และจัดการผลกระทบตอนมีคนออกจากห้อง
 
@@ -38,21 +33,9 @@ async function finalizeDisconnect(ctx, code, pid) {
 async function applyRemovalOutcome(ctx, code, outcome) {
   if (!outcome) return;
 
-  // ปิด session ของ guest จริงแล้ว (ออกเอง หรือหลุดเกิน grace period) — ลบ record ชั่วคราวทิ้งตามที่ตกลงไว้
-  // ทำก่อนเช็ค outcome.room เพราะห้องอาจถูกลบไปแล้วถ้าเป็นคนสุดท้ายที่ออก แต่ก็ยังต้อง cleanup guest ได้
-  if (outcome.removedPlayer && !outcome.removedPlayer.userId) {
-    playerRepository
-      .deleteGuestPlayer(outcome.removedPlayer.nickname)
-      .catch((err) => logger.error('ลบ record ของ guest ไม่สำเร็จ:', err.message));
-  }
-
-  // ห้องถูกทิ้งทั้งที่ยังไม่มีใครเริ่มเกมสักรอบ — คืนเหรียญค่าสร้างห้องให้คนสร้าง (ยืนยันกับผู้ใช้แล้ว)
-  if (outcome.deleted && outcome.refundEligible && outcome.creatorUserId) {
-    walletRepository
-      .credit(outcome.creatorUserId, env.coins.roomCost, 'refund', generateSecretToken(16))
-      .catch((err) => logger.error('คืนเหรียญค่าสร้างห้องไม่สำเร็จ:', err.message));
-  }
-
+  // ห้องถูกทิ้ง (outcome.room === null) ไม่มี side effect ฝั่ง DB อีกแล้ว:
+  // - สถิติผูกกับบัญชี (user_id) guest จึงไม่เคยถูกเขียนลง DB ตั้งแต่แรก ไม่มีอะไรให้เก็บกวาด
+  // - สร้างห้องไม่เสียเหรียญ (design.md RC-2 · เคาะ 2026-09-12) จึงไม่มีเหรียญให้คืนตอนทิ้งห้อง
   if (!outcome.room) return;
   const {
     room,

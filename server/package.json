@@ -7,12 +7,12 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
+    "db:migrate": "node scripts/db-migrate.js",
     "db:init": "node scripts/db-init.js",
-    "db:seed": "node scripts/db-seed.js"
+    "db:seed": "node scripts/db-seed.js",
+    "season:rollover": "node scripts/season-rollover.js"
   },
   "dependencies": {
-    "cookie-parser": "^1.4.7",
-    "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
     "express-rate-limit": "^8.6.2",
@@ -21,6 +21,7 @@
     "jsonwebtoken": "^9.0.3",
     "nanoid": "^3.3.18",
     "pg": "^8.12.0",
+    "pg-connection-string": "2.14.0",
     "socket.io": "^4.7.5"
   }
 }

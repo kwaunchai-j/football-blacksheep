@@ -1,16 +1,22 @@
-const fs = require('fs');
 const express = require('express');
-const cors = require('cors');
+// helmet ประกาศชนิดไว้แบบ ESM (default export) ทำให้ tsc มองว่า require() ได้ namespace ที่เรียกไม่ได้
+// ทั้งที่ตัว CJS จริงคือฟังก์ชัน — เป็นปัญหาของ declaration ไม่ใช่ของโค้ดนี้ จึงตัดชนิดทิ้งที่จุดเดียว
+/** @type {any} */
 const helmet = require('helmet');
-const cookieParser = require('cookie-parser');
 const apiRoutes = require('./api/routes');
-const { attachUser } = require('./api/middlewares/requireAuth');
 const { apiLimiter } = require('./api/middlewares/rateLimiters');
 const { notFoundHandler, errorHandler } = require('./api/middlewares/errorHandler');
 const { env } = require('./config/env');
-const logger = require('./shared/logger');
+const { createAdminPageRouter } = require('./admin/adminPage');
 
 // สร้าง express app (ไม่ listen เอง) — ทำให้เอาไปทดสอบด้วย supertest ได้โดยไม่ต้องเปิดพอร์ตจริง
+//
+// server นี้เป็น API ให้แอปมือถือ (design.md MA-1/MA-10 · T-1307) — **ไม่เสิร์ฟหน้าเว็บของผู้เล่น**:
+//   - ไม่เสิร์ฟ client/dist (CLIENT_DIST_DIR ถูกถอด) · ไม่มี CSP/COOP ที่ปรับให้ปุ่ม Google Sign-In บนเว็บหรือ AdSense
+//     (แอป native ไม่ใช้ Google Identity Services ของเว็บ และ AdSense ถูกแทนด้วย AdMob — DA-3)
+//   - ไม่มี CORS: แอป native ไม่ผ่าน CORS ของเบราว์เซอร์ (CORS_ORIGIN ถูกถอด) · ไม่มี cookie parser: auth เป็น Bearer (MA-4)
+// ข้อยกเว้นเดียวของ MA-10 คือหน้าแอดมิน /admin (MA-15 · T-2401) — ไฟล์ static ชุดเล็กใน server/admin/ แยกจาก client/
+// มี CSP เข้มของมันเอง (admin/adminPage.js) ซึ่งเมานต์ก่อน helmet ทั่วไปด้านล่าง เพื่อไม่ให้ CSP สองชุดทับกัน
 function createApp() {
   const app = express();
 
@@ -21,52 +27,23 @@ function createApp() {
   // เหมือนกันหมด = ผู้ใช้ทุกคนใช้โควตาถังเดียวกัน
   app.set('trust proxy', env.trustProxy);
 
-  // crossOriginEmbedderPolicy/crossOriginResourcePolicy ปิดไว้ เพราะเสิร์ฟรูป/ไฟล์ static ให้หน้าอื่น embed ได้ปกติ
-  // CSP default ของ helmet (script-src/connect-src/frame-src 'self') บล็อกปุ่ม Google Sign-In
-  // (สคริปต์ accounts.google.com/gsi/client + XHR + iframe ยืนยันตัวตนของมัน) ต้องเปิดเฉพาะโดเมนนี้เพิ่ม
-  app.use(
-    helmet({
-      crossOriginEmbedderPolicy: false,
-      crossOriginResourcePolicy: false,
-      contentSecurityPolicy: {
-        // ต้องใช้ชื่อ directive แบบ dash-case ให้ตรงกับที่ getDefaultDirectives() คืนมา
-        // (ผสม scriptSrc แบบ camelCase เข้าไปด้วยจะกลายเป็นคนละ key แล้ว helmet โยน "duplicate directive")
-        directives: {
-          ...helmet.contentSecurityPolicy.getDefaultDirectives(),
-          'script-src': ["'self'", 'https://accounts.google.com'],
-          'connect-src': ["'self'", 'https://accounts.google.com'],
-          'frame-src': ["'self'", 'https://accounts.google.com'],
-        },
-      },
-    })
-  );
+  // หน้าแอดมิน: ต้องมาก่อน helmet() ทั่วไป — router นี้ตั้ง header ชุดของตัวเอง (CSP เข้มและแยกจากของ /api)
+  app.use('/admin', createAdminPageRouter());
 
-  if (env.corsOrigins.length > 0) {
-    app.use(cors({ origin: env.corsOrigins, credentials: true }));
-  }
+  // header ความปลอดภัยตามค่า default ของ helmet ทั้งชุด (สำหรับ /api) — ไม่ผ่อนอะไรให้หน้าเว็บอีกต่อไป
+  // (เดิมต้องผ่อน COOP เป็น same-origin-allow-popups และเปิดโดเมน Google/AdSense ใน CSP — เหตุของเว็บทั้งหมด ถอดแล้ว)
+  app.use(helmet());
+
   app.use(express.json());
-  app.use(cookieParser());
-  app.use(attachUser);
 
-  // REST API ทั้งหมดอยู่ใต้ /api — ที่เหลือเป็นไฟล์ static ของ frontend
-  // ด่านกว้างกันยิงถล่มแบบไม่เจาะจง route ที่มี limiter ของตัวเอง (เช่น authLimiter/adminLimiter) ยังทำงานซ้อนทับต่อไป
+  // REST API ทั้งหมดอยู่ใต้ /api · ด่านกว้างกันยิงถล่มแบบไม่เจาะจง route ที่มี limiter ของตัวเอง
+  // (เช่น authLimiter/adminLimiter) ยังทำงานซ้อนทับต่อไป
+  // การยืนยันตัวตนอยู่ที่ requireAuth ในแต่ละ route (MA-11) — ไม่มี middleware กลางที่อ่าน token ให้ทุกคำขอ
   app.use('/api', apiLimiter, apiRoutes);
-  app.use('/api', notFoundHandler);
-
-  serveClientBuild(app);
+  app.use(notFoundHandler);
 
   app.use(errorHandler);
   return app;
-}
-
-// deploy จริงเสิร์ฟ frontend ที่ build แล้วจากโดเมนเดียวกับ API
-// ตอน dev ปกติจะไม่มีโฟลเดอร์นี้ (ใช้ vite dev server แทน แล้ว proxy /api กับ /socket.io มาที่นี่)
-function serveClientBuild(app) {
-  if (!fs.existsSync(env.clientDistDir)) {
-    logger.warn(`ยังไม่มีไฟล์ build ของ frontend ที่ ${env.clientDistDir} (รัน "npm run build" ก่อน deploy)`);
-    return;
-  }
-  app.use(express.static(env.clientDistDir));
 }
 
 module.exports = createApp;

@@ -6,42 +6,55 @@ const { clearReadyTimer } = require('../flows/readyFlow');
 const {
   safeHandler,
   sanitizePid,
-  sanitizeNickname,
   sanitizeRoomCode,
   bindSocketToRoom,
   requireSocketSession,
 } = require('../socketContext');
 const { GameError } = require('../../shared/errors');
-const walletRepository = require('../../db/repositories/walletRepository');
-const guestPassStore = require('../../ads/guestPassStore');
-const { env } = require('../../config/env');
-const { generateSecretToken } = require('../../game/random');
+const { publicAvatar } = require('../../shared/avatar');
+const userRepository = require('../../db/repositories/userRepository');
+const hardMode = require('../../game/hardMode');
+const { features } = require('../../config/features');
+const { ROOM_STATUS } = require('../../game/constants');
+
+// ชื่อในห้องเป็นของที่ server กำหนด client ไม่ส่งมาอีก (design.md PN-12 · เคาะ 2026-09-12 รอบสอง):
+//   สมาชิก = public_name (ชื่อเดียวกับบนตารางคะแนน — ปิดช่องเลี่ยงกฎห้ามซ้ำในห้อง)
+//   guest  = 'guest<เลข>' จาก SEQUENCE ของฐานข้อมูล (PN-10) ออกใหม่ทุกครั้งที่เข้าห้อง
+// ฟิลด์ nickname ที่ client รุ่นเก่ายังอาจส่งมาถูกมองข้ามเงียบ ๆ
+async function roomNameFor(user) {
+  return user ? user.public_name : userRepository.nextGuestName();
+}
+
+// อวาตาร์/กรอบ ณ ตอนเข้าห้อง — socket.data.user เป็นภาพตอน handshake ซึ่งอาจเก่า (เพิ่งเปลี่ยนกรอบ หรือเพิ่งได้กรอบ beta)
+async function currentAvatar(user) {
+  if (!user) return null;
+  return publicAvatar((await userRepository.findById(user.id)) || user);
+}
 
 // event ที่ใช้ร่วมกันทุกโหมด: เข้า/ออกห้อง, กลับเข้าห้องหลังเน็ตหลุด, เริ่มรอบ, กดพร้อม, จบรอบ
 
 function registerRoomHandlers(ctx, socket) {
   socket.on(
     CLIENT_EVENTS.CREATE_ROOM,
-    safeHandler(socket, async ({ nickname: rawNickname, pid: rawPid, mode, clueRounds, roomPass } = {}) => {
-      const nickname = sanitizeNickname(rawNickname);
+    safeHandler(socket, async ({ pid: rawPid, mode, clueRounds, difficulty } =
+      /** @type {{ pid?: string, mode?: string, clueRounds?: number, difficulty?: string }} */ ({})) => {
       const pid = sanitizePid(rawPid);
-      if (!nickname) throw new GameError('กรุณาใส่ชื่อเล่น');
       if (!pid) throw new GameError('เซสชันไม่ถูกต้อง กรุณารีเฟรชหน้า');
-      // สร้างห้องมีต้นทุนเสมอ แต่จ่ายได้สองทาง: สมาชิกจ่ายด้วยเหรียญ, guest จ่ายด้วยการดูโฆษณา 1 คลิป
-      // (บัตรผ่านที่แลกมาจากโฆษณา — ดู ads/guestPassStore.js) การเข้าร่วมห้องคนอื่นยังฟรีทั้งสองแบบ
-      // ต้อง await ให้ session ถอดคุกกี้เสร็จก่อนเสมอ — ถ้าอ่าน socket.data.user ตรงๆ อาจยังไม่เซ็ต
-      // ถ้า event นี้มาถึงไวกว่า query DB ตอน connect (โดยเฉพาะหลัง reconnectSocket() ตอนเพิ่งล็อกอิน)
+      // ห้อง Hard ปิดในโหมดนี้ → ข้อความกลาง ไม่สร้างห้อง (design.md RM-4 ข)
+      if (!features.hard && hardMode.parseDifficulty(difficulty) === 'hard') throw new GameError('ยังไม่เปิดในรุ่นนี้');
+      // สร้างห้องฟรีสำหรับทุกคน ทั้งสมาชิกและ guest — ไม่หักเหรียญ ไม่ต้องมีบัตรผ่าน ไม่ต้องล็อกอิน
+      // (design.md RC-1/RC-2 · เคาะ 2026-09-12) handler นี้จึงห้ามแตะกระเป๋าเหรียญเลย
+      // ด่านกันสแปมมีแค่เพดานความถี่บน socket เดิม (RC-5) ผู้ใช้เคาะว่าไม่เพิ่มด่านอื่น
+      // ทุก socket ผ่านด่าน token ตอน handshake มาแล้ว (realtime/index.js · MA-6) — userId/avatar จากแถวในฐานติดไปกับห้อง
+      // await userReady: คือการตรวจ token ซ้ำหลัง join room (realtime/index.js) — socket ที่ถูกยกเลิกจะไม่ได้ผู้ใช้คืนมา
+      // handler นี้ไม่มีด่านสมาชิก: guest สร้างห้องได้ รวมถึงห้อง Hard (จ่ายต่อครั้ง) · ด่านสิทธิ์ตาม account_kind / guest_allowed
+      // ของห้อง Hard อยู่ที่ game/hardMode.js#chargeHost ตอนเริ่มเกม (isMember · IT-8)
       const user = await socket.data.userReady;
-      const userId = user?.id ?? null;
-
-      // reference ต้องไม่ซ้ำต่อการสร้างห้อง "หนึ่งครั้ง" — pid อยู่ถาวรใน localStorage ของ client
-      // ถ้าใช้ pid เป็น reference ตรงๆ จะหักเหรียญได้แค่ครั้งแรกในชีวิตของ pid นั้น (ตัวกันซ้ำใน
-      // coin_transactions ตาม UNIQUE(reason, reference) จะมองว่าเป็นการหักซ้ำตลอดไป)
-      let balance = null;
-      if (userId) {
-        ({ balance } = await walletRepository.debit(userId, env.coins.roomCost, 'room_create', generateSecretToken(16)));
-      } else {
-        guestPassStore.consumePass({ pid, pass: roomPass });
+      const nickname = await roomNameFor(user);
+      // โหมด hard ต้องมีหัวห้องที่จ่ายได้ (requirement.md F-10 · หัวห้องจ่ายคนเดียว) — ทุก socket มีแถวผู้ใช้ (รวม guest) จึงมี
+      // กระเป๋าเหรียญเสมอ ด่าน `!user` นี้เหลือไว้กันกรณีผิดปกติ · ด่านสิทธิ์ guest_allowed อยู่ที่ game/hardMode.js#chargeHost (IT-8)
+      if (hardMode.parseDifficulty(difficulty) === 'hard' && !user) {
+        throw new GameError('โหมดยากต้องล็อกอินก่อน (หัวห้องจ่ายด้วยเหรียญ) ระดับมาตรฐานเล่นฟรีได้เลย');
       }
 
       const { room, rejoinToken } = ctx.rooms.createRoom({
@@ -50,43 +63,49 @@ function registerRoomHandlers(ctx, socket) {
         nickname,
         mode,
         clueRounds,
-        userId,
+        difficulty,
+        userId: user?.id ?? null,
+        avatar: await currentAvatar(user),
       });
       bindSocketToRoom(socket, room.code, pid);
       socket.emit(SERVER_EVENTS.ROOM_CREATED, {
         code: room.code,
+        nickname, // ชื่อที่ server กำหนดให้ — client เอาไปเก็บใน session ของตัวเอง
         players: room.playerList(),
         isHost: true,
         mode: room.mode,
+        difficulty: room.difficulty,
         clueRoundsRequired: room.initialClueRounds,
         rejoinToken, // ส่งให้เจ้าตัวคนเดียว (socket.emit ไม่ใช่ broadcast)
-        coinBalance: balance,
       });
     })
   );
 
   socket.on(
     CLIENT_EVENTS.JOIN_ROOM,
-    safeHandler(socket, async ({ code, nickname: rawNickname, pid: rawPid } = {}) => {
-      const nickname = sanitizeNickname(rawNickname);
+    safeHandler(socket, async ({ code, pid: rawPid } =
+      /** @type {{ code?: string, pid?: string }} */ ({})) => {
       const pid = sanitizePid(rawPid);
-      if (!nickname) throw new GameError('กรุณาใส่ชื่อเล่น');
       if (!pid) throw new GameError('เซสชันไม่ถูกต้อง กรุณารีเฟรชหน้า');
 
       const user = await socket.data.userReady;
+      const nickname = await roomNameFor(user);
       const { room, rejoinToken } = ctx.rooms.joinRoom({
         code,
         pid,
         socketId: socket.id,
         nickname,
         userId: user?.id ?? null,
+        avatar: await currentAvatar(user),
       });
       bindSocketToRoom(socket, room.code, pid);
       socket.emit(SERVER_EVENTS.ROOM_JOINED, {
         code: room.code,
+        nickname,
         players: room.playerList(),
         isHost: pid === room.hostId,
         mode: room.mode,
+        difficulty: room.difficulty,
         clueRoundsRequired: room.initialClueRounds,
         rejoinToken, // ส่งให้เจ้าตัวคนเดียว (socket.emit ไม่ใช่ broadcast)
       });
@@ -95,7 +114,8 @@ function registerRoomHandlers(ctx, socket) {
   );
 
   // ไม่ใช้ safeHandler เพราะฝั่ง client รอ event rejoinFailed เป็นการเฉพาะ (ไม่ใช่ gameError ทั่วไป)
-  socket.on(CLIENT_EVENTS.REJOIN_ROOM, ({ code, pid: rawPid, rejoinToken } = {}) => {
+  socket.on(CLIENT_EVENTS.REJOIN_ROOM, ({ code, pid: rawPid, rejoinToken } =
+    /** @type {{ code?: string, pid?: string, rejoinToken?: string }} */ ({})) => {
     const pid = sanitizePid(rawPid);
     const roomCode = sanitizeRoomCode(code);
     if (!pid || !roomCode || !rejoinToken) {
@@ -119,8 +139,19 @@ function registerRoomHandlers(ctx, socket) {
     CLIENT_EVENTS.START_ROUND,
     safeHandler(socket, async () => {
       const { code, pid } = requireSocketSession(socket);
-      const room = await ctx.rooms.startRound(code, pid);
-      roomFlow.broadcastRoundStart(ctx, room);
+      // โหมด hard: หักค่าเข้าจากหัวห้อง "ตอนเกมเริ่มจริง" (เริ่มจากห้องรอเท่านั้น) ก่อนสุ่มเนื้อหา — game/hardMode.js
+      // ต้องเป็นหัวห้อง (requireHost) และห้องต้องอยู่ในห้องรอ ไม่งั้นข้ามไปให้ startRound โยน error ตามปกติ
+      const room = ctx.rooms.requireHost(code, pid, 'เริ่มเกม');
+      let charge = { charged: false };
+      if (room.status === ROOM_STATUS.LOBBY && room.difficulty === 'hard') {
+        if (room.playerCount() < 3) throw new GameError('ต้องมีผู้เล่นอย่างน้อย 3 คน'); // เช็คก่อนหัก ไม่งั้นหักแล้วเริ่มไม่ได้
+        charge = await hardMode.chargeHost(room, await socket.data.userReady);
+      }
+      const started = await ctx.rooms.startRound(code, pid);
+      if (charge.charged) {
+        socket.emit(SERVER_EVENTS.HARD_MODE_CHARGED, { price: charge.price, balance: charge.balance });
+      }
+      roomFlow.broadcastRoundStart(ctx, started);
     })
   );
 
@@ -159,16 +190,7 @@ function registerRoomHandlers(ctx, socket) {
       ctx.timers.clear(TIMER.DISCONNECT, code, pid);
       socket.leave(code);
       socket.data.roomCode = null;
-      const outcome = ctx.rooms.removePlayer(code, pid);
-      await roomFlow.applyRemovalOutcome(ctx, code, outcome);
-
-      // คู่ขนานกับการคืนเหรียญให้สมาชิก (ดู roomFlow.applyRemovalOutcome): guest ที่สร้างห้องด้วย
-      // การดูโฆษณาแล้วปิดห้องทิ้งก่อนเริ่มเกม ควรได้สิทธิ์คืนแทนที่จะต้องดูโฆษณาใหม่
-      // ทำที่นี่ไม่ใช่ใน flow เพราะบัตรผ่านใหม่เป็นความลับที่ส่งให้เจ้าตัวคนเดียว — ต้องมี socket ของคนที่ออก
-      // (กรณีเน็ตหลุดจนเกิน grace period จึงไม่คืนให้ ซึ่งตรงกับกติกา "จบเซสชัน guest แล้วไม่เหลืออะไร")
-      if (outcome?.deleted && outcome.refundEligible && !outcome.creatorUserId && outcome.creatorPid === pid) {
-        socket.emit(SERVER_EVENTS.GUEST_PASS_RESTORED, { pass: guestPassStore.grantPass(pid) });
-      }
+      await roomFlow.applyRemovalOutcome(ctx, code, ctx.rooms.removePlayer(code, pid));
     })
   );
 
