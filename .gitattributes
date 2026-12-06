@@ -1,0 +1,3 @@
+# ไฟล์ SQL ของ migration ต้องเป็น LF ทุกเครื่อง (review.md #82)
+# เหตุผล: เทสต์ล็อก sha256 ของ legacy/ ไว้แบบไบต์ต่อไบต์ · ตัวรัน migration ตัด CRLF→LF ก่อนคำนวณ checksum อยู่แล้ว (MR-AC-5) จึงไม่กระทบไฟล์ที่บันทึกแล้ว
+server/src/db/migrations/**/*.sql text eol=lf
