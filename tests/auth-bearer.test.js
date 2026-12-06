@@ -116,12 +116,15 @@ const { listRoutes, fillParams } = require('./lib/list-routes'); // ใช้ร
 
 // รายการยกเว้นของ design.md MA-11 (ข้อ 1–5) — ต้องตรงกับที่เขียนไว้ใน api/routes/index.js
 const PUBLIC_ROUTES = new Set(['GET /ads/admob/ssv', 'GET /health', 'POST /auth/guest', 'POST /auth/google', 'POST /auth/apple', 'POST /auth/apple/nonce', 'GET /leaderboard']);
-const ADMIN_PREFIXES = ['/entities', '/entity-pairs', '/quiz-questions', '/reports', '/headsup/admin'];
+const ADMIN_PREFIXES = ['/entities', '/entity-pairs', '/quiz-questions', '/reports', '/admin', '/headsup/admin'];
 const isAdminRoute = (p) => ADMIN_PREFIXES.some((a) => p === a || p.startsWith(a + '/'));
 
 async function main() {
   // เส้น SSV ไม่มี auth ลง ad_ssv_callbacks ทุกคำขอ (T-1601) — ด่านตรวจ MA-11 ยิงโดยไม่มี query จึงได้แถวว่าง ๆ ไว้ล้างตอนจบ (ดู finally)
   const ssvBaselineId = Number((await query('SELECT COALESCE(max(id), 0) AS m FROM ad_ssv_callbacks')).rows[0].m);
+  // เส้นแอดมินมีมากกว่าโควตาคีย์ผิดของ adminLimiter (60 ครั้ง/15 นาที/IP) — ให้แต่ละคำขอของด่านแอดมินมี IP ของตัวเองผ่าน X-Forwarded-For
+  // จึงต้องเปิด trust proxy ก่อนสร้างแอป · คำขออื่นในไฟล์นี้ไม่ส่ง header นี้ จึงยังใช้ IP จริงของ socket
+  env.trustProxy = 1;
   const server = http.createServer(createApp());
   const { io } = createRealtimeServer(server);
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
@@ -162,11 +165,13 @@ async function main() {
     check(`ทุกเส้นที่ต้องมี token (${protectedRoutes.length} เส้น): ไม่มี token · token มั่ว · cookie อย่างเดียว → 401 ทั้งสามแบบ`, leaks.length === 0, leaks.join(' | '));
 
     leaks = [];
+    let adminProbe = 0;
+    const fromOwnIp = (extra = {}) => ({ 'x-forwarded-for': `10.77.${(adminProbe >> 8) & 255}.${++adminProbe & 255}`, ...extra });
     for (const r of adminRoutes) {
       const url = '/api' + fillParams(r.path);
-      const noKey = await call(r.method, url, { body: r.method === 'GET' ? undefined : {} });
-      const bearerOnly = await call(r.method, url, { token: tokenA, body: r.method === 'GET' ? undefined : {} });
-      const wrongKey = await call(r.method, url, { headers: { 'x-admin-key': 'wrong-key-wrong-key' }, body: r.method === 'GET' ? undefined : {} });
+      const noKey = await call(r.method, url, { headers: fromOwnIp(), body: r.method === 'GET' ? undefined : {} });
+      const bearerOnly = await call(r.method, url, { token: tokenA, headers: fromOwnIp(), body: r.method === 'GET' ? undefined : {} });
+      const wrongKey = await call(r.method, url, { headers: fromOwnIp({ 'x-admin-key': 'wrong-key-wrong-key' }), body: r.method === 'GET' ? undefined : {} });
       if (noKey.status !== 401 || bearerOnly.status !== 401 || wrongKey.status !== 401) leaks.push(`${r.method} ${r.path} → ${noKey.status}/${bearerOnly.status}/${wrongKey.status}`);
     }
     check(`เส้นแอดมิน (${adminRoutes.length} เส้น) ใช้ ADMIN_KEY: ไม่มีคีย์ · Bearer สมาชิกอย่างเดียว · คีย์ผิด → 401 (ไม่ผสมสองระบบ)`, leaks.length === 0, leaks.join(' | '));

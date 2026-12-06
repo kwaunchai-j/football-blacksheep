@@ -4,33 +4,69 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <meta name="robots" content="noindex, nofollow" />
-<title>หลังบ้านแอดมิน | แกะดำฟุตบอล</title>
-<!-- หน้าแอดมินภายใน (design.md MA-15 · T-2401) — ไฟล์ static ชุดเล็กที่ server เสิร์ฟที่ /admin แยกจาก client/
+<title>FUTDiva หลังบ้านแอดมิน</title>
+<!-- หน้าแอดมินภายใน (design.md MA-15 · T-2401 · T-2411 · T-2404 · T-2402) — ไฟล์ static ชุดเล็กที่ server เสิร์ฟที่ /admin แยกจาก client/
      ห้ามมี <script> หรือ <style> แบบ inline และห้ามโหลดอะไรข้ามโดเมน: CSP ของหน้านี้ (server/src/admin/adminPage.js)
-     อนุญาตเฉพาะ 'self' ถ้าเพิ่ม inline มันจะไม่ทำงาน ซึ่งเป็นเจตนา · ห้ามฝัง ADMIN_KEY ในไฟล์นี้ — ผู้ดูแลพิมพ์เองตอนเปิดหน้า -->
+     อนุญาตเฉพาะ 'self' ถ้าเพิ่ม inline มันจะไม่ทำงาน ซึ่งเป็นเจตนา · ห้ามฝัง ADMIN_KEY ในไฟล์นี้ — ผู้ดูแลพิมพ์เองตอนเปิดหน้า
+     ข้อความทุกอย่างที่มาจาก server ใส่ผ่าน textContent ในสคริปต์ (ดู dom.js) — หน้านี้เป็นโครงว่างที่สคริปต์เติม -->
 <link rel="stylesheet" href="/admin/admin.css" />
+<script src="/admin/theme.js"></script>
 </head>
 <body>
-<main class="wrap">
-  <h1>หลังบ้านแอดมิน</h1>
+<noscript><p>หน้านี้ต้องเปิด JavaScript</p></noscript>
 
-  <section id="gate" class="card">
-    <h2>เข้าสู่ระบบแอดมิน</h2>
-    <p class="hint">พิมพ์ ADMIN_KEY ทุกครั้งที่เปิดหน้านี้ — คีย์อยู่ในหน้าต่างนี้เท่านั้น (ปิดแท็บแล้วหาย)</p>
-    <form id="gateForm" autocomplete="off">
-      <input id="keyInput" type="password" autocomplete="off" spellcheck="false" placeholder="ADMIN_KEY" aria-label="ADMIN_KEY" />
-      <button id="enterBtn" type="submit">เข้าสู่ระบบ</button>
+<section id="login" class="gate" hidden>
+  <div class="gate-in">
+    <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><div>FUTDiva<small>หลังบ้านแอดมิน</small></div></div>
+    <h1>เข้าสู่ระบบ</h1>
+    <form id="gateForm" autocomplete="off" novalidate>
+      <div class="fld">
+        <label for="keyInput">คีย์แอดมิน (ADMIN_KEY)</label>
+        <div class="in withbtn">
+          <input id="keyInput" type="password" autocomplete="off" spellcheck="false" aria-describedby="gateMsg" />
+          <button id="keyToggle" type="button" class="lnk" aria-pressed="false">แสดง</button>
+        </div>
+      </div>
+      <div id="gateMsg" class="gate-msg" role="alert"></div>
+      <button id="enterBtn" type="submit" class="btn p">เข้าสู่ระบบ</button>
     </form>
-  </section>
+    <p class="sub">คีย์อยู่ในแท็บนี้เท่านั้น ปิดแท็บแล้วต้องพิมพ์ใหม่</p>
+  </div>
+</section>
 
-  <section id="panel" class="card" hidden>
-    <h2>เชื่อมต่อแล้ว</h2>
-    <p class="hint">เมนูจัดการ (รายงานผู้เล่น · คืนเงิน · คลังคำ/Heads Up) จะเพิ่มในงานถัดไปของเฟส 24</p>
-    <button id="leaveBtn" type="button">ออกจากระบบแอดมิน</button>
-  </section>
+<div id="app" class="shell" hidden>
+  <aside class="side">
+    <div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><div>FUTDiva<small>หลังบ้านแอดมิน</small></div></div>
+    <nav class="nav" aria-label="เมนูหลัก">
+      <a href="#/dashboard" data-route="dashboard">ภาพรวม</a>
+      <div class="grp">เนื้อหาในเกม</div>
+      <a href="#/quiz" data-route="quiz"><span>ทายคำถาม</span><em data-count="quiz"></em></a>
+      <a href="#/pairs" data-route="pairs"><span>แกะดำ · คู่คำ</span><em data-count="pairs"></em></a>
+      <a href="#/entities" data-route="entities"><span>คลังคำ</span><em data-count="entities"></em></a>
+      <div class="grp">ดูแลชุมชน</div>
+      <a href="#/reports" data-route="reports"><span>รายงานผู้เล่น</span></a>
+    </nav>
+    <div class="side-end">
+      <div class="seg" role="group" aria-label="ธีม">
+        <button type="button" data-theme="dark" aria-pressed="true">มืด</button>
+        <button type="button" data-theme="light" aria-pressed="false">สว่าง</button>
+      </div>
+      <button id="leaveBtn" type="button" class="lnk">ออกจากระบบ</button>
+    </div>
+  </aside>
+  <main id="view" class="main" tabindex="-1"></main>
+</div>
 
-  <p id="status" class="status" role="status"></p>
-</main>
-<script src="/admin/admin.js"></script>
+<script src="/admin/dom.js" defer></script>
+<script src="/admin/api.js" defer></script>
+<script src="/admin/ui.js" defer></script>
+<script src="/admin/list.js" defer></script>
+<script src="/admin/bulk.js" defer></script>
+<script src="/admin/dashboard.js" defer></script>
+<script src="/admin/quiz.js" defer></script>
+<script src="/admin/entities.js" defer></script>
+<script src="/admin/pairs.js" defer></script>
+<script src="/admin/reports.js" defer></script>
+<script src="/admin/admin.js" defer></script>
 </body>
 </html>

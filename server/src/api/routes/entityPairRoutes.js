@@ -8,6 +8,7 @@ const router = Router();
 router.use(adminLimiter, requireAdmin);
 router.get('/', entityPairController.list);
 router.post('/', entityPairController.create);
+router.put('/:id', entityPairController.update);
 router.delete('/:id', entityPairController.remove);
 
 module.exports = router;

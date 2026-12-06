@@ -7,7 +7,10 @@ const router = Router();
 
 router.use(adminLimiter, requireAdmin);
 router.get('/', entityController.list);
+router.get('/meta', entityController.meta);
 router.post('/', entityController.create);
+router.post('/bulk', entityController.bulkCreate);
+router.put('/:id', entityController.update);
 router.delete('/:id', entityController.remove);
 
 module.exports = router;

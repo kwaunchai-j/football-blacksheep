@@ -38,6 +38,10 @@ const SUITES = [
   { file: 'coin-faucet.test.js', needsDb: true, name: 'เพดานเหรียญฟรี 10/วันไทย (ad_reward ตัวเดียว) · เล่นจบไม่ได้เหรียญ · ประวัติเหรียญ' },
   { file: 'public-name.test.js', needsDb: true, name: 'ชื่อสาธารณะ PN-1…PN-12 · คำหยาบ · ชื่อ guest จาก SEQUENCE' },
   { file: 'items.test.js', needsDb: true, name: 'ร้านค้า IT-1…IT-7 · การ์ดเปลี่ยนชื่อ · โหมด hard ตามราคาในแคตตาล็อก หรือ 100 ถาวร' },
+  { file: 'admin-content.test.js', needsDb: true, modes: ['full', 'beta'], name: 'dashboard แอดมิน (API) — สถิติผู้เล่น GET /api/admin/stats · สรุปเนื้อหา · จัดการตัวตน/คู่คำ/คำถาม: ค้นหา กรอง แบ่งหน้า ซ้ำ bulk · ด่านกันเดาคีย์ (T-2404 · MA-15 · ฐาน dev ล้างตัวเองตอนจบ)' },
+  { file: 'admin-stats.test.js', needsDb: true, modes: ['full', 'beta'], name: 'dashboard จำนวนคนเล่น (T-2412 · TP-2412 · AS-1…AS-6) — วันไทยข้ามเที่ยงคืนด้วยเวลาคงที่ · guest/ปิด/ถูกรวม · ไม่เขียน · ห้องจริงผ่าน socket · ไม่มี DAU/แยกโหมด · beta ไม่มีแถวสถิติ (Q-28 ก)' },
+  { file: 'admin-content-data.test.js', needsDb: true, modes: ['full', 'beta'], name: 'จัดการคลังคำผ่าน API (T-2408 · TP-2408 ข้อ 1 · 3 · 6) — Bearer สมาชิก/guest 401 ทุกเส้น ข้อมูลไม่เปลี่ยน · อักขระ HTML ไป-กลับเป็นข้อความ · แก้แล้วเกมถัดไปสุ่มค่าใหม่ครบ 3 โหมด' },
+  { file: 'admin-reports.test.js', needsDb: true, modes: ['full', 'beta'], name: 'หน้ารายงานแอดมิน (API) — T-2406 · TP-2406 · 401 ทุกเส้น · นับรายงานทั้งหมด/ผู้รายงานไม่ซ้ำ (MD-8) · ข้อความครบ · MD-13 null ไม่ใช่ 0 · guest เห็น (MD-10) · ปิดบัญชีแล้ว socket หลุดทันที' },
   { file: 'moderation.test.js', needsDb: true, name: 'เซ็นเซอร์คำใบ้ *** · รายงานผู้เล่น · หน้าแอดมิน · ปิดบัญชีด้วยมือ' },
   { file: 'matchmaking.test.js', needsDb: true, name: 'คิวสุ่มหาผู้เล่น MM-1…MM-12 · หัก 2/คน ตอนเกมเริ่ม · ไม่มีใครเสียเมื่อล้ม' },
   { file: 'headsup.test.js', needsDb: true, name: 'ทายนักเตะบนหัว — หมวด · ปลดล็อคด้วยเหรียญ · สิทธิ์แจกชุด · แอดมินจัดการหมวด' },
@@ -51,14 +55,20 @@ const SUITES = [
 const selected = SUITES.filter((s) => withDb || !s.needsDb);
 const skipped = SUITES.filter((s) => !selected.includes(s));
 
+// design.md RM-12: ชุดเดิมรันในโหมด full (ไม่ตั้ง = beta ซึ่งปิดเหรียญ/ร้าน/ตารางคะแนน) · ตั้ง RELEASE_MODE จากภายนอกได้เมื่ออยากดูพฤติกรรม beta
+// ชุดที่ประกาศ `modes` (เส้นที่เปิดทั้งสองโหมด — dashboard/คลังคำของแอดมิน) รันทุกโหมดที่ประกาศ · ตั้ง RELEASE_MODE จากภายนอก = รันโหมดนั้นโหมดเดียว
+const runs = selected.flatMap((suite) => {
+  const modes = process.env.RELEASE_MODE ? [process.env.RELEASE_MODE] : suite.modes || ['full'];
+  return modes.map((mode) => ({ suite, mode, label: suite.modes && !process.env.RELEASE_MODE ? `${suite.name} [${mode}]` : suite.name }));
+});
+
 let failed = 0;
-for (const suite of selected) {
-  console.log(`\n${'='.repeat(70)}\n▶ ${suite.name} (${suite.file})\n${'='.repeat(70)}`);
-  // design.md RM-12: ชุดเดิมรันในโหมด full (ไม่ตั้ง = beta ซึ่งปิดเหรียญ/ร้าน/ตารางคะแนน) · ตั้ง RELEASE_MODE จากภายนอกได้เมื่ออยากดูพฤติกรรม beta
-  const result = spawnSync(process.execPath, [path.join(__dirname, suite.file)], { stdio: 'inherit', env: { ...process.env, RELEASE_MODE: process.env.RELEASE_MODE || 'full' } });
+for (const { suite, mode, label } of runs) {
+  console.log(`\n${'='.repeat(70)}\n▶ ${label} (${suite.file})\n${'='.repeat(70)}`);
+  const result = spawnSync(process.execPath, [path.join(__dirname, suite.file)], { stdio: 'inherit', env: { ...process.env, RELEASE_MODE: mode } });
   if (result.status !== 0) {
     failed += 1;
-    console.log(`✗ ${suite.name} — exit ${result.status}`);
+    console.log(`✗ ${label} — exit ${result.status}`);
   }
 }
 
@@ -66,5 +76,5 @@ console.log(`\n${'='.repeat(70)}`);
 if (skipped.length > 0) {
   console.log(`ข้ามไป ${skipped.length} ชุด (ต้องมี Postgres — รันด้วย \`npm run test:db\`): ${skipped.map((s) => s.file).join(', ')}`);
 }
-console.log(failed === 0 ? `✓ ผ่านครบ ${selected.length} ชุด` : `✗ ไม่ผ่าน ${failed} จาก ${selected.length} ชุด`);
+console.log(failed === 0 ? `✓ ผ่านครบ ${runs.length} รอบ (${selected.length} ชุด)` : `✗ ไม่ผ่าน ${failed} จาก ${runs.length} รอบ (${selected.length} ชุด)`);
 process.exit(failed === 0 ? 0 : 1);

@@ -10,6 +10,7 @@ const profileRoutes = require('./profileRoutes');
 const frameRoutes = require('./frameRoutes');
 const itemRoutes = require('./itemRoutes');
 const reportRoutes = require('./reportRoutes');
+const adminStatsRoutes = require('./adminStatsRoutes');
 const headsupRoutes = require('./headsupRoutes');
 const appRoutes = require('./appRoutes');
 const { features } = require('../../config/features');
@@ -19,7 +20,7 @@ const { features } = require('../../config/features');
 // กติกายืนยันตัวตน (design.md MA-11): **ทุกเส้นต้องมี Bearer token** ยกเว้นเฉพาะ
 //   (1) GET /api/health  (2) POST /api/auth/google · /apple (ทางได้ token · /guest เป็นงาน T-1401)  (3) GET /api/leaderboard
 //   (4) callback ที่เชื่อด้วยลายเซ็น (SSV · IAP — ยังไม่มี เพิ่มในเฟส 16/18)
-//   (5) เส้นแอดมิน (/entities · /entity-pairs · /quiz-questions · /reports · /headsup/admin) ใช้ ADMIN_KEY ผ่าน requireAdmin ไม่ใช่ Bearer
+//   (5) เส้นแอดมิน (/entities · /entity-pairs · /quiz-questions · /reports · /admin · /headsup/admin) ใช้ ADMIN_KEY ผ่าน requireAdmin ไม่ใช่ Bearer
 // การบังคับอยู่ที่ requireAuth ในแต่ละ route (ไม่ใช่ที่นี่) · tests/auth-bearer.test.js วนทุกเส้นของ router นี้
 // เทียบกับรายการยกเว้น — เส้นใหม่ที่ลืมใส่ requireAuth จะทำให้เทสต์ล้ม
 const router = Router();
@@ -35,6 +36,7 @@ router.use('/profile', profileRoutes);
 router.use('/frames', frameRoutes);
 if (features.shop) router.use('/items', itemRoutes);
 router.use('/reports', reportRoutes);
+router.use('/admin', adminStatsRoutes);
 if (features.headsup) router.use('/headsup', headsupRoutes);
 if (features.leaderboard) router.use('/leaderboard', leaderboardRoutes);
 router.use('/entities', entityRoutes);

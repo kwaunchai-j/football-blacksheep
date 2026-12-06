@@ -14,8 +14,9 @@ async function insert({ reporterUserId, reporterPid, reportedUserId, reportedPid
   return rows[0];
 }
 
-// รายการสำหรับหน้าแอดมิน (MD-8) — พร้อมจำนวนครั้งที่ผู้ถูกรายงาน (ถ้าเป็นสมาชิก) เคยถูกรายงานทั้งหมด
+// รายการสำหรับหน้าแอดมิน (MD-8 · MD-13) — พร้อมจำนวนครั้งที่ผู้ถูกรายงาน (ถ้ามีบัญชี) เคยถูกรายงานทั้งหมด
 // และสถานะบัญชีปัจจุบัน เพื่อให้คนตัดสินเห็นครบในแถวเดียว · context_text (ค่าดิบ) ส่งให้แอดมินเท่านั้น
+// แถวที่ไม่มี reported_user_id (รายงานเก่าก่อน guest มีบัญชี): ตัวนับและข้อมูลบัญชีเป็น NULL ทั้งหมด ไม่ใช่ 0 (MD-13) — ไม่นับด้วย reported_pid
 async function list({ status = 'pending', limit = 100 } = {}) {
   const onlyPending = status !== 'all';
   const { rows } = await query(
@@ -24,10 +25,13 @@ async function list({ status = 'pending', limit = 100 } = {}) {
             r.room_code AS "roomCode", r.context_text AS "contextText", r.created_at AS "createdAt",
             r.reviewed_at AS "reviewedAt", r.reviewed_note AS "reviewedNote",
             u.public_name AS "reportedCurrentName", u.is_active AS "reportedIsActive",
-            (SELECT count(*)::int FROM player_reports x WHERE x.reported_user_id = r.reported_user_id) AS "reportedTotal",
+            u.account_kind AS "reportedAccountKind",
+            CASE WHEN r.reported_user_id IS NULL THEN NULL
+                 ELSE (SELECT count(*)::int FROM player_reports x WHERE x.reported_user_id = r.reported_user_id) END AS "reportedTotal",
             -- ผู้รายงานไม่ซ้ำ (MD-8 · T-1009): นับด้วย reporter_user_id · แถวเก่าที่ไม่มีใช้ reporter_pid แทน · ไม่ขึ้นกับว่า context_text ยังอยู่ไหม
-            (SELECT count(DISTINCT COALESCE('u:' || x.reporter_user_id::text, 'p:' || x.reporter_pid))::int
-               FROM player_reports x WHERE x.reported_user_id = r.reported_user_id) AS "reportedDistinctReporters"
+            CASE WHEN r.reported_user_id IS NULL THEN NULL
+                 ELSE (SELECT count(DISTINCT COALESCE('u:' || x.reporter_user_id::text, 'p:' || x.reporter_pid))::int
+                         FROM player_reports x WHERE x.reported_user_id = r.reported_user_id) END AS "reportedDistinctReporters"
        FROM player_reports r
        LEFT JOIN users u ON u.id = r.reported_user_id
       WHERE ($1::boolean = false OR r.reviewed_at IS NULL)

@@ -1,0 +1,61 @@
+const statsRepository = require('../../db/repositories/statsRepository');
+const liveStats = require('../../admin/liveStats');
+const asyncHandler = require('../middlewares/asyncHandler');
+const { ValidationError } = require('../../shared/errors');
+const { asTrimmedString } = require('../validators/common');
+
+const DEFAULT_DAYS = 30;
+const MAX_DAYS = 365;
+
+// คำนิยามของแต่ละตัวเลข — ส่งไปกับ response เพื่อให้หน้าจอโชว์คำอธิบายได้ และให้คนยืนยันความหมายได้ที่จุดเดียว
+const METRICS = {
+  'live.onlineSockets': 'จำนวน socket ที่เชื่อมต่ออยู่ ณ ตอนที่เรียก (หนึ่งเครื่อง/แท็บ = หนึ่ง socket · ผ่านด่าน token แล้วเท่านั้น)',
+  'live.onlineAccounts': 'จำนวนบัญชีไม่ซ้ำที่มี socket เชื่อมต่ออยู่ ณ ตอนที่เรียก (guest นับเป็นบัญชี)',
+  'live.rooms': 'ห้องที่มีอยู่ในหน่วยความจำของ server ตอนนี้ · lobby = ยังรอเริ่มเกม · inGame = สถานะอื่นทั้งหมด · byMode = แยกตามโหมด',
+  'live.playersInRooms': 'ผู้เล่นที่ยังต่อ socket อยู่ในห้องใดห้องหนึ่งตอนนี้ (ไม่นับคนที่หลุดและรอกลับเข้าห้อง) · ค่านี้หายเมื่อ server รีสตาร์ท',
+  'accounts.total': 'บัญชีทั้งหมดในตาราง users ไม่รวมบัญชีที่ถูกรวมเข้าบัญชีอื่น (merged_into_user_id) — ผู้ที่เคยเปิดแอปแล้วได้บัญชี ไม่ใช่ผู้เล่นที่เล่นเกมจริง',
+  'accounts.members': 'บัญชี account_kind = member (เข้าด้วย Google/Apple)',
+  'accounts.guests': 'บัญชี account_kind = guest (เข้าแบบแขก — หนึ่งเครื่องต่อหนึ่งบัญชี ถ้าลบแอปแล้วติดตั้งใหม่จะได้บัญชีใหม่)',
+  'accounts.deactivated': 'บัญชีที่แอดมินปิด (is_active = false) — นับรวมอยู่ใน total',
+  'accounts.newToday': 'บัญชีที่สร้างวันนี้ (วันปฏิทิน Asia/Bangkok)',
+  newAccountsPerDay: 'บัญชีใหม่ต่อวันตาม users.created_at แยก member/guest · วันที่ไม่มีบัญชีใหม่ = 0',
+  'games.total': 'จำนวนเกมที่เคยเริ่มทั้งหมด = จำนวนแถวใน games (เขียนตอนเริ่มเกมทุกโหมด ทั้ง beta และ full)',
+  'games.today': 'เกมที่เริ่มวันนี้ (วันปฏิทิน Asia/Bangkok)',
+  gamesPerDay: 'games = เกมที่เริ่มในวันนั้น · rooms = จำนวนรหัสห้องไม่ซ้ำที่เริ่มเกมในวันนั้น · ยังแยกโหมดหรือนับจำนวนคนเล่นต่อเกมไม่ได้ (ตาราง games ไม่เก็บ)',
+};
+
+const parseDays = (value) => {
+  const text = asTrimmedString(value);
+  if (!text) return DEFAULT_DAYS;
+  const days = /^\d+$/.test(text) ? Number(text) : 0;
+  if (days < 1 || days > MAX_DAYS) throw new ValidationError(`days ต้องเป็น 1–${MAX_DAYS}`);
+  return days;
+};
+
+const stats = asyncHandler(async (req, res) => {
+  const days = parseDays(req.query.days);
+  const [accounts, newAccountsPerDay, games, gamesPerDay] = await Promise.all([
+    statsRepository.accountTotals(),
+    statsRepository.newAccountsPerDay(days),
+    statsRepository.gameTotals(),
+    statsRepository.gamesPerDay(days),
+  ]);
+  res.json({
+    generatedAt: new Date().toISOString(),
+    timezone: 'Asia/Bangkok',
+    days,
+    live: liveStats.snapshot(),
+    accounts,
+    games,
+    newAccountsPerDay,
+    gamesPerDay,
+    metrics: METRICS,
+  });
+}, 'โหลดสถิติไม่สำเร็จ');
+
+// คลังเนื้อหาต่อโหมด/หมวด: whoami = entities เดี่ยว · blacksheep = คู่คำ · quiz = คำถาม (category เป็น null = ไม่มีหมวด)
+const contentSummary = asyncHandler(async (req, res) => {
+  res.json(await statsRepository.contentSummary());
+}, 'โหลดสรุปเนื้อหาไม่สำเร็จ');
+
+module.exports = { stats, contentSummary };

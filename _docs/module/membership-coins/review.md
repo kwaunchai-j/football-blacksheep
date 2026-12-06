@@ -2,15 +2,20 @@
 
 **โมดูล**: `membership-coins` — สมาชิก Google OAuth + กระเป๋าเหรียญ + guest mode + โฆษณา + ร้านค้า + คิวจับคู่ + การกำกับเนื้อหา · **[2026-11-25] ย้ายจากเว็บเป็นแอปมือถือ (Expo)**
 **Workspace**: DEV (`C:\football-blacksheep`) · three-repo mode
-**รอบ QA ล่าสุด**: **2026-12-06 · verify mode: TARGETED · ขอบเขต: T-2708 / #69 (เทสต์วนทุก route ของ router ใน `beta` + `full` · TP-RM ข้อ 14) · ผล: ✅ Verified (TARGETED)** — ดู [Review Outcome](#review-outcome)
-· T-2708 ✅ (ปิด #69 · mutation 4/4 ถูกจับ) · ผลรอบ FULL 2026-12-05 ของงานอื่นคงเดิม (✅ 26 งาน · เปิด #70–#75 พัก · ไม่มี Critical/Important) · 🔒 ไม่ปลดด่านใด
-· วันที่ 2026-12-06 (และ 2026-12-05 ของรอบก่อน) มาจากคำสั่งของ session — **ผู้ใช้ยังไม่ได้ยืนยัน** · ค่าจริงของ build/โฮสต์ในเอกสารนี้เขียนเป็น `changeme`
-**รอบก่อนหน้า**: 2026-12-05 (FULL · เฟส 27 · กรอบ beta · guest · คิวฟรี · รายงาน · แอป · ⚠️ Partial (FULL)) — ย้ายแบบ verbatim ไป [`review/phase-18.md`](review/phase-18.md) แล้ว · รอบเก่ากว่านั้นอยู่ที่ `review/phase-1.md`…`phase-17.md` (ดู [รอบที่ปิดแล้ว](#รอบที่ปิดแล้ว--ย้ายไป-archive))
-**งาน DEV ที่ตรวจในรอบนี้**: `tests/route-modes.test.js` (เทสต์วนทุก route ของ router จริงทั้ง `beta` และ `full` · ไม่ใช้ DB) + แถวใหม่ใน `tests/run.js`
+**รอบ QA ล่าสุด**: **2026-12-07 · verify mode: TARGETED · ขอบเขต: #85 (บล็อก T-2406) · ผล: ✅ Verified (TARGETED)** — ปิด #85 · **T-2406 ✅ verified** · `static-analysis-gate.js` PASS (รวม `security_scan`) · `admin-reports` 45/45 `full` + 45/45 `beta` · 🔒 เฟส 24/T-2402 คงเดิม (QA ไม่ปลด) · ดู [Review Outcome](#review-outcome) · วันที่ 2026-12-07 มาจากสภาพแวดล้อมของ session — **ผู้ใช้ยังไม่ได้ยืนยัน**
+**รอบ QA ก่อนหน้า (FULL 2026-12-07 — ถูกต่อด้วยรอบ TARGETED ด้านบน)**: **2026-12-07 · verify mode: FULL · ขอบเขต: T-2402 🔒 (หน้ารายงานผู้เล่น + ปิด/เปิดบัญชี) · T-2406 (เทสต์) · ผล: ⚠️ Partial (FULL)** — T-2402 ✅ (🔒 คงไว้) · T-2406 ⚠️ (บล็อกเดียว: `security_scan` แดงที่ไฟล์เทสต์ของงานนี้ — **#85**) · เปิดใหม่ #85 (Minor · ด่านกลไก) · #86 (Info) · ดู [Verification Summary — 2026-12-07](#verification-summary--2026-12-07-full--หน้ารายงานผู้เล่น--t-2402---t-2406) · วันที่ 2026-12-07 มาจากสภาพแวดล้อมของ session — **ผู้ใช้ยังไม่ได้ยืนยัน**
+**รอบก่อนหน้า (ยังอยู่ในไฟล์นี้ ไม่ได้ย้าย — รอบนี้ได้รับสิทธิ์เขียนเฉพาะ `review.md`)**: **2026-12-06 · verify mode: TARGETED · ขอบเขต: ตรวจซ้ำหน้าแอดมิน POC หลังรอบ FULL — #76 (ข้อความภาพรวมทายคำถาม) · #83 (เทสต์ T-2408 · T-2412) · ผล: ✅ Verified (TARGETED)** — รอบ FULL ของเฟสเดียวกัน (⚠️ Partial) ยังอยู่ด้านล่างเป็นฐาน ไม่ได้ย้ายไป archive เพราะ #77 · 🔒 เฟส 24 ยังเปิดอยู่
+· T-2410 ✅ · T-2411 ✅ · T-2404 ✅ (🔒 คงไว้ — `security.md` บันทึกว่าด่านเฟส 24 ผ่านแล้ว 2026-12-06 · QA ไม่ปลดเอง) · **T-2408 ✅ · T-2412 ✅ (TARGETED)** · ปิด #76 · #83 · เปิดใหม่ #84 (Info · พัก) · ยังเปิด #77 (รอผู้ใช้ตัดสินเกณฑ์แถบ "เฉลยกระจุก") · #78–#82 เดิม
+· วันที่ 2026-12-06 มาจากคำสั่งของ session — **ผู้ใช้ยังไม่ได้ยืนยัน** · ค่าจริงของ build/โฮสต์ในเอกสารนี้เขียนเป็น `changeme`
+**รอบก่อนหน้า**: 2026-12-06 (TARGETED · T-2708 / #69 · ✅ Verified (TARGETED)) — ย้ายแบบ verbatim ไป [`review/phase-19.md`](review/phase-19.md) แล้ว · รอบเก่ากว่านั้นอยู่ที่ `review/phase-1.md`…`phase-18.md` (ดู [รอบที่ปิดแล้ว](#รอบที่ปิดแล้ว--ย้ายไป-archive))
+**งาน DEV ที่ตรวจในรอบ 2026-12-07** (ยังไม่ commit · working tree): `server/src/db/repositories/reportRepository.js` (MD-13) · `server/admin/reports.js` (ใหม่) · `server/admin/index.html` · `admin.js` · `admin.css` · `tests/admin-reports.test.js` (ใหม่) · `tests/run.js` · `tests/admin-page.test.js` — เกณฑ์: `requirement.md` F-12 (รวม 3 แถว 2026-12-07) · `design.md` §3.12 MD-3 · MD-6 · MD-7 · MD-8 · MD-10 · MD-12 · **MD-13** · `plan.md` T-2402 · T-2406 · `test-plan.md` TP-2406 (+TP-M23 ข้อ 2–4 · 6) · `uxui/design.md` UX-42…UX-46 + `uxui/admin-dashboard.html` (ผู้ใช้อนุมัติในแชต 2026-12-07 ตามคำสั่งของ session — ช่องอนุมัติในไฟล์ยังว่าง ดู #81)
+**งาน DEV ที่ตรวจในรอบ 2026-12-06** (ยังไม่ commit · ทั้งหมดอยู่ใน working tree): API `GET /api/admin/stats` · `GET /api/admin/content-summary` · API แอดมินเดิมที่เพิ่มค้นหา/กรอง/แบ่งหน้า/แก้ไข/bulk · หน้า `/admin` ชุดใหม่ (`server/admin/*` 13 ไฟล์) · เทสต์ `tests/admin-content.test.js` (ใหม่) · `admin-page` · `auth-bearer` · `route-modes` · `run.js`
 
-> **เกณฑ์ที่รอบนี้ใช้เทียบ** คือเอกสารใน Knowledge repo (`C:\football-blacksheep-knowledge`) ฉบับล่าสุด:
-> `requirement.md` (Scope "รุ่นแรก (POC / MVP)" · Q-22…Q-28 · F-6 กรอบ beta · F-12) · `design.md` (§3.17 RM-1…RM-17 · §2.15 · GA-1…GA-4 · MA-4/6/8/11/12/13/14 · MM-1/2/3/7/10/11/16 · MD-8/9/11/12) · `plan.md` ("เส้นทาง MVP / POC" + แถวงานทุกงานในขอบเขต) ·
-> `test-plan.md` (§0 · TP-RM · TP-2708 · TP-2714 · TP-2715 · TP-2716 · TP-2718 · TP-1408 · TP-1406 · TP-1101/1102/1104 · TP-1004 · TP-1009 · TP-2001…2003 · TP-2101 · TP-2104 · TP-2107 · หัวข้อ 5) · `security.md` #24 · #46 (อ่านอย่างเดียว — `security` ทำงานขนานอยู่)
+> **เกณฑ์ที่รอบนี้ใช้เทียบ** คือเอกสารใน Knowledge repo (`C:\football-blacksheep-knowledge`) ฉบับล่าสุด (อ่านอย่างเดียว):
+> `requirement.md` (Scope "หน้าเว็บแอดมินอยู่ใน POC" · "ลำดับความสำคัญของหน้าแอดมิน" · Q-33 · Q-28 (ก)) · `design.md` (§3.18 AS-1…AS-6 · MA-11 · MA-15 · RM-3 · RM-4 · Data Model §2.7 — ไม่มี schema ใหม่) · `plan.md` (แถว T-2404 · T-2408 · T-2410 · T-2411 · T-2412 · Sequencing) ·
+> `test-plan.md` (TP-2408 ข้อ 1–7 · TP-2412 ข้อ 1–6) · `uxui/design.md` "หลังบ้านแอดมิน" UX-37…UX-41 (**ร่าง · ช่องอนุมัติว่าง** — #81) · สัญญา API ของ `backend-engineer` (side-session note `admin-api-contract.md` 2026-12-06) ·
+> **ส่วนต่างดีไซน์ที่ผู้ใช้อนุมัติในแชต 2026-12-06 (ตามคำสั่งของ session — QA ไม่ได้เห็นแชตเอง)**: ระดับคู่คำคอลัมน์เดียว ง่าย/ยาก (ยากถ้าคำใดยาก) · เมนู "ตัวตน / คำ" → "คลังคำ" · ภาพรวมมีเฉพาะ 6 ตัวเลขของ Q-33 ไม่มี DAU ไม่แยกเกมตามโหมด · ไม่มีเมนู Heads Up · ไม่มีหน้ารายงานในรอบนี้ ·
+> `security.md` — `security` ตรวจขนานอยู่ (รวม `adminLimiter` นับเฉพาะ 401) · QA ไม่ทำซ้ำ ไม่ปิด/ไม่ให้ระดับข้อของ security
 
 ---
 
@@ -89,11 +94,22 @@
 | 68 | Info | **`kind` ของ UI แปลงค่าที่ไม่รู้จักเป็น `member`** — `account_kind === 'guest' ? 'guest' : 'member'` (ขัดแนว fail-closed ของ `membership.js` แต่ **ไม่ใช่ด่านสิทธิ์** — ด่านทุกด่านใช้ `isMember`) · ผลข้างเคียง: แอปเลือกที่เก็บ token จาก `user.kind` | `server/src/auth/authService.js:19` · `server/src/auth/tokens.js:14` | **เปิด (ไม่เร่ง · QA 2026-12-04)** → `backend-engineer` พิจารณา (ค่า `account_kind` มี CHECK ในฐานอยู่แล้ว จึงเกิดยาก) |
 | 69 | ~~Minor~~ ปิด (ความเชื่อถือได้ของด่านเทสต์ · T-2708 AC · TP-RM ข้อ 14) | **ไม่มีเทสต์วนทุก route ของ router ใน `beta` พร้อมตารางจัดหมวด** — `tests/release-mode.test.js:135-140` ใช้รายการ `CLOSED` 13 เส้นที่เขียนมือ · ตัววน router จริงมีแค่ใน `auth-bearer.test.js:121-131` ซึ่งรันใน `full` อย่างเดียว · ผล: เส้นใหม่ที่ถูกเพิ่มใต้ router ที่เมานต์ทั้งสองโหมด (`/auth` `/app` `/profile` `/frames` `/reports` และเส้นแอดมินคลังคำ) แล้วลืมเช็ก `features` **จะไม่ทำให้เทสต์ล้ม** · วันนี้ไม่มีช่องจริง (QA ไล่ทุก route ด้วยมือ + ด่านชั้นข้อมูล RM-4 (ค) กันการเขียนเหรียญ/ร้าน/สถิติไว้อีกชั้น) | `tests/release-mode.test.js:135-148` · `tests/auth-bearer.test.js:121-131` | **ปิดแล้ว (QA 2026-12-06 · TARGETED · วันที่ผู้ใช้ยังไม่ได้ยืนยัน)** — `tests/route-modes.test.js` วน `listRoutes(apiRouter)` ของ router จริงทั้ง `beta` (26 เส้น) และ `full` (42 เส้น) เทียบตาราง `ROUTES` 42 บรรทัด · เส้นที่ไม่ถูกจัด → ล้ม · `npm test` 14/14 ทั้ง plain/beta/full · mutation 4/4 ถูกจับ (เปิดร้านค้า/leaderboard ใน beta · เส้นใหม่ไม่จัดหมวด) · ตรวจละเอียดใน [Verification Summary 2026-12-06](#verification-summary--2026-12-06-targeted--t-2708--69--เทสต์วนทุก-route-ของ-router-ทั้ง-beta-และ-full) · ประวัติเดิม: **เปิด (QA 2026-12-05 · วันที่ผู้ใช้ยังไม่ได้ยืนยัน)** → `backend-engineer`: วน `listRoutes(apiRouter)` ใน `beta` และ `full` เทียบตารางจัดหมวด (ความสามารถ/เปิดทั้งสองโหมด) — เส้นที่ไม่อยู่ในตาราง → ล้ม · ทำแล้ว QA ตรวจ T-2708 แบบ TARGETED |
 | 70 | Info (T-2706 · พักจนหลัง MVP) | **ยังไม่มีกฎ `FATAL_IN_PRODUCTION` ที่ผูกกับ `features`** — คีย์ AdMob (`ADMOB_REWARDED_AD_UNIT_IDS` · AD-16) และคีย์ IAP ยังไม่มีโค้ดเลย จึงยังไม่มีอะไรให้บังคับ (คอมเมนต์ `env.js:208-211` บันทึกไว้) · ส่วนที่ RM-9 ต้องการใน `beta` ผ่านครบ | `server/src/config/env.js:208-233` | **เปิด (พัก · QA 2026-12-05)** → `backend-engineer` เพิ่มกฎพร้อม T-1603 / T-18xx (ต้องเปิดเฉพาะเมื่อ `features.ads` และ `ADS_REWARDED_ENABLED=true` / `features.iap`) |
-| 71 | Info → SA | **`games` / `game_rounds` ยังถูกเขียนใน `beta`** — `gameRepository.createGame` ทั้ง 3 โหมด และ `recordRound` ของแกะดำ (`blacksheepMode.js:220-228` — ชื่อเล่นของแกะดำ/คนถูกโหวตออก + ผล) ทำงานก่อนด่าน `seasonStats` · ตรงตาม `design.md` RM-3 (ซึ่งนิยาม `seasonStats` = `season_game_results` + `player_season_stats` ตรงตัว) แต่ `requirement.md` Q-28 (ก) เขียนว่า "ผลเกมช่วง beta ไม่ถูกบันทึกเป็นสถิติ — ไม่เก็บเงียบ ๆ ด้วย" · QA ไม่ตัดสินว่า log รายเกมนับเป็น "สถิติ" หรือไม่ | `server/src/game/modes/blacksheepMode.js:220` · `quizMode.js:24` · `whoamiMode.js:30` | **เปิด (ไม่บล็อก · QA 2026-12-05)** → `system-analyst` ยืนยันขอบเขตของ Q-28 (ก) (ถ้าต้องหยุดเขียน → `backend-engineer`) |
+| 71 | Info → SA | **`games` / `game_rounds` ยังถูกเขียนใน `beta`** — `gameRepository.createGame` ทั้ง 3 โหมด และ `recordRound` ของแกะดำ (`blacksheepMode.js:220-228` — ชื่อเล่นของแกะดำ/คนถูกโหวตออก + ผล) ทำงานก่อนด่าน `seasonStats` · ตรงตาม `design.md` RM-3 (ซึ่งนิยาม `seasonStats` = `season_game_results` + `player_season_stats` ตรงตัว) แต่ `requirement.md` Q-28 (ก) เขียนว่า "ผลเกมช่วง beta ไม่ถูกบันทึกเป็นสถิติ — ไม่เก็บเงียบ ๆ ด้วย" · QA ไม่ตัดสินว่า log รายเกมนับเป็น "สถิติ" หรือไม่ | `server/src/game/modes/blacksheepMode.js:220` · `quizMode.js:24` · `whoamiMode.js:30` | **เปิด (ไม่บล็อก · QA 2026-12-05)** → `system-analyst` ยืนยันขอบเขตของ Q-28 (ก) (ถ้าต้องหยุดเขียน → `backend-engineer`) · **[QA 2026-12-06 FULL หน้าแอดมิน] SA ตอบแล้วใน `design.md` AS-6** (ตีความ: `games`/`game_rounds` เป็นบันทึกปฏิบัติการ เขียนต่อทั้งสองโหมด · ห้ามสร้างสถิติต่อบัญชีย้อนหลังจากข้อมูลช่วง beta) — ฝั่ง QA ไม่มีอะไรค้าง · คงเปิดเป็น Info จนผู้ใช้รับการตีความนี้ (AS-6 เขียนว่า "ถ้าผู้ใช้ไม่เห็นด้วยกลับมาที่ SA") |
 | 72 | Low (พัก) | **คอมเมนต์หัวไฟล์ `matchmaking.js` ล้าหลัง** — `:8` "คิวเดียวทั้งระบบ · สมาชิกเท่านั้น" ขัดกับ MM-2 (guest เข้าคิว standard ได้) และโค้ดใน `matchmakingHandlers.js:27-30` | `server/src/game/matchmaking.js:8-11` | **เปิด (พัก · QA 2026-12-05)** → `backend-engineer` |
 | 73 | Low (พัก · → `security` ให้ระดับ) | **`POST /api/auth/guest` ค้นแถวด้วย hash ก่อนถังความถี่ของ guest** — `prepareGuestLogin` (SELECT ด้วย `guest_device_hash`) อยู่หน้า `guestCreateLimiter` ตามเจตนา GA-3 (นับเฉพาะการสร้าง) · การค้นจึงถูกจำกัดแค่ `apiLimiter` กว้าง ๆ ของ `/api` · ค่าที่ค้นเป็น sha256 ของ secret 256 บิต (เดาไม่ได้) · ไม่ใช่ช่องที่ QA ยิงทะลุได้ | `server/src/api/routes/authRoutes.js:11` | **เปิด (พัก · QA 2026-12-05)** → `security` |
 | 74 | Info (แอป · พัก) | **RM-8 "หมดเวลา" ไม่มีจริงในแอป** — `mobile/src/api/client.ts` ไม่ตั้ง timeout ให้ `fetch` · คำขอ `/api/app/config` ที่ค้างจะไม่เข้ากรณี "เครือข่ายล้ม" จึงไม่ใช้แคช แอปค้างอยู่ที่ `beta` จนกว่าจะได้คำตอบ (ล้มไปทางปลอดภัย ไม่ใช่ช่อง) | `mobile/src/api/client.ts:58-70` | **เปิด (พัก · QA 2026-12-05)** → `frontend-engineer` |
 | 75 | Low (ด่านเทสต์ · พัก) | **TP-2715 ข้อ 1–2 บางส่วนไม่มีเคสผ่านเกมจริง** — ทายคำถาม/ฉันคือใครทดสอบด้วยการเรียก `persistOutcome` ตรงบนห้องจำลอง (`release-mode.test.js:247-266`) · "เกมถูกยกเลิก/ไม่ถึงการประกาศผล → ไม่มีใครได้" ไม่มีเคส (โค้ดเรียกการแจกเฉพาะที่จุดประกาศผล — อ่านแล้วถูก) · แกะดำผ่าน socket จริงครบ | `tests/release-mode.test.js:246-282` | **เปิด (พัก · QA 2026-12-05)** → `backend-engineer` · ระหว่างนี้อยู่ใน Unverified ข้อ 61 |
+| 76 | ~~Minor~~ ปิด (T-2411 · ข้อความผิดข้อเท็จจริง) | **ภาพรวมบอก "ยังไม่พอเริ่มเกม" เมื่อคำถามที่เปิดใช้ < 8 แต่เกมเริ่มได้จริงตั้งแต่ 1 ข้อ** — `quizMode.js:20-21` สุ่ม `QUIZ_QUESTION_COUNT` (8) แล้วล้มเฉพาะเมื่อได้ 0 ข้อ (ได้ 1–7 = เกมสั้นลง) · หน้า "ทายคำถาม" เองเขียนถูก ("เริ่มเกมไม่ได้จนกว่าจะมีอย่างน้อย 1 ข้อ (เกมเต็มใช้ 8 ข้อ)" `quiz.js:188`) → สองหน้าขัดกัน ผู้ดูแลอาจเข้าใจผิดว่าโหมดปิดอยู่ | `server/admin/dashboard.js:121` · `:140` | ~~เปิด (QA 2026-12-06)~~ → **ปิด (QA 2026-12-06 · รอบ TARGETED)** — `dashboard.js:140` ขึ้น "เริ่มเกมไม่ได้" เฉพาะ `quizActive < 1` · 1–7 ขึ้น "เริ่มได้ แต่เกมจะมีแค่ N ข้อ (เกมเต็มใช้ 8 ข้อ)" (`:121` `lowQuiz`) ตรง `quizMode.js:20-21` (ล้มเฉพาะได้ 0 ข้อ) และตรง `quiz.js:188` · `QUIZ_PER_GAME = 8` = `constants.js:48` · ประวัติ: เปิด (QA 2026-12-06 · FULL) → `frontend-engineer` |
+| 77 | Info → ผู้ใช้ (กติกาที่ยังไม่ยืนยัน) | **แถบเตือน "เฉลยกระจุก" ใช้เกณฑ์ที่ engineer ตั้งเอง** — เตือนเมื่อเฉลยข้อเดียว > 50% ของคำถามที่เปิดใช้ และมี ≥ 8 ข้อ (`SKEW_SHARE = 0.5` · `QUIZ_PER_GAME`) · ไม่มีใน Q-33 · AS-1…AS-6 · UX-40 (ร่าง UX พูดถึงแค่ "ตัวนับเฉลย A–D") · **QA ไม่รับรองว่าเกณฑ์นี้ถูก** — เป็นกติกาธุรกิจที่ต้องให้คนตัดสิน (เกณฑ์เท่าไร · จะให้มีแถบนี้ไหม) · เรื่องต้นเหตุ (แอปไม่สลับตัวเลือก · คำถามตั้งต้นใน seed เฉลย `a` ทั้ง 10 ข้อ — เห็นจริงบนฐานทดสอบ) เป็นคำถามของเกม ไม่ใช่ของหน้าแอดมิน | `server/admin/dashboard.js:16` · `:127` · `:136` | **เปิด (QA 2026-12-06)** → ผู้ใช้ (ผ่าน `business-analyst`) ตัดสินเกณฑ์/การมีอยู่ของแถบ · ถ้าจะให้สลับตัวเลือกในเกม = งานใหม่ผ่าน BA |
+| 78 | Low (T-2404 · ขนาดข้อมูล) | **กรองระดับของคู่คำทำฝั่งหน้าเว็บโดยดึงคู่ทั้งหมด** — API ไม่มีตัวกรองระดับของคู่ (สัญญา §4 ไม่มี) หน้าจึงเรียก `/api/entity-pairs` ไม่ส่ง `limit` แล้วกรอง/แบ่งหน้าเอง (`pairs.js:26-28`) และหน้าภาพรวมดึงคู่ที่เปิดทั้งหมด + คำถามที่เปิดทั้งหมดทุกครั้งที่เปิด/รีเฟรช (`dashboard.js:166-167`) · ถูกต้องตามผล (engineer ไม่ออกแบบเส้นเอง — ตรงข้อห้ามของ T-2404) แต่โตตามจำนวนข้อมูล · วันนี้ 39 คู่ / 10 ข้อ ไม่มีผล | `server/admin/pairs.js:20-29` · `server/admin/dashboard.js:166-167` | **พัก (QA 2026-12-06)** → `system-analyst` ถ้าคลังโตจนช้า (ตัวกรองระดับคู่/ตัวนับเฉลยฝั่ง server = เส้นใหม่ต้องผ่าน SA) |
+| 79 | Low (T-2404 · ช่องว่างของ API) | **รายการที่ "ไม่มีหมวด" เลือกกรองไม่ได้** — `categories()` ตัด `NULL` (`entityRepository.js:43` · `quizQuestionRepository.js:35`) และตัวกรอง `category` เป็นการเทียบตรงตัว ไม่มีค่าแทน "ไม่มีหมวด" (`entityRepository.js:15` · `quizQuestionRepository.js:11` · `entityPairRepository.js:10`) → แถวไม่มีหมวดเห็นได้เฉพาะใต้ "ทุกหมวด" (ตารางโชว์ "—") · `content-summary` นับ `category: null` แยกได้แต่หน้าไม่แสดง · ไม่ใช่ข้อผิดตามสัญญา (สัญญาไม่สัญญาไว้) | ดูจุดซ้าย · `server/admin/list.js:100-112` | **พัก (QA 2026-12-06)** → `system-analyst` ถ้าผู้ใช้ต้องการกรอง "ไม่มีหมวด" (ห้าม engineer เพิ่มค่าพิเศษเอง) |
+| 80 | Low (T-2411 · ความเปราะ) | **หน้าเข้าระบบรู้ว่า "server ไม่ได้ตั้ง ADMIN_KEY" จากข้อความของ 500** — `kindOf` เช็ก `/ADMIN_KEY/` ในข้อความ error (`api.js:32`) ซึ่งผูกกับข้อความ `requireAdmin.js:10` · เปลี่ยนถ้อยคำฝั่ง server = หน้าตกไปแสดงเป็น error ทั่วไป (ยังไม่พัง ไม่หลุดอะไร) · บน production ไม่มีคีย์ = server ไม่บูต (`FATAL_IN_PRODUCTION`) จึงเกิดได้แค่ dev · มีเคส vm ใน `admin-page.test.js` [3c] ล็อกข้อความปัจจุบันไว้ | `server/admin/api.js:32` · `server/src/api/middlewares/requireAdmin.js:10` | **พัก (QA 2026-12-06)** → `backend-engineer` + `frontend-engineer` ถ้าจะทำให้แข็งแรง (รหัส error แยกจากข้อความ — เปลี่ยนรูป response ต้องผ่านสัญญา) |
+| 81 | Info → `uxui-designer` / ผู้ใช้ (กระบวนการ) | **ร่าง UX ของ `/admin` ยังไม่มีการอนุมัติที่บันทึกไว้ และไม่ตรงกับหน้าที่สร้าง** — `uxui/design.md` หัวข้อ "หลังบ้านแอดมิน" ยังเขียน "ร่าง · รอผู้ใช้อนุมัติ · frontend ยังห้ามทำ" ช่องผู้อนุมัติ/วันที่ว่าง · UX-37 ยังใช้ชื่อเมนู "ตัวตน/คำ" · UX-40 ยังมี "รอคิว" · "รอบแกะดำที่เล่นจบ" · "คนที่เล่นจริง = ยังไม่ได้เก็บ" ซึ่งหน้าจริงไม่มี (ตรงกับคำตัดสินในแชต 2026-12-06 ตามที่ session แจ้ง) · QA ปลอมการอนุมัติแทนไม่ได้ และเขียน Knowledge repo ไม่ได้ | Knowledge `uxui/design.md` หัวข้อ "หลังบ้านแอดมิน" (UX-37…UX-41 · ช่อง "การอนุมัติหลังบ้านแอดมิน") | **เปิด (QA 2026-12-06)** → ผู้ใช้ลงชื่อ/วันที่อนุมัติ · `uxui-designer` ปรับร่างให้ตรงคำตัดสินในแชต (Knowledge workspace) |
+| 82 | Low (ด่านเทสต์ · สภาพ working tree · ไม่เกี่ยวงานรอบนี้) | **`migrate.test.js` ล้ม 1 ข้อ (243/244): ไฟล์ `migrations/legacy/*.sql` 8 ไฟล์ถูกแปลงเป็น CRLF ใน working tree** — mtime 2026-12-06 04:02 (ตอน checkout/merge `db526dd`) · hash ของเนื้อแบบ LF = ค่าที่เทสต์ปักไว้ (`monetization.sql` · `2026-09-12-membership-rules.sql` ตรวจแล้ว) · blob ใน `HEAD` เป็น LF (`git show` อ่านอย่างเดียว) → git ไม่เห็นว่าแก้ แต่ไบต์บนดิสก์เปลี่ยน · `0001`–`0003` ก็เป็น CRLF บนดิสก์แต่ runner normalize ก่อนคิด checksum (`migrate.js:78`) จึงไม่กระทบด่านบูต · รอบ FULL 2026-12-05 ผ่าน 244/244 (ก่อน checkout นั้น) | `tests/migrate.test.js:37-46` · `:1037` · `server/src/db/migrations/legacy/*.sql` | **เปิด (QA 2026-12-06)** → ผู้ใช้/`devops` (ตั้ง `.gitattributes` ให้ `*.sql` คง LF แล้ว checkout ไฟล์ใหม่ — งาน git เป็นของผู้ใช้) · ไม่บล็อกงานแอดมิน |
+| 83 | ~~Low~~ ปิด (ด่านเทสต์ · T-2412 · T-2408 AC) | **เทสต์ในรีโปไม่ครอบ AC บางข้อของ T-2412 / TP-2412 และ T-2408 / TP-2408** — mutation 3 ตัวรอด `admin-content.test.js` ทั้งหมด (ตัดวันเป็น UTC แทน Asia/Bangkok · นับบัญชีที่ถูกรวม · `playersInRooms` = 0) · ขาด: เคสข้ามเที่ยงคืนไทย (`:61-65` เทียบ "วันนี้" ด้วยนิพจน์ SQL เดียวกับโค้ด = พิสูจน์ตัวเอง) · "เรียกแล้วไม่เขียน" (TP-2412 ข้อ 2) · `beta` ไม่มีแถวสถิติใหม่ (ข้อ 3) · รันใน `beta` (ข้อ 5 — `run.js` รัน `full` เท่านั้น) · ตัวเลข (2)(3) กับห้องจริง (`:88` ตรวจแค่ชนิด) · ไม่มี DAU/เกมแยกโหมดใน response · บัญชี guest/ปิด/ถูกรวม · TP-2408 ข้อ 6 (แก้แล้วเกมถัดไปใช้ค่าใหม่) · ข้อ 3 (อักขระ HTML แสดงเป็นข้อความ — มีแค่ตรวจซอร์ส ไม่ได้รันใน DOM) · ข้อ 1 Bearer ของ guest และ "ข้อมูลไม่เปลี่ยนหลังถูกปฏิเสธ" · **QA รัน probe นอกรีโปครบทุกข้อข้างบนแล้วผ่าน (ดูรอบนี้) แต่ probe ไม่ใช่เทสต์ที่ถูกรันซ้ำ** | `tests/admin-stats.test.js` (ใหม่) · `tests/admin-content-data.test.js` (ใหม่) · `tests/admin-content.test.js` · `tests/run.js` | ~~เปิด (QA 2026-12-06)~~ → **ปิด (QA 2026-12-06 · รอบ TARGETED)** — `admin-stats` 26/26 `full` · 28/28 `beta` · `admin-content-data` 37/37 ทั้งสองโหมด · `admin-content` 67/67 ทั้งสองโหมด · **mutation ทั้ง 3 ตัว (UTC แทน Asia/Bangkok · นับบัญชีที่ถูกรวม · `playersInRooms` = 0) ถูกจับโดยเทสต์ในรีโปแล้ว** ทั้ง `full` และ `beta` (ดู Verification Summary รอบ TARGETED) · `run.js` รันชุดแอดมินใน `full` และ `beta` · ช่องที่เหลือเล็ก ๆ → #84 · ประวัติ: เปิด (QA 2026-12-06 · FULL) → `backend-engineer` |
+| 84 | Info (ด่านเทสต์ · พัก · ไม่บล็อก) | **ช่องเทสต์ที่เหลือหลังปิด #83** — (ก) ไม่มีเคสยืนยัน `live.rooms.inGame` > 0 (ต้องเล่นเกมผ่าน socket) — เทสต์ยืนยันแค่ `total`/`lobby`/`byMode` +3 และ `inGame` เท่าเดิม · โค้ด `liveStats.js:25-26` เป็นกิ่ง `else` ของ `lobby` (อ่านแล้วถูก · **ไม่ได้ทดลอง mutation `inGame`=0**) (ข) TP-2408 ข้อ 6 ท่อน "เกมที่กำลังเล่นอยู่ไม่พัง" ไม่มีเคส (ดู Unverified #67) (ค) เคสแกะดำ "ปิด/ลบแล้วไม่ถูกเลือก" ใช้การสุ่มซ้ำ `min(1500, 8N+100)` ครั้ง (N = คู่ที่เล่นได้) → โค้ดที่พังจะรอดได้ ≈ e^-8 (0.03%) เมื่อ N ≲ 175 แต่สูงขึ้นเมื่อคลังใหญ่ (N≈1000 → ≈ 22%) · ฝั่ง "เห็นคู่ใหม่" ใช้ `min(3000, 40N+200)` → คลังใหญ่มากอาจ flake เป็นแดงเทียมได้ (ข้อมูลทดสอบรันบนฐานที่คลังเล็ก) (ง) รอบที่เริ่มในนาทีสุดท้ายก่อนเที่ยงคืนไทยจะรอ ≤ ~62 วินาที (`admin-stats.test.js` [2]) · QA ตัดสินว่า **รับได้สำหรับ POC** (ไม่มีผลต่อความถูกต้อง · ตัวเลขสถิติที่เป็นแก่นถูก mutation จับครบ) | `tests/admin-stats.test.js` · `tests/admin-content-data.test.js` | **เปิด (พัก · QA 2026-12-06 · TARGETED)** → `backend-engineer` พิจารณาตอนคลังโตหรือมีเคสเล่นเกมผ่าน socket (T-2603 ข้อ 4a) |
+| 85 | Minor (ด่านกลไก · ~~บล็อก T-2406~~) | **`security_scan` ของ `static-analysis-gate.js` แดงที่ไฟล์เทสต์ใหม่ของงานนี้** — `process.env.JWT_SECRET = process.env.JWT_SECRET \|\| 'changeme'.repeat(5)` ตรงกฎ "hardcoded fallback secret (JWT/session)" (`static-analysis-gate.js:85`) → ทั้ง gate = **FAIL** · ไม่ใช่ความลับจริง (ค่า placeholder ของเทสต์) แต่สวีปกลไกต้องเขียวก่อน T-2406 จะ verified · ไฟล์เทสต์อื่นทำแบบที่ผ่าน: กำหนดตรง ๆ ไม่มี fallback (`tests/auth-bearer.test.js:11`) หรือสุ่ม (`tests/guest-account.test.js:14` `crypto.randomBytes(36).toString('base64url')`) | `tests/admin-reports.test.js:17` | ✅ **ปิดแล้ว (QA 2026-12-07 · TARGETED)** — บรรทัด 17 เป็น `process.env.JWT_SECRET = 'changeme'.repeat(5);` กำหนดตรง ๆ ไม่มี `\|\|` fallback (แบบเดียวกับ `auth-bearer.test.js:11`) · `static-analysis-gate.js` **PASS** ครบทุกด่านรวม `security_scan` · `admin-reports` **45/45 `full` + 45/45 `beta`** บนคลัสเตอร์ PG17 ชั่วคราว · ไม่มีบรรทัดอื่นในไฟล์ที่เกี่ยวกับ JWT/secret |
+| 86 | Info (สัญญา API · ไม่บล็อก) | **`POST /api/reports/:id/review` คืน `{ id, reviewed_at }` (snake_case) ขณะที่ `GET /api/reports` ใช้ `reviewedAt` (camelCase)** — `markReviewed` คืนแถวดิบ (`reportRepository.js:45-51` · `reportController.js:16-21`) · หน้าเว็บรับได้ทั้งสองแบบ (`reports.js:321` `res.reviewedAt \|\| res.reviewed_at` — รันจริงในเบราว์เซอร์แล้ว แสดงเวลาที่ server บันทึกถูก) · `design.md` MD-11/MD-13 ไม่ได้กำหนดรูป response ของเส้นนี้ และ `admin-reports.test.js` ไม่ assert รูป response ของ review (ตรวจแค่ status 200) → ถ้าวันหนึ่งใครแก้ให้เป็น camelCase หรือเปลี่ยนชื่อ หน้าจะ fallback ไปใช้เวลาเครื่องแอดมินแบบเงียบ ๆ | `server/src/db/repositories/reportRepository.js:45-51` · `server/admin/reports.js:321` · `tests/admin-reports.test.js` | **เปิด (พัก · QA 2026-12-07)** → `system-analyst` ตัดสินรูป response (ถ้าต้องการ) · `backend-engineer` เพิ่ม assert รูป response ของ review ในเทสต์ — ไม่บล็อก POC |
 
 ---
 
@@ -119,84 +135,275 @@
 | [`review/phase-16.md`](review/phase-16.md) | **Verify round 2026-12-04 (TARGETED · T-2307 / #59 ตรวจ `deploy.md` §7 รอบที่สาม · ✅ Verified (TARGETED))** — ย้ายแบบ verbatim เมื่อ 2026-12-04 (ถูกแทนด้วยรอบ FULL T-1314 · T-1402 · T-1004 · T-1006 · T-1204 · T-1205) |
 | [`review/phase-17.md`](review/phase-17.md) | **Verify round 2026-12-04 (FULL · T-1314 · T-1402 · T-1004 · T-1006 · T-1204 · T-1205 · ⚠️ Partial (FULL))** — ย้ายแบบ verbatim เมื่อ 2026-12-05 (ถูกแทนด้วยรอบ FULL POC / open beta) |
 | [`review/phase-18.md`](review/phase-18.md) | **Verify round 2026-12-05 (FULL · เฟส 27 🔒 · กรอบ beta · guest · คิวฟรี · รายงาน · แอป · ⚠️ Partial (FULL))** — ย้ายแบบ verbatim เมื่อ 2026-12-06 (ถูกแทนด้วยรอบ TARGETED T-2708 / #69) |
+| [`review/phase-19.md`](review/phase-19.md) | **Verify round 2026-12-06 (TARGETED · T-2708 / #69 · ✅ Verified (TARGETED))** — ย้ายแบบ verbatim เมื่อ 2026-12-06 (ถูกแทนด้วยรอบ FULL หน้าแอดมิน POC) · "Unverified Behaviour — รอบนี้" ของรอบนั้น 3 ข้อ ย่อไว้ในข้อ 64 ของ `Unverified Behaviour — undeployed phases` |
 
 สถานะล่าสุดของทุก Open Issue อยู่ในตาราง `Open Issues — all phases` ด้านบน · สถานะงานที่ต้อง relay อยู่ใน `## Knowledge sync` (ไม่ได้ย้าย)
 
 ---
 
-## Verification Summary — 2026-12-06 (TARGETED · T-2708 / #69 — เทสต์วนทุก route ของ router ทั้ง `beta` และ `full`)
+## Verification Summary — 2026-12-07 (FULL · หน้ารายงานผู้เล่น — T-2402 🔒 · T-2406)
 
-> วันที่ 2026-12-06 มาจากคำสั่งของ session — **ผู้ใช้ยังไม่ได้ยืนยัน** · ค่าลับ/โฮสต์จริงเป็น `changeme` เสมอ
+> วันที่ 2026-12-07 มาจากสภาพแวดล้อมของ session — **ผู้ใช้ยังไม่ได้ยืนยัน** · ค่าลับ/โฮสต์จริงเป็น `changeme` เสมอ · ไม่มีค่าลับใดถูกพิมพ์ในเอกสารนี้ · `ADMIN_KEY` ที่ใช้ทุกคำสั่งเป็นค่าสุ่มชั่วคราวจาก env var ของ shell (ไม่ใช่คีย์จริง ไม่ถูกเขียนลงไฟล์/ล็อก)
 
-**Verify mode: TARGETED** · ขอบเขต = T-2708 (AC "วนทุก route ของ router ทั้งสองโหมด" · TP-RM ข้อ 14 · R-25 · M-25) + Open Issue #69 เท่านั้น · **ไม่ขยาย** และไม่ถือว่าเป็น FULL — งานอื่นของรอบ FULL 2026-12-05 (26 งาน) คงผลเดิม ไม่ได้ตรวจซ้ำ
-**effort**: อ่านโค้ด `tests/route-modes.test.js` · `tests/lib/list-routes.js` · `server/src/api/routes/index.js` · `server/src/config/features.js` · `tests/run.js` เทียบ RM-4 (ก)/RM-12 ใน `design.md` และ TP-RM ข้อ 14 ใน `test-plan.md` (Knowledge repo · อ่านอย่างเดียว) + รันเองทั้งหมดด้านล่าง
-**deterministic_gate**: orchestrator ไม่ได้ส่งผลแบบมีโครงสร้างมาในรอบนี้ → QA รันเองเฉพาะด่านที่เกี่ยวกับขอบเขต (lint · typecheck · `npm test` 3 โหมด · เทสต์ใหม่ตรง ๆ) · **ไม่ได้รัน** `security_scan` / `build` / `test:db` / mobile — นอกขอบเขต TARGETED (ไม่ใช่การรับรองว่าผ่าน)
+**Verify mode: FULL** (รอบเดียวของงานรายงาน ตามกติกาผู้ใช้ "QA once per phase") · ขอบเขต = T-2402 🔒 (หน้า `/admin` → รายงานผู้เล่น + ปิด/เปิดบัญชี + `reportRepository.list` ตาม MD-13) · T-2406 (เทสต์) · **ไม่รวม**: งานที่ verified แล้วของเฟส 24 (T-2410 · T-2411 · T-2404 · T-2408 · T-2412) นอกจากที่ไฟล์ร่วมกระทบ · การให้ระดับความปลอดภัย (ของ `security` — `security.md` รอบ 2026-12-07 บันทึกด่าน 🔒 T-2402 + MD-13 ผ่าน ไม่มี Critical/Important · QA ไม่ทำซ้ำ)
+**effort**: อ่านโค้ดจริงทั้งไฟล์ `reports.js` · `reportRepository.js` · `reportController.js` · `reportRoutes.js` · `reportValidator.js` · `sessionRevocation.js` · `api.js` · `dom.js` · `ui.js` · diff `admin.js` · `index.html` · `admin.css` · เทสต์ `admin-reports.test.js` ทั้งไฟล์ · ส่วน [3d] ของ `admin-page.test.js` · diff `run.js` · เทียบ F-12 · MD-3/6/7/8/10/12/13 · TP-2406 · UX-42…46 · Data Model §2.8 (`player_reports`) กับ `0001_baseline.sql` · รัน mutation และ**ขับหน้าในเบราว์เซอร์จริงกับ server จริง**เอง
+**deterministic_gate**: orchestrator ไม่ได้ส่งผลแบบมีโครงสร้างมา → QA รันสวีปกลไกเต็มชุดเอง (ตารางด้านล่าง) · ไม่มีการข้ามด่านใด · **สวีปไม่เขียว: `security_scan` FAIL (#85)** — ตามกติกา ความล้มของด่านกลไกต้องส่งกลับก่อน จึงตัดสิน T-2406 เป็น ⚠️ แต่ยังตรวจเชิงฟังก์ชันครบทุกงานในรอบนี้ เพื่อไม่ให้ต้องเปิด FULL ซ้ำ
 
 ### ด่านกลไก (QA รันเอง)
 
 | ด่าน | ผล |
 |---|---|
-| `npm run lint` | ✅ exit 0 · ไม่มีคำเตือน |
-| `npm run typecheck` | ✅ exit 0 |
-| `npm test` (ไม่ตั้ง `RELEASE_MODE` = ตัวรันตั้ง `full` ตาม RM-12) | ✅ ผ่านครบ **14 ชุด** (ข้าม 19 ชุดที่ต้องมี DB ตามเดิม) |
-| `RELEASE_MODE=beta npm test` | ✅ 14/14 ชุด |
-| `RELEASE_MODE=full npm test` | ✅ 14/14 ชุด |
-| `node tests/route-modes.test.js` (รันตรง) | ✅ **13 ผ่าน / 0 ไม่ผ่าน** — full **42** เส้น · beta **26** เส้น · ไม่ใช้ DB (ลูกใช้ `DATABASE_URL` ที่ต่อไม่ติดโดยตั้งใจ + `lib/auth-stub`) |
+| `node .claude/scripts/static-analysis-gate.js` | ❌ **FAIL** — lint ok · typecheck ok · build ok · test ok · dependency_scan ok · format ข้าม (โปรไฟล์ไม่มีคำสั่ง) · **`security_scan` FAIL: `tests\admin-reports.test.js:17` — hardcoded fallback secret (JWT/session)** → **#85** · `security_scan` ไม่ใช่การรับรองความปลอดภัย |
+| `npm test` (ตัวรันตั้ง `full`) · `RELEASE_MODE=beta npm test` | ✅ 14/14 รอบ · ✅ 14/14 รอบ · `admin-page` **114/114** (`beta` ก็ 114/114) · `route-modes` 13/13 |
+| mobile: `npm run lint -w mobile` · `typecheck -w mobile` · `npm test -w mobile` | ✅ exit 0 · ✅ exit 0 · ✅ 31 ชุด **394/394** (ไม่มีไฟล์ mobile เปลี่ยน) |
+| `npm run test:db` เต็มชุด — **cluster ชั่วคราว PG 17 port 54372** (initdb trust · `fsync=off` · ฐาน `fbs_qa2402` · `db:migrate` 0001→0002→0003 + `db:seed` บนฐานชั่วคราวเท่านั้น · `MIGTEST_ADMIN_URL` ชี้ cluster เดียวกัน) | ⚠️ **40/41 รอบ (37 ชุด)** — ล้มเฉพาะ `migrate.test.js` **243/244** (ไฟล์ legacy CRLF · **#82** เดิม ไม่เกี่ยวงานนี้) · **`admin-reports` 45/45 `full` + 45/45 `beta`** · `admin-page` 114/114 · ที่เหลือเขียวทั้งหมด (รวม `moderation` · `auth-bearer` · `admin-content` · `admin-stats` · `admin-content-data` ทั้งสองโหมด) · **หยุดและลบ cluster แล้ว** (ยืนยัน: port 54372 ECONNREFUSED · โฟลเดอร์ข้อมูลถูกลบ) |
+| `node .claude/scripts/check-schema-contract.js` | ไม่มี `schema.prisma` (สแตกนี้ใช้ SQL migration) → ไม่มีอะไรให้เทียบ · เทียบ Data Model ด้วยมือ: **ไม่มี DDL ใหม่** (`git status` ไม่มี `server/src/db/migrations/**`) ตรง MD-13 "ไม่มีการเปลี่ยน schema" · คอลัมน์ที่ `list` อ่าน (`player_reports.*` · `users.public_name/is_active/account_kind`) มีจริงใน 0001/0002 · ตัวนับใช้ `reported_user_id` ซึ่งมี `player_reports_reported_idx` (เงื่อนไขของ T-2402) · FK `reported_user_id … ON DELETE SET NULL` → บัญชีถูกลบ = แถวกลายเป็น "ไม่มีบัญชี" (เทสต์ [4] ยืนยัน null) |
+| ฐาน dev | **ไม่ถูกแตะเลย** — `DATABASE_URL` ชี้ 127.0.0.1:54372 ทุกคำสั่ง · สคริปต์ seed/preload ของ QA ปฏิเสธถ้าไม่ใช่ port นี้ |
 
-ไม่ได้แตะฐานข้อมูลใดเลย · ไม่มีไฟล์ในรีโปถูกแก้โดย QA (preload ของ mutation อยู่ใน scratchpad นอกรีโป)
-
-### ตรวจว่าเทสต์ "วน router จริง" ไม่ใช่รายการเขียนมือ
-
-- ลูกแต่ละโหมดโหลด `server/src/app` + `server/src/api/routes` จริง แล้ว `listRoutes(apiRouter)` (`route-modes.test.js:71,75,103`) เดิน `router.stack` ของ Express เอง (`tests/lib/list-routes.js:10-21`) — เส้นที่เมานต์ได้ไม่ได้มาจากตารางในเทสต์ · แยก process ลูกโหมดละตัวเพราะ `features` ถูกอ่านและแช่แข็งตอนโหลด (RM-7) · ลูกล้มถ้าไม่ได้ใช้ฐานปลอม/คีย์ทดสอบ (`:73`) และตัวแม่เช็กว่าโหมดที่ลูกรายงานตรงที่สั่ง
-- ถ้า `mountPathOf` อ่านจุด mount ของ router ย่อยไม่ออก → **throw ดัง ๆ** (`list-routes.js:5`) ไม่ข้ามเงียบ
-- ตาราง `ROUTES` 42 บรรทัด (นับด้วย grep ตรงกับ 42 เส้นของ full) · `CLOSED_IN_BETA` = {economy, shop, ads, headsup, leaderboard} **เขียนจากสัญญา RM-3/RM-4 ก ไม่อ่านจาก `config/features.js`** (ถ้าตารางในโค้ดผิดต้องจับได้) → ปิดใน beta 16 เส้น = `/wallet` 2 · `/items` 2 · ซื้อกรอบ 1 · `/ads` 4 (รวม SSV) · `/headsup` 6 (รวม admin) · `/leaderboard` 1 — **ตรง RM-4 (ก) ครบ** · `/frames` + `PUT /profile/frame` เป็น `both` ตาม RM-17 · `/iap` ยังไม่มีโค้ด (ไม่มีให้วน)
-- ตรวจ 13 ข้อ: (1) ลูกรันโหมดที่สั่งจริง (2) วนเจอเส้นจริง (3) **เส้นที่ router มีแต่ `ROUTES` ไม่มี → ล้ม** (4) รายการค้างใน `ROUTES` ที่ router ไม่มีแล้ว → ล้ม (5) beta ไม่มีเส้นที่ full ไม่มี (6) ชื่อความสามารถสะกดผิด → ล้ม (7) เส้นปิดไม่อยู่ใน router ของ beta (8) เส้นเปิดสองโหมดอยู่ใน beta ครบ (9) ตัวเทียบ 404 "ไม่พบ endpoint" (10) **16 เส้นปิด × 5 แบบคำขอ (ไม่มี token · token ขยะ · Bearer จริง · ADMIN_KEY ผิด · ADMIN_KEY ถูก) = 404 เหมือนไม่มีอยู่** (11) 26 เส้นที่เปิดสองโหมดตอบสถานะ/การเมานต์เท่ากันทุกแบบ (12–13) กติกา token/ADMIN_KEY ของ MA-11 บน 42 เส้น (full) และ 26 เส้น (beta) · กันตอบ 429 มาบังผล
-
-### Mutation (preload `Module._load` ห่อ `server/src/api/routes/index.js` หลังโหลด — ไม่มีไฟล์ในรีโปถูกแก้ · ใช้ `NODE_OPTIONS=--require` ซึ่งลูกสืบทอดต่อ)
-
-> หมายเหตุความซื่อตรง: preload ครั้งแรกของ QA ผิดเอง (path แบบ `/c/…` ที่ Node บน Windows หาไม่เจอ · แล้ว regex ของ path ผิด) จึงมีรอบที่ mutation "ไม่ถูกใช้" แล้วเทสต์ผ่านทั้งหมด — **ผลรอบนั้นทิ้ง ไม่นับ** · แก้ preload แล้วรันใหม่ทั้งหมด พร้อม CONTROL (preload ที่ไม่แก้อะไร → 13/0) ยืนยันว่าตัว preload เองไม่ทำให้ล้ม
+### Mutation (preload ห่อ `pool.query` / `sessionRevocation.setAccountActive` หลังโหลด — ไม่มีไฟล์ในรีโปถูกแก้ · รัน `admin-reports.test.js` ใน `beta`)
 
 | # | การเจาะ | ผล |
 |---|---|---|
-| M1 | **เมานต์ `/items` (ร้านค้า) ใน beta** (เส้นนอกฟีเจอร์เปิดจริง) | ✅ จับได้ · exit 1 · 2 ข้อล้ม — "เส้นปิดไม่อยู่ใน router" (`GET /items` · `POST /items/:code/purchase`) + "เส้นปิดตอบ 404" (401/500 แทน 404 ทุกแบบ) |
-| M2 | เพิ่มเส้นใหม่ `GET /wallet/qa-extra` ใต้ prefix ที่ปิด เฉพาะ beta | ✅ จับได้ · exit 1 · "เส้นไม่ถูกจัดความสามารถ" + "beta มีเส้นที่ full ไม่มี" |
-| M3 | เพิ่มเส้นใหม่ `GET /qa-new-unclassified` ทั้งสองโหมด (ลืมจัดหมวด) | ✅ จับได้ · exit 1 · "เส้นไม่ถูกจัดความสามารถ" |
-| M4 | เปิด `GET /leaderboard` (เส้นสาธารณะ) ใน beta | ✅ จับได้ · exit 1 · 2 ข้อล้ม (200 ทั้ง 5 แบบ — รวมไม่มี token) |
-| CONTROL | preload ไม่แก้อะไร | 13/0 · exit 0 |
+| CONTROL | ไม่แก้อะไร | 45/0 |
+| M1 | ตัด `CASE WHEN r.reported_user_id IS NULL THEN NULL` (แถวไม่มีบัญชีได้ 0) | ✅ จับได้ 2 ข้อ ([4] null ห้าม 0 · บัญชีถูกลบ) |
+| M2 | ผู้รายงานไม่ซ้ำ = `count(*)` | ✅ จับได้ 8 ข้อ |
+| M3 | ผู้รายงานไม่ซ้ำ = `count(DISTINCT reporter_user_id)` (ทิ้ง fallback `reporter_pid` ของแถวเก่า) | ✅ จับได้ 1 ข้อ ([2] แถวเก่า) |
+| M4 | `reportedAccountKind` = `'member'` เสมอ | ✅ จับได้ 4 ข้อ |
+| M5 | ปิดบัญชีด้วย `UPDATE is_active` ตรง ไม่ผ่านฟังก์ชันเดียวของ T-1407 (ไม่ตัด socket) | ✅ จับได้ ([6] socket ไม่หลุด) |
 
-**mutation 4/4 ถูกจับ · ไม่มีตัวรอด** — เส้นใหม่ที่ลืมเช็ก `features` (กรณีที่ #69 ห่วง) ทำให้เทสต์ล้มจริง ทั้งกรณีเส้นใหม่ใต้ router ที่เมานต์สองโหมดและเส้นของความสามารถที่ปิดหลุดเข้า beta
+### ขับหน้า `/admin` → รายงานผู้เล่น ใน Edge แบบ headless กับ server จริง (ไม่ใช่ fake API)
+
+server จริง (`node server/src/index.js` · `RELEASE_MODE=beta` · ฐานชั่วคราว 54372 · `ADMIN_KEY` สุ่มชั่วคราว) · seed ผ่าน `authService.loginWithGoogle` + `reportRepository.insert` ตัวจริง: สมาชิก T ถูกรายงาน 4 ครั้งจาก 2 คน (ข้อความหนึ่งเป็น `<img src=x onerror=alert(1)> …\nบรรทัดสอง` · หนึ่งแถว `context_text` NULL · ชื่อตอนรายงานต่างจากชื่อปัจจุบัน) · guest 1 แถว · แถวเก่าไม่มี `reported_user_id`/`reporter_user_id` 1 แถว · สคริปต์ `qa2402/drive.js` ใน scratchpad
+
+| สิ่งที่ตรวจ | ผล |
+|---|---|
+| เข้าระบบ → คีย์อยู่ที่ไหน | `sessionStorage` = `["adminKey"]` · `localStorage` = `[]` · `document.cookie` = `""` |
+| ชื่อฟิลด์ของหน้า vs ของ server จริง | ตรงทุกตัว: `reportedTotal` · `reportedDistinctReporters` · `reportedAccountKind` · `reportedCurrentName` · `reportedIsActive` · `reviewedAt` (list) · `reviewed_at` (review — #86) · `publicName`/`isActive` (setActive) · id เป็นสตริง (`"532"`) — หน้าเทียบ/ต่อ URL ได้ถูก |
+| สองตัวเลข + ป้าย | หัวคอลัมน์ "รายงานทั้งหมด (ครั้ง)" · "ผู้รายงานไม่ซ้ำ (คน)" · คำอธิบายใต้หัว · T = **4 ครั้ง / 2 คน** ทุกแถว · guest 1/1 · แผงรายละเอียดตัวใหญ่สองช่องพร้อมหน่วย · ที่ 390px แต่ละช่องมี `data-l` ชื่อคอลัมน์ |
+| null ≠ 0 (MD-13) | แถวเก่า: **"นับไม่ได้" ทั้งสองช่อง** (ไม่ใช่ 0) · "ไม่มีบัญชีผูก (รายงานเก่า)" · แผงรายละเอียด**ไม่มีปุ่มปิด/เปิดบัญชี** · ไม่มีป้าย guest/สมาชิก |
+| ป้าย guest/สมาชิก ผ่าน API | "guest" / "สมาชิก" (แผง: "สมาชิก (Google / Apple)") มาจาก `reportedAccountKind` จริง |
+| ผู้รายงานเป็นรหัสเท่านั้น | "บัญชี #534" · แถวเก่า "pid pid-7fc9…" · ไม่มีชื่อผู้รายงาน |
+| ข้อความดิบ (MD-3) | `textContent` ของกล่องหลักฐาน = ค่าดิบตรงตัวอักษร (รวม `\n`) · **`<img>` ในหน้า = 0 ชิ้น** (ไม่ถูกตีความเป็น HTML) · `context_text` NULL → ข้อความกลางข้อเดียว "ไม่มีข้อความ — อาจไม่เคยมี หรือถูกลบเมื่อครบระยะเก็บ" (ตาม MD-13 ไม่ใช่สามกรณีของ UX-43) |
+| ปิดบัญชีผ่านหน้า → socket | เชื่อม socket.io ด้วย token ของ T → กด "ปิดบัญชีนี้" → กล่องยืนยัน → "ปิดบัญชี" → **socket หลุดใน 52 ms** · แผงเปลี่ยนเป็น "ปิดอยู่" + ปุ่ม "เปิดบัญชีกลับ" · **ทุกแถวของ T ในรายการขึ้น "บัญชีปิดอยู่"** โดยไม่โหลดใหม่ |
+| ถ้อยคำ (MD-6 · R-13 · MD-10) | หัวหน้า "รายงานเป็นบันทึกให้แอดมินตัดสินเอง ระบบไม่ปิดบัญชีหรือลงโทษให้อัตโนมัติ" · กล่องยืนยัน "เป็นการตัดสินของแอดมิน ระบบไม่ได้ปิดให้เอง" · guest: "…ติดตั้งแอปใหม่ จะได้บัญชี guest ใหม่ที่เล่นได้ การปิดจึงไม่กันเครื่องนั้นถาวร" · ไม่มีปุ่ม/ข้อความลงโทษอัตโนมัติ ไม่มีสีตามจำนวนรายงาน |
+| บันทึกผลตรวจ | พิมพ์บันทึก → "บันทึกว่าตรวจแล้ว" → แผงปิด · notice "บันทึกผลตรวจรายงาน #300 แล้ว" · รอตรวจ 6 → 5 · แถวนั้นย้ายไป "ตรวจแล้ว" · เปิดดูได้หัว "ตรวจแล้ว · 7 ธ.ค. 04:08" (เวลาไทยจาก `reviewed_at` ของ server) · กด "รีเฟรช" (โหลดจาก server ใหม่) สถานะเดิมอยู่ครบ |
+| console ของหน้า | ไม่มี error/exception/CSP violation · มีแค่ 404 ของ `/favicon.ico` (ไม่เกี่ยว) |
+
+### เทียบสัญญา (อ่านโค้ด + หลักฐานด้านบน)
+
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| F-12 "หน้าแสดงว่าแต่ละคนโดนรายงานกี่ครั้ง" + MD-8 สองตัวเลข | ✅ | `reportRepository.js:28-34` · `reports.js:171-174` · `:265-266` · `:286` · เทสต์ [2] · browser |
+| MD-8 นับผู้ไม่ซ้ำด้วย `reporter_user_id` · แถวเก่าใช้ `reporter_pid` · ไม่ลดหลังลบข้อความ | ✅ | `reportRepository.js:32-35` · เทสต์ [2] (รวมลบข้อความ · ตรวจแล้วยังนับ) · M2/M3 ถูกจับ |
+| MD-13 `reportedAccountKind` + null ทั้ง 5 ช่องเมื่อไม่มี `reportedUserId` · ไม่นับด้วย `reported_pid` · ปิดไม่ได้ | ✅ | `reportRepository.js:27-34` · `reports.js:29-30,34,131-133` · เทสต์ [4] (รวมบัญชีถูกลบ → FK SET NULL) · M1/M4 ถูกจับ · browser |
+| MD-13 ข้อจำกัดที่ผู้ใช้ยอมรับ: ผู้รายงานเป็นรหัส · "ตรวจแล้ว" = `status=all` กรองที่หน้า · 500 แถว ไม่แบ่งหน้า · ข้อความกลางเมื่อ `contextText` null | ✅ | `reports.js:19,36-40,294,280` · ไม่มี `offset`/pager · แถบ "แสดง 500 รายงานล่าสุดเท่านั้น…" เมื่อครบ 500 |
+| MD-3 ค่าดิบเห็นเฉพาะหน้านี้ | ✅ | `/api/reports` อยู่หลัง `adminLimiter, requireAdmin` (`reportRoutes.js:9`) · หน้าใส่เป็น text node (`dom.js` · `reports.js:186`) · browser `<img>` = 0 |
+| MD-6 ไม่มีผลอัตโนมัติ | ✅ | ไม่มีโค้ดใดผูกจำนวนรายงานกับการปิด · เทสต์ [6] T ถูกรายงาน 8 ครั้งไม่หลุด · [5] รายงานไม่ถูกตรวจเอง · ถ้อยคำ (browser) |
+| MD-7 / T-1407 ปิดบัญชีผ่านฟังก์ชันเดียว + ตัด socket ทันที | ✅ | `reportController.js:26-32` → `sessionRevocation.setAccountActive` → `withRevocation` (`token_version+1` · `is_active=false` · `disconnectSockets(true)` หลัง COMMIT) · ไม่มี `UPDATE users SET is_active` ที่อื่นในงานนี้ · เทสต์ [6] · M5 ถูกจับ · browser 52 ms |
+| MD-10 รายงานของ guest เห็น/นับ/ปิดได้ · ไม่สัญญาว่ากันถาวร | ✅ | เทสต์ [5][6] · `reports.js:102,144` |
+| MA-15 / TP-M23 ข้อ 2–4 (`sessionStorage` · CSP · ไม่มีคีย์ = 401 · Bearer ไม่ผ่าน) | ✅ | `admin-page` 114/114 · `admin-reports` [1] 6 แบบ × 4 เส้น = 401 + ข้อมูล/สถานะ/socket ไม่เปลี่ยนหลังถูกปฏิเสธ · browser storage |
+| UX-42…UX-46 | ✅ (ส่วนที่ MD-13 แทน: UX-43 สามกรณีข้อความ → ข้อความกลางข้อเดียว) | ตัวกรอง รอตรวจ (ค่าตั้งต้น)/ตรวจแล้ว/ทั้งหมด · ค้นชื่อ/ห้อง · สถานะว่าง/โหลด/ล้ม/429 (ข้อความ server)/401 → หน้าเข้าระบบ · กล่องยืนยันปิด/เปิด (เปิดกลับขอบน้ำเงิน) · ล้มบอก "ยังไม่ได้ปิดบัญชี" · บันทึก ≤ 500 พร้อมตัวนับ · 404 ใต้ช่อง · ไม่ใช้ `window.prompt` |
+| TP-2406 ข้อ 1–4 | ✅ เชิงพฤติกรรม · ⚠️ ด่านกลไก (#85) | ข้อ 1: `admin-reports` [1] + `admin-page` · ข้อ 2: [2] (คนเดียวหลายครั้ง · ลบข้อความ · แถวเก่า pid) · ข้อ 3: [3] 6 รูปแบบตรงตัวอักษรทั้ง API และฐาน · ข้อ 4: [6] · ทั้งสองโหมดผ่าน `run.js` |
+
+### ข้อสังเกตที่ตัดสินแล้ว (ไม่เปิดเป็น issue)
+
+- ถ้อยคำกล่องยืนยันปิดบัญชีพูดถึง "หลุดจากตารางคะแนนและไม่ได้กรอบรางวัลปิดฤดูกาล" แม้ใน `beta` ไม่มีสองอย่างนี้ — เป็นข้อความที่ UX-45 กำหนด และจริงใน `full` · ไม่สัญญาเกินที่ server ทำ → ไม่เปิด
+- "นับไม่ได้" ใช้สีเตือน (`.wmsg`) — เป็นสีของ "ไม่มีข้อมูล" ไม่ใช่สีตามจำนวนรายงาน (UX-42 ห้ามอย่างหลัง) → ไม่เปิด
+- แถบ "500 รายงานล่าสุด" ขึ้นเมื่อได้ครบ 500 แถวพอดี (อาจไม่มีแถวเก่ากว่าจริง) — ข้อจำกัดที่ผู้ใช้ยอมรับใน MD-13 → ไม่เปิด
+- เทสต์จำลองการลบข้อความด้วย `UPDATE … SET context_text = NULL` แทนการรันสคริปต์ purge — เป็นคำสั่งเดียวกับที่ MD-12 กำหนด และสคริปต์มีเทสต์ของตัวเอง (T-1010) → ยอมรับ
+- **เหตุการณ์ใน scratchpad**: QA เผลอสั่ง `pg_ctl start` กับโฟลเดอร์ `pgdata` ของ session ก่อนหน้าที่ค้างอยู่ใน scratchpad (ไม่ได้รันอยู่) แล้วหยุดทันทีโดยไม่ได้ต่อหรือเขียนอะไร — จากนั้นสร้าง cluster ของรอบนี้แยกที่ port 54372 · ไม่เกี่ยวกับฐาน dev
+
+## Verification Summary — 2026-12-06 (TARGETED · ตรวจซ้ำหน้าแอดมิน POC — #76 · #83 · T-2408 · T-2412)
+
+> วันที่ 2026-12-06 มาจากคำสั่งของ session — **ผู้ใช้ยังไม่ได้ยืนยัน** · ค่าลับ/โฮสต์จริงเป็น `changeme` เสมอ · ไม่มีค่าลับใดถูกพิมพ์ในเอกสารนี้
+
+**Verify mode: TARGETED** (ตามหลักฐานที่ได้รับ: ตรวจเฉพาะ #76 และ #83 หลังรอบ FULL — ไม่ได้ขยายเป็น FULL · ไม่ตรวจซ้ำ T-2410/T-2411/T-2404 นอกจากข้อความ #76) · **effort**: อ่านโค้ดจริงทั้ง `dashboard.js` · `quizMode.js` · `quiz.js` · CSS · เทสต์ใหม่ 2 ไฟล์ทั้งไฟล์ · diff `run.js` · เทียบ `test-plan.md` TP-2408 ข้อ 1–7 / TP-2412 ข้อ 1–6 · รัน mutation เอง
+**deterministic_gate**: orchestrator ไม่ได้ส่งผลแบบมีโครงสร้าง → QA รันด่านที่ขอเอง (lint · `npm test` · `npm run test:db`) · ไม่ได้รัน typecheck/mobile/static-analysis-gate ซ้ำ (ไม่มีไฟล์ที่เกี่ยวเปลี่ยนนอกขอบเขตนี้ · รอบ FULL ผ่านแล้ว) · ไม่มีการอ้างว่าเป็นสวีปเต็ม
+
+| ด่าน | ผล |
+|---|---|
+| `npm run lint` | ✅ exit 0 |
+| `npm test` (ไม่มี DB · ตัวรันตั้ง `full`) | ✅ exit 0 — 14 รอบ / 14 ชุด · ข้าม 22 ชุดที่ต้องมี DB |
+| `npm run test:db` — **cluster ชั่วคราว PG 17 port 54361** (initdb trust · `fsync=off` · `db:migrate` 0001→0003 + `db:seed` บนฐานชั่วคราวเท่านั้น · `MIGTEST_ADMIN_URL` ชี้ cluster เดียวกัน) | ⚠️ **38/39 รอบ (36 ชุด)** — ล้มเฉพาะ `migrate.test.js` **243/244** (ไฟล์ legacy CRLF · **#82** — ไม่เกี่ยวงานรอบนี้ ตามที่แจ้งไว้) · `admin-page` **95/95** · `route-modes` **13/13** · `auth-bearer` **127/127** · `admin-content` **67/67 full + 67/67 beta** · `admin-stats` **26/26 full + 28/28 beta** · `admin-content-data` **37/37 full + 37/37 beta** · ที่เหลือเขียว · **หยุดและลบ cluster แล้ว** (ยืนยัน: port 54361 ปฏิเสธการเชื่อมต่อ · โฟลเดอร์ข้อมูลถูกลบ) |
+| ฐาน dev | **ไม่ถูกแตะเลย** (`DATABASE_URL` ชี้ 127.0.0.1:54361 ทุกคำสั่ง · preload ปฏิเสธถ้าไม่ใช่ port นี้) |
+| `node .claude/scripts/check-schema-contract.js` | ไม่รัน — รอบนี้ไม่มีไฟล์ migration/schema เปลี่ยน (`git status` ไม่มี `server/src/db/migrations/**`) |
+
+### #76 — ข้อความ "เนื้อหาพร้อมเล่นไหม" ของทายคำถาม (✅ ปิด)
+
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| ตรงพฤติกรรมเกมจริง | ✅ | `quizMode.js:20-21` สุ่ม `QUIZ_QUESTION_COUNT` (=8 `constants.js:48`) แล้วโยน `GameError` เฉพาะ `questions.length === 0` · `dashboard.js:140`: `quizActive < 1` → "เริ่มเกมไม่ได้" · มิฉะนั้น `lowQuiz` (`quizActive < 8` · `:121`) → "เริ่มได้ แต่เกมจะมีแค่ N ข้อ (เกมเต็มใช้ 8 ข้อ)" · ≥ 8 → ว่าง · ลำดับกิ่งถูก (0 ไม่หลุดไปกิ่ง "เริ่มได้") |
+| สอดคล้องหน้า "ทายคำถาม" | ✅ | `quiz.js:188` "จะเริ่มเกมไม่ได้จนกว่าจะมีอย่างน้อย 1 ข้อ (เกมเต็มใช้ 8 ข้อ)" · สองหน้าไม่ขัดกันแล้ว · แถวแกะดำ (`:141`) ยัง "เริ่มเกมไม่ได้" เฉพาะ < 1 คู่ตามเดิม |
+| ไม่ทำเลย์เอาต์ 390px พัง (อ่าน CSS — ไม่ได้เปิดเบราว์เซอร์) | ✅ (อ่านโค้ด) | ข้อความอยู่ใน `<span class="wmsg">` ในเซลล์ "เกมต้องการ" · ≤ 620px ตารางเป็นการ์ดแบบ block (`admin.css:216-221` `.t td{display:block;width:100%}`) และ `.t td{overflow-wrap:anywhere}` (`:96`) → ข้อความไทยยาวไม่มีช่องว่างก็ตัดบรรทัดได้ · `.main{min-width:0}` (`:42`) + คอลัมน์ `minmax(0,1fr)` (`:198`) กันกล่องถูกดันกว้าง · เซลล์ที่ `white-space:nowrap` มีเฉพาะ "เปิดใช้" (`.nw`) · ข้อความยาวขึ้นราว 1 บรรทัด ไม่กระทบ |
+| แถบเฉลยกระจุก (#77) | ไม่แตะ — ยังรอผู้ใช้ | `SKEW_SHARE = 0.5` เดิม (`dashboard.js:16,127`) · QA ไม่รับรองเกณฑ์ |
+| เทสต์ครอบข้อความนี้ไหม | ไม่ (Info) | ไม่มีเคสใน `admin-page.test.js` ที่ตรวจถ้อยคำ "เริ่มได้ แต่เกมจะมีแค่" · ตรรกะอ่านแล้วถูกและเรียบง่าย — ไม่เปิดเป็นประเด็นแยก |
+
+### #83 — เทสต์ T-2412 · T-2408 (✅ ปิด)
+
+| AC (test-plan.md) | เคสในรีโปที่ครอบ | ผล |
+|---|---|---|
+| TP-2412 ข้อ 1 (ไม่มีคีย์/คีย์ผิด/Bearer สมาชิก+**guest** → ปฏิเสธ · คีย์ถูก → ตอบ) | `admin-stats` [1] 8 เคส (stats + content-summary × 4 แบบ) + เคสคีย์ถูก/ไม่ผสมสองระบบ | ✅ |
+| ข้อ 2 (เรียกหลายครั้งไม่เขียนอะไร) | `admin-stats` [3]: fingerprint ทุกตาราง `public` (จำนวนแถว + md5 เนื้อหา) ก่อน/หลัง stats ×5 (days ต่างกัน) + content-summary ×3 + คำขอผิดรูป · **มีตัวควบคุม** (เพิ่มแถวแล้วตัวตรวจเห็น) กันตัวตรวจที่ผ่านเสมอ | ✅ |
+| ข้อ 3 (`beta`: เล่นจบหลายเกมไม่มีแถว `season_game_results`/`player_season_stats` ใหม่ · dashboard ไม่พึ่งแถวเหล่านั้น) | `admin-stats` [6] (เฉพาะ `beta`): `persistOutcome` จริงของ quiz ×2 + whoami ×2 บน Room ที่มี `userId` สมาชิก → ตารางสถิติเท่าเดิม · `games.total`/`today` +4 จากตาราง `games` | ✅ (ระดับ `persistOutcome` ตรง ไม่ผ่าน socket — เหมือน #75 · แกะดำผ่าน socket อยู่ใน `release-mode.test.js`) |
+| ข้อ 4 [R] ไม่มี schema/สถิติใหม่ | ไม่มี migration เปลี่ยน (`git status`) · `statsRepository` อ่านตารางเดิม | ✅ (รอบ FULL) |
+| ข้อ 5 (ทั้งสองโหมด) | `run.js` ประกาศ `modes: ['full','beta']` ให้ `admin-content` · `admin-stats` · `admin-content-data` → `test:db` รัน **39 รอบ** (36 ชุด) ยืนยันว่ารันทั้งสองโหมดจริง · ตั้ง `RELEASE_MODE` จากภายนอก = รันโหมดเดียว (ตั้งใจ) | ✅ |
+| ข้อ 6 [D] (หน้า: text node · `sessionStorage`) | `admin-page` 95/95 | ✅ (ไม่เปลี่ยน) |
+| เคสตัวเลข (Q-33 · AS-2) | `admin-stats` [2]: ข้อมูลเวลาคงที่ 00:00:00 / 06:59:59 / 23:59:59 ไทย **คำนวณวันคาดหวังใน JS ด้วย +07:00 ตายตัว ไม่ใช้นิพจน์ SQL เดียวกับโค้ด** · เทียบ "ส่วนต่างจากก่อนใส่ข้อมูล" (ไม่ผูกกับแถวเดิมของฐาน) · guest/สมาชิก/ปิด/ถูกรวม (ปิดและเปิด) · ห้องซ้ำนับเดียว · `[5]` ห้องจริงผ่าน socket 3 โหมด + ผู้เข้าร่วม + หลุด · `[4]` รูป response (ไม่มี DAU/แยกโหมด/รายคน) | ✅ |
+| TP-2408 ข้อ 1 (ทุกเส้น ทุก method · Bearer สมาชิก+guest · ข้อมูลไม่เปลี่ยน · ทั้งสองโหมด) | `admin-content-data` [1]: วนเส้นจาก router จริง (`listRoutes` · ≥ 16 เส้น · ครบ GET/POST/PUT/DELETE ทั้ง 3 กลุ่ม) × Bearer 2 แบบ ด้วย **body ที่ถูกต้อง** (ถ้าด่านพลาดจะสำเร็จจริง) → 401 ทุกคำขอ + fingerprint 3 ตารางเท่าเดิม + ตัวควบคุม | ✅ |
+| TP-2408 ข้อ 3 (อักขระ HTML) | `admin-content-data` [2] ฝั่ง API: `<img onerror>` · `<script>` · `&` · `"` · `&amp;` ไป-กลับตรงตัวอักษรทั้ง entity/คำถาม/คู่/meta + `application/json` + `nosniff` · ฝั่งหน้า = อ่านซอร์ส/vm (`admin-page`) | ✅ ส่วน API · **ส่วนแสดงใน DOM จริงยังไม่รัน** (Unverified #65 เดิม) |
+| TP-2408 ข้อ 6 (แก้แล้วเกมถัดไปใช้ค่าใหม่ ทั้ง 3 โหมด) | `admin-content-data` [3]: ใครคือใคร — `whoamiMode.startRound` จริงแจกชื่อ/ระดับที่แก้ · ปิด/ลบ/เปิดกลับ · ทายคำถาม — `quizMode.startRound` จริงแจกข้อที่แก้ (ข้อความ/ตัวเลือก/เฉลย) · bulk · แกะดำ — `findRandomPair` (ฟังก์ชันที่ `startRound` เรียก) เพิ่ม/แก้ชื่อ/ปิดคู่/ปิด entity/ลบ | ✅ ระดับ `startRound`/ตัวสุ่ม · ท่อน "เกมที่กำลังเล่นอยู่ไม่พัง" ไม่มีเคส → #84 · Unverified #67 |
+
+**ข้อสังเกตเรื่องความน่าเชื่อถือของเทสต์**: `admin-content.test.js:64-65` แก้เป็นเทียบวันด้วย JS ล้วน (UTC+7) ยอมรับทั้งก่อน/หลังเรียก (กันรอยต่อเที่ยงคืน) · `:88` ยืนยัน `live.rooms = {0,0,0,{}}` และ `playersInRooms = 0` ตอนยังไม่มีห้อง (โพรเซสเดียวกัน) — ไม่ใช่เคสพิสูจน์ตัวเองแล้ว · ข้อมูลทดสอบขึ้นต้น `qa-ast-`/`qa-cnt-` + สุ่ม และล้างตัวเอง (มี `[cleanup]` นับแถวค้าง = 0) · `admin-content-data` แยกโพรเซสจาก `admin-content` โดยเจตนาเพราะ `adminLimiter` นับ 401 ต่อ IP (อ่านแล้วสมเหตุผล)
+
+### Mutation (preload ห่อ `pool.query` / `liveStats.snapshot` หลังโหลด — ไม่มีไฟล์ในรีโปถูกแก้ · สคริปต์อยู่ใน scratchpad นอกรีโป)
+
+| # | การเจาะ | `admin-stats` full | `admin-stats` beta | `admin-content` |
+|---|---|---|---|---|
+| CONTROL | preload ไม่แก้อะไร | 26/0 | — | 67/0 |
+| M-TZ | ตัดวันด้วย `UTC` แทน `Asia/Bangkok` (ทุกคิวรีที่มี `AT TIME ZONE`) | ✅ **จับได้ 4 ข้อ** (newAccountsPerDay · gamesPerDay · accounts · games) | ✅ จับได้ 4 ข้อ | รอด (67/0 · คาดไว้ — เคสข้ามเที่ยงคืนอยู่ใน `admin-stats`) |
+| M-MERGED | ไม่กรอง `merged_into_user_id IS NULL` (เฉพาะคิวรีสถิติ) | ✅ **จับได้ 2 ข้อ** (newAccountsPerDay · accounts) | ✅ จับได้ 2 ข้อ | รอด (67/0 — ฐานชั่วคราวไม่มีบัญชีที่ถูกรวม) |
+| M-PLAYERS | `playersInRooms` = 0 เสมอ | ✅ **จับได้ 3 ข้อ** (+3 · +4 · กลับ +3) | ✅ จับได้ 3 ข้อ | รอด (67/0 — ตรวจแค่ 0 ตอนไม่มีห้อง) |
+
+→ ทั้ง 3 mutation ที่รอดในรอบ FULL ตอนนี้ถูกจับโดยเทสต์ในรีโป ทั้ง `full` และ `beta` · `hits` ของ preload > 0 ทุกตัว (mutation ถูกใช้จริง: tz 64/20 · merged 32/10 · players 16/5 ครั้งใน stats/content) · `MUT=none` (CONTROL) ผ่านเท่าเดิม · **mutation ที่ไม่ได้ลอง**: `inGame` = 0 · cache ในตัวสุ่ม (TP-2408 ข้อ 6) · DAU ใน response
+
+### ข้อสังเกตของ `backend-engineer` ที่ QA ตัดสิน (3 ข้อ)
+
+| ข้อสังเกต | ตัดสิน | เหตุผล |
+|---|---|---|
+| เลือกคู่แกะดำใช้การสุ่มซ้ำ (≈ e^-8 ผ่านพลาดเมื่อโค้ดพัง) | **รับได้** (บันทึก Info #84) | ใช้ได้จริงเมื่อ N ≲ 175 คู่ · งบถูกสเกลตามขนาดคลังแต่มีเพดาน 1500/3000 ครั้ง → คลังหลักพันคู่จะอ่อนลงและอาจ flake · ตรงกับธรรมชาติของ `findRandomPair` (คืนคู่เดียวแบบสุ่ม ไม่มีทางตรวจแบบแน่นอนโดยไม่แก้โค้ดแอป) · แกนของ T-2412 (ตัวเลข) ไม่ได้ใช้การสุ่ม |
+| ไม่ยืนยัน `inGame` > 0 | **รับได้** (#84 ข้อ ก) | ยืนยัน lobby/total/byMode + `inGame` ไม่ขยับ · `inGame` เป็นกิ่ง `else` เดียวกันของ `lobby` (`liveStats.js:25-26`) · ต้องเล่นเกมจริงผ่าน socket จึงจะยืนยัน — อยู่ในงาน T-2603 บนเครื่องจริง · AC ของ TP-2412 ไม่ได้ระบุ |
+| รอจนพ้นนาทีสุดท้ายก่อนเที่ยงคืนไทย (รอ ≤ ~62 วิ) | **รับได้** | ป้องกันวันคาดหวังขยับระหว่างรัน (ถูกต้องกว่าปล่อยให้แดงเทียม) · เกิดวันละ ≤ 1 นาทีต่อ 1 ชุด × 2 โหมด · CI ที่รันในช่วง 23:59 ไทยจะช้าลงเท่านั้น ไม่ล้ม |
+
+
+## Verification Summary — 2026-12-06 (FULL · หน้าแอดมิน POC — T-2410 · T-2411 · T-2404 🔒 · T-2408 · T-2412)
+
+> วันที่ 2026-12-06 มาจากคำสั่งของ session — **ผู้ใช้ยังไม่ได้ยืนยัน** · ค่าลับ/โฮสต์จริงเป็น `changeme` เสมอ · ไม่มีค่าลับใดถูกพิมพ์ในเอกสารนี้
+
+**Verify mode: FULL** (รอบเดียวของเฟสนี้ตามกติกาผู้ใช้ "QA once per phase") · ขอบเขต = T-2410 (API) · T-2411 (หน้าภาพรวม) · T-2404 🔒 (หน้าจัดการคลังคำ/คู่คำ/คำถาม + API แอดมินที่ขยาย) · T-2408 · T-2412 (เทสต์) · **ไม่รวม** T-2402 (หน้ารายงาน — ผู้ใช้เลื่อน) · T-2407 (Heads Up — หลัง MVP) · การแก้ `adminLimiter` (ของ `security`)
+**effort**: อ่านโค้ดจริงทุกไฟล์ใน manifest เทียบ `design.md` §3.18 AS-1…AS-6 · MA-11 · MA-15 · RM-3/RM-4 · `requirement.md` Q-33 · Q-28 (ก) · `plan.md` แถวงาน · `test-plan.md` TP-2408 · TP-2412 · ร่าง UX-37…UX-41 + สัญญา API ของ backend · Data Model อ่านเทียบ — **ไม่มีไฟล์ migration ใหม่/แก้** (`git status` ไม่มี `server/src/db/migrations/**`) ตรงกับ AS "ไม่มี schema ใหม่"
+**deterministic_gate**: orchestrator ไม่ได้ส่งผลแบบมีโครงสร้างมา → QA รันสวีปกลไกเต็มชุดเอง (ตารางด้านล่าง) · ไม่มีการข้ามด่านใด
+
+### ด่านกลไก (QA รันเอง)
+
+| ด่าน | ผล |
+|---|---|
+| `node .claude/scripts/static-analysis-gate.js` | ✅ **PASS** — lint · typecheck · build · test · `security_scan` · `dependency_scan` ok · format ข้าม (โปรไฟล์ไม่มีคำสั่ง) · `security_scan` ไม่ใช่การรับรองความปลอดภัย |
+| `npm run lint` · `npm run typecheck` | ✅ exit 0 · exit 0 |
+| `npm test` (ตัวรันตั้ง `full` ตาม RM-12) · `RELEASE_MODE=beta npm test` | ✅ 14/14 · ✅ 14/14 (ข้าม 20 ชุดที่ต้องมี DB) · `admin-page` **95/95** · `route-modes` **13/13** (full 42→**51** เส้น รวม `/admin/*` และเส้นใหม่ของคลังคำ) |
+| mobile: `npm run lint -w mobile` · `typecheck -w mobile` · `npm test -w mobile` | ✅ exit 0 · ✅ exit 0 · ✅ 31 ชุด **394/394** (ไม่มีไฟล์ mobile เปลี่ยนในรอบนี้) |
+| `npm run test:db` เต็มชุด — **cluster ชั่วคราว PG 17 port 54361** (initdb trust · `fsync=off` · `db:migrate` 0001→0002→0003 + `db:seed` บนฐานชั่วคราวเท่านั้น · `MIGTEST_ADMIN_URL` ชี้ cluster เดียวกัน · ค่าตั้งต้น `full`) | ⚠️ **33/34 ชุด** — `admin-content` **67/67** · `auth-bearer` **127/127** (เส้นแอดมินทุกเส้นรวม `/admin/*`: ไม่มีคีย์ · Bearer สมาชิก · คีย์ผิด → 401) · `release-mode` 60/60 · `moderation` 91/91 · `guest-account` 53/53 · ที่เหลือเขียวหมด · **`migrate.test.js` 243/244** — ข้อ "ไฟล์ใน legacy/ sha256 เท่ากับก่อนย้าย" ล้มเพราะไฟล์ legacy 8 ไฟล์เป็น CRLF บนดิสก์หลัง checkout (ไม่เกี่ยวงานรอบนี้ — **#82**) · **หยุดและลบ cluster แล้ว** |
+| `RELEASE_MODE=beta node tests/admin-content.test.js` (cluster ชั่วคราวเดียวกัน) | ✅ **67/67** — ทุกเส้นของงานนี้ทำงานใน `beta` (TP-2412 ข้อ 5 · TP-2408 ข้อ 1) |
+| `node .claude/scripts/check-schema-contract.js` | ไม่มี `schema.prisma` (สแตกนี้ใช้ SQL migration) → ไม่มีอะไรให้เทียบ · เทียบ Data Model ด้วยมือ: ไม่มี DDL ใหม่ · `statsRepository` อ่านเฉพาะ `users` · `games` · `entities` · `entity_pairs` · `quiz_questions` (คอลัมน์ที่มีอยู่จริงใน 0001/0002) |
+| ฐาน dev | **ไม่ถูกแตะเลย** (ไม่ต่อ ไม่อ่าน ไม่เขียน) |
+
+### Probe ของ QA (สคริปต์ใน scratchpad นอกรีโป · ฐานชั่วคราวเท่านั้น — สคริปต์ปฏิเสธถ้า `DATABASE_URL` ไม่ใช่ port 54361) — **23/23 ผ่านทั้ง `beta` และ `full`**
+
+| กลุ่ม | สิ่งที่พิสูจน์ (เคสที่เทสต์ในรีโปไม่มี — #83) |
+|---|---|
+| [A] ไม่เขียน (AS-1 "อ่านอย่างเดียว" · AS-5 · TP-2412 ข้อ 2–3) | เรียก stats + content-summary 10 ครั้ง → จำนวนแถวทุกตารางเท่าเดิม · ตัวนับ ins/upd/del ของ `pg_stat_user_tables` เท่าเดิม · `season_game_results`/`player_season_stats` ไม่เปลี่ยน |
+| [B] วันปฏิทิน Asia/Bangkok + นิยามบัญชี (AS-2 ข้อ 4–6) | บัญชี/เกมที่ 23:59:59 ไทย → เมื่อวาน · 00:00:00 ไทย → วันนี้ · `newToday` นับเฉพาะของวันนี้ · guest/สมาชิกแยกถูก · บัญชีปิดนับรวมใน `total` และขึ้นใน `deactivated` · บัญชีที่ถูกรวม (`merged_into_user_id`) หายจาก `total`/`guests`/รายวัน · 2 เกมจาก 2 ห้อง = `rooms` 2 |
+| [C] ตัวเลข "ตอนนี้" กับห้องจริงผ่าน socket (AS-2 ข้อ 1–3 · AS-5) | บัญชีเดียว 2 socket → `onlineSockets` +2 · `onlineAccounts` +1 · `createRoom` โหมด quiz → `rooms.total` +1 · `lobby` +1 · `byMode.quiz` +1 · `playersInRooms` +1 |
+| [D] รูปของ response (AS-3 · AS-4) | คีย์บนสุดตรงสัญญาเป๊ะ · แถวรายวันมีแค่ `{day,members,guests}` / `{day,games,rooms}` · `games` มีแค่ `{total,today}` · ไม่มีคีย์แบบ DAU · ไม่มีรหัสห้อง/id/ชื่อ/อีเมลของผู้เล่น · `timezone = Asia/Bangkok` |
+| [E] แก้ข้อมูลแล้วเกมถัดไปใช้ค่าใหม่ (TP-2408 ข้อ 6 — ระดับ repository) | เพิ่ม/ลบคำถามผ่าน API → `findRandomMany` ของ quiz ได้/ไม่ได้ข้อนั้นทันที · เพิ่ม entity 2 ตัว → whoami สุ่มได้สองตัวนั้น · คู่ใหม่ถูกสุ่ม · ปิดคู่/ปิดคำผ่าน API → ไม่ถูกสุ่ม · ไม่มีแคช ไม่ต้องรีสตาร์ต (`startRound` ของทั้ง 3 โหมดเรียกฟังก์ชันเหล่านี้ทุกเกม — อ่านโค้ด) |
+
+### Mutation (preload `Module._load` ห่อ `pool.query` / `liveStats.snapshot` หลังโหลด — ไม่มีไฟล์ในรีโปถูกแก้)
+
+| # | การเจาะ | `admin-content.test.js` | probe ของ QA |
+|---|---|---|---|
+| CONTROL | preload ไม่แก้อะไร | 67/0 | 23/0 |
+| M-TZ | ตัดวันด้วย `UTC` แทน `Asia/Bangkok` ในคิวรีสถิติ | **รอด** (67/0) | ✅ จับได้ 4 ข้อ ([B]) |
+| M-MERGED | ไม่กรอง `merged_into_user_id IS NULL` | **รอด** (67/0) | ✅ จับได้ ([B] merged) |
+| M-PLAYERS | `playersInRooms` = 0 เสมอ | **รอด** (67/0) | ✅ จับได้ ([C]) |
+
+→ โค้ดถูกตามสัญญา (probe ผ่าน) แต่ **เทสต์ในรีโปจับนิยามตัวเลข 3 ข้อนี้ไม่ได้** = ช่องของ T-2412 (#83)
+
+### เทียบสัญญา (อ่านโค้ด + หลักฐานด้านบน)
+
+| ข้อ | ผล | หลักฐาน |
+|---|---|---|
+| AS-1 เส้น · ด่าน · ทั้งสองโหมด · `days` 1–365 | ✅ | `adminStatsRoutes.js:9-11` `router.use(adminLimiter, requireAdmin)` · เมานต์ไม่ขึ้นกับ `features` (`routes/index.js:39`) · `parseDays` (`adminStatsController.js:27-33`) ตัวเลขล้วน 1–365 ไม่ส่ง = 30 · `0/366/abc/-1/1.5` → 400 (เทสต์) · `route-modes` ทั้ง `beta`/`full` |
+| AS-2 หกตัวเลข → ฟิลด์ | ✅ | `statsRepository.js` · `liveStats.js` · probe [B][C] · `metrics` คำนิยามไทยครบทุกฟิลด์ (`adminStatsController.js:11-25`) |
+| AS-3 ไม่มี DAU · ไม่แยกเกมตามโหมด | ✅ | probe [D] · หน้า: `dashboard.js:98` เขียน "ยังแยกโหมดไม่ได้" · `admin-page` [3b] กันคำว่า DAU/"คนที่เล่นจริง" |
+| AS-4 ตัวเลขรวมเท่านั้น | ✅ | probe [D] · คิวรีทุกตัวเป็น `count(*)` |
+| AS-5 แหล่งข้อมูล · `live: null` | ✅ | `liveStats.js:40-56` คืน `null` เมื่อไม่มี realtime · หน้าแยก "ยังแสดงไม่ได้" (`dashboard.js:54`) · `realtime/index.js:39` ลงทะเบียน/ถอดเมื่อ http ปิด |
+| AS-6 / Q-28 (ก) | ✅ | ไม่มีการเขียนเพื่อ dashboard (probe [A]) · dashboard ไม่อ่าน `season_game_results`/`player_season_stats` · ใช้ `games` ตามที่ SA ตีความ (#71 ตอบแล้ว) |
+| Q-33 (6 ตัวเลข) + ส่วนต่างที่ผู้ใช้อนุมัติ | ✅ | ภาพรวมแสดงครบ 6 (`dashboard.js:52-102`) ตัวเลขประกอบเป็นของฟิลด์เดียวกัน (`onlineSockets` · `deactivated` · `newToday` · รวม 7 วัน · `games.total`) · ไม่มี DAU/เกมแยกโหมด · ส่วน "เนื้อหาพร้อมเล่นไหม" มาจากร่าง UX-40 (ไม่ใช่ตัวเลขผู้เล่น) · **แถบเฉลยกระจุกเป็นเกณฑ์ที่ engineer ตั้งเอง → #77** |
+| MA-11 | ✅ | `requireAdmin` ไม่อ่าน `Authorization` เลย (`requireAdmin.js:8-16`) · `auth-bearer` 127/127 · `route-modes` (Bearer → 401 ทุกเส้นแอดมินทั้งสองโหมด) · Bearer ของ guest ไม่ได้ทดสอบตรง แต่ด่านไม่ดู Bearer ทุกชนิด (อ่านโค้ด — #83) |
+| MA-15 (static แยก `client/` · CSP · `sessionStorage`) | ✅ | `admin-page` 95/95 (ทุกไฟล์ที่ index อ้างเสิร์ฟได้ · ไม่มีไฟล์กำพร้า · CSP ไม่ถูกลด · คีย์ใน `sessionStorage` · `localStorage` ใช้เฉพาะ `theme.js` เก็บชื่อธีม · ไม่มี `innerHTML`/inline style/handler) · `dom.js` ใส่ข้อความด้วย text node เท่านั้น · ความสูงแท่งกราฟตั้งผ่าน CSSOM (`dashboard.js:40,74-75` — CSP `style-src 'self'` ไม่บล็อก CSSOM) |
+| RM-3 / RM-4 | ✅ | `/api/headsup/*` (รวม admin) ไม่เมานต์ใน `beta` (`route-modes` 404 ทุกแบบคำขอ) · หน้าไม่มีเมนู Heads Up (`index.html:40-46` · `admin-page` [3b]) · คลังคำ 3 โหมดเปิดทั้งสองโหมด |
+| T-2404 "ไม่มีเส้น → ส่ง SA ห้ามออกแบบเอง" | ✅ | ไม่มี bulk ของคู่ → ไม่มีปุ่ม (`pairs.js:2` · `admin-page` กัน `/bulk` ใน `pairs.js`) · ตัวกรองระดับคู่/"ไม่มีหมวด" ไม่มีเส้น → ทำฝั่งหน้า/ไม่ทำ (#78 #79) — ไม่มีเส้นใหม่นอกสัญญา |
+| ระดับคู่คำ (ส่วนต่างที่อนุมัติ) | ✅ | `ui.js:173` ยากถ้าคำใดยาก ไม่งั้นง่าย = เงื่อนไขเดียวกับ `findRandomPair('ยาก')` (`entityPairRepository.js:53`) · เทสต์ vm ใน `admin-page` [3c] |
+| ชื่อเมนู "คลังคำ" | ✅ | `index.html:45` · `admin.js:23` · `admin-page` กัน "ตัวตน / คำ" |
 
 ## Verified File Manifest
 
-`tests/route-modes.test.js` (ใหม่ · 215 บรรทัด) · `tests/lib/list-routes.js` · `tests/run.js` (เพิ่มชุด `route-modes` แถวที่ 13 · `needsDb: false`) · `server/src/api/routes/index.js` · `server/src/config/features.js` — อ่านจริงทุกไฟล์ · ไม่มีไฟล์แอป/ไฟล์ server ถูกแก้โดย QA
+อ่านจริงทุกไฟล์ · ไม่มีไฟล์แอป/เทสต์ถูกแก้โดย QA (สคริปต์ probe/mutation อยู่ใน scratchpad):
+- **รอบ FULL 2026-12-07 (T-2402 · T-2406)**: `server/src/db/repositories/reportRepository.js` · `server/admin/reports.js` (ใหม่) · `server/admin/index.html` · `server/admin/admin.js` · `server/admin/admin.css` · `tests/admin-reports.test.js` (ใหม่) · `tests/run.js` · `tests/admin-page.test.js` ([3d]) — และอ่านประกอบ (ไม่เปลี่ยนในรอบนี้): `server/src/api/controllers/reportController.js` · `routes/reportRoutes.js` · `validators/reportValidator.js` · `server/src/auth/sessionRevocation.js` · `server/admin/api.js` · `dom.js` · `ui.js` · `server/src/db/migrations/0001_baseline.sql` (`player_reports`) · `0002_mobile_app.sql` (`users.account_kind`) · `server/src/realtime/handlers/reportHandlers.js` · `.claude/scripts/static-analysis-gate.js` (กฎที่ #85 ชน)
+- **API (T-2410 · T-2404)**: `server/src/api/controllers/adminStatsController.js` (ใหม่) · `server/src/api/routes/adminStatsRoutes.js` (ใหม่) · `server/src/db/repositories/statsRepository.js` (ใหม่) · `server/src/admin/liveStats.js` (ใหม่) · `server/src/db/like.js` (ใหม่) · `server/src/realtime/index.js` · `server/src/api/routes/index.js` · `entityRoutes.js` · `entityPairRoutes.js` · `quizQuestionRoutes.js` · `entityController.js` · `entityPairController.js` · `quizQuestionController.js` · `validators/common.js` · `entityValidator.js` · `quizQuestionValidator.js` · `entityRepository.js` · `entityPairRepository.js` · `quizQuestionRepository.js` · อ่านประกอบ: `requireAdmin.js` · `errorHandler.js` · `asyncHandler.js` · `adminPage.js` · `game/modes/{blacksheep,quiz,whoami}Mode.js` · `gameRepository.js` · `game/Room.js` · `RoomManager.js` · `db/enums.js` · migration 0001–0003 (FK ของคลังคำ)
+- **หน้า (T-2411 · T-2404)**: `server/admin/index.html` · `admin.css` · `admin.js` · `api.js` · `dom.js` · `theme.js` · `ui.js` · `list.js` · `bulk.js` · `dashboard.js` · `quiz.js` · `entities.js` · `pairs.js`
+- **เทสต์ (T-2408 · T-2412)**: `tests/admin-content.test.js` (ใหม่) · `tests/admin-page.test.js` · `tests/auth-bearer.test.js` · `tests/route-modes.test.js` · `tests/run.js`
+- **รอบ TARGETED (2026-12-06)**: `server/admin/dashboard.js` · `server/admin/quiz.js` · `server/admin/admin.css` · `server/src/game/modes/quizMode.js` · `server/src/game/constants.js` · `server/src/admin/liveStats.js` · `tests/admin-stats.test.js` (ใหม่) · `tests/admin-content-data.test.js` (ใหม่) · `tests/admin-content.test.js` · `tests/run.js` · `test-plan.md` (Knowledge · อ่านอย่างเดียว) TP-2408 · TP-2412 — อ่านจริง · ไม่มีไฟล์แอป/เทสต์ถูกแก้โดย QA
+- **นอกขอบเขต (ของ `security`)**: `server/src/api/middlewares/rateLimiters.js` — อ่านเพื่อเข้าใจผลต่อเทสต์เท่านั้น ไม่ได้ตัดสิน
 
 ## Per-Task Results
 
 | Task | ผล | หลักฐาน |
 |---|---|---|
-| **T-2708** | ✅ Verified (TARGETED) | AC ที่ค้าง "วนทุก route ของ router ทั้งสองโหมด" (TP-RM ข้อ 14 · R-25 · M-25) มีและผ่านแล้ว: วน router จริงทั้งสองโหมด · เส้นที่ไม่ถูกจัด → ล้ม (M2 M3 ถูกจับ) · beta เส้นปิด = 404 ทุกแบบคำขอ (M1 M4 ถูกจับ) · full/beta ถือกติกา token ตาม MA-11 · เคสอื่นของ TP-RM/TP-2708 ผ่านมาแล้วในรอบ FULL 2026-12-05 และคงเดิม · **ไม่ได้ปลด 🔒 เฟส 27** (เป็นของ `security`) |
-
-## Unverified Behaviour — รอบนี้
-
-อ่านโค้ดแล้วแต่ไม่ได้รันเป็นเคส (ข้อมูลเพื่อให้ `devops` ทราบ — ไม่บล็อก T-2708):
-- **ทางเข้าที่ไม่ใช่ `Router` ของ Express** — `listRoutes` เดินเฉพาะ layer ชื่อ `router` (`list-routes.js:14`) · ถ้าอนาคตมีคนเมานต์ sub-app (`mounted_app`) หรือ handler ฟังก์ชันที่แตกเส้นเองใต้ `/api` ตัวเดินจะไม่เห็นและไม่ล้ม · วันนี้ `server/src/api/routes/index.js` ใช้ `Router` ทุกจุด (ไม่มีช่องจริง)
-- **`/admin` (หน้า static) และ socket** อยู่นอก `/api` router — ไม่ถูกวนโดยเทสต์นี้ · ครอบโดย `admin-page.test.js` และ `release-mode.test.js` (socket Hard) ตามเดิม ซึ่งไม่ได้รันซ้ำในรอบนี้ (TARGETED)
-- handler ที่ต้องใช้ฐานตอบ 5xx เหมือนกันทั้งสองโหมดในเทสต์นี้ (ไม่มี DB) — พฤติกรรมเมื่อมีฐานจริงอยู่ที่ `release-mode`/`auth-bearer` (ต้อง `test:db`)
+| **T-2402** 🔒 (FULL 2026-12-07) | ✅ Verified · **🔒 คงไว้** (ปลดโดย `security` เท่านั้น — `security.md` 2026-12-07 บันทึกว่าด่านผ่าน) | สองตัวเลขแยกกันพร้อมหน่วย/คำอธิบาย · null → "นับไม่ได้" ไม่ใช่ 0 · ป้าย guest/สมาชิกจาก `reportedAccountKind` · ผู้รายงานเป็นรหัส · ค่าดิบเป็น text node · ข้อความกลางเมื่อ `contextText` null (MD-13) · ปิดบัญชีผ่าน `sessionRevocation.setAccountActive` (T-1407) และ**ขับในเบราว์เซอร์กับ server จริงแล้ว socket หลุดใน 52 ms** · ทุกแถวของบัญชีอัปเดตจากคำตอบ server · ไม่มีปุ่ม/ถ้อยคำลงโทษอัตโนมัติ · guest ไม่สัญญากันถาวร · ชื่อฟิลด์ตรง repository/controller จริงทุกตัว (`reviewed_at` ของ review รับได้ — #86 Info) · `admin-page` 114/114 · `reportRepository.list` ตรง MD-13 (เทสต์ [4] + M1/M4) |
+| **T-2406** (FULL 2026-12-07) | ⚠️ Partial — **บล็อกเดียว #85** (`security_scan` แดงที่ `tests/admin-reports.test.js:17`) | เชิงพฤติกรรมครบ TP-2406 ข้อ 1–4: `admin-reports` **45/45 `full` + 45/45 `beta`** ผ่าน `run.js` · mutation **5/5 ถูกจับ** (null→0 · distinct=count(*) · ทิ้ง pid fallback · kind คงที่ · ปิดบัญชีไม่ผ่าน T-1407) · ข้อ 1 ฝั่งหน้า (`localStorage`/cookie/CSP) อยู่ใน `admin-page` · ช่องเล็ก: ไม่ assert รูป response ของ review (#86) · แก้ #85 แล้ว TARGETED = verified ได้ |
+| **T-2406** (TARGETED 2026-12-07) | ✅ Verified (TARGETED) | #85 แก้แล้ว: `tests/admin-reports.test.js:17` = `process.env.JWT_SECRET = 'changeme'.repeat(5);` (ไม่มี fallback) · `static-analysis-gate.js` **PASS** (lint · typecheck · build · test · `security_scan` · `dependency_scan` ok · format ข้าม) · `admin-reports` **45/45 `full` + 45/45 `beta`** บน PG17 ชั่วคราว · พฤติกรรม TP-2406 ข้อ 1–4 ตามรอบ FULL ไม่เปลี่ยน |
+| **T-2410** | ✅ Verified | `GET /api/admin/stats` ตรง AS-1…AS-6 ครบ (ตารางเทียบสัญญา) · probe 23/23 ทั้ง `beta`/`full` (วันไทยข้ามเที่ยงคืน · guest/ปิด/ถูกรวม · ห้องจริง · ไม่เขียน · ไม่มีรายตัว/DAU/แยกโหมด) · `admin-content` [1] 13 ข้อ · `auth-bearer`/`route-modes` (ด่าน ADMIN_KEY ทั้งสองโหมด) · `content-summary` (AS-1 เส้นคู่กัน) ตรง `playable` = เงื่อนไขเดียวกับตอนสุ่มคู่ · ไม่มี schema ใหม่ · 🔒 อยู่ใต้ด่านเฟส 24 |
+| **T-2411** | ✅ Verified (มี Info #77 ไม่บล็อก · **#76 ปิดแล้ว — TARGETED 2026-12-06**) | แสดง 6 ตัวเลขของ Q-33 ครบ (`dashboard.js:52-102`) · ไม่มี DAU/เกมแยกโหมด · `live: null` แยกจาก 0 · วันไทยไม่เลื่อนตาม timezone เครื่อง (`ui.js:30-37` ไม่ผ่าน `Date`) · คีย์ใน `sessionStorage` เท่านั้น · ข้อความเป็น text node · `admin-page` 95/95 · **#76** (ปิดแล้ว: < 1 = เริ่มเกมไม่ได้ · 1–7 = เริ่มได้แต่เกมสั้นลง — ตรง `quizMode.js:20-21`) · **#77** เกณฑ์แถบเฉลยกระจุกยังไม่มีคนยืนยัน — QA ไม่รับรองเกณฑ์นี้ |
+| **T-2404** 🔒 | ✅ Verified · **🔒 คงไว้ (ปลดโดย `security` เท่านั้น)** | คลังคำ/คู่คำ/คำถาม: ค้นหา · กรอง · แบ่งหน้า · เพิ่ม · แก้ · ปิดใช้แทนลบ · ลบ (บอกสิ่งที่หายตาม `pair_count`/`headsup_count`) · bulk ตรวจก่อนด้วย `dryRun` จริง · ซ้ำ → 409 บอก #id · คู่ที่เล่นแล้วลบ/เปลี่ยนตัวคู่ไม่ได้ (409) ปิดได้ · `admin-content` [2]–[5] 50 ข้อ ทั้ง `beta`/`full` · ระดับคู่และชื่อ "คลังคำ" ตามที่อนุมัติ · ไม่มีเมนู Heads Up/รายงาน · ไม่มีเส้นนอกสัญญา (#78 #79 พักเป็น Low) · ร่าง UX ยังไม่มีการอนุมัติที่บันทึกไว้ (#81) |
+| **T-2408** | ✅ Verified (TARGETED 2026-12-06 · รอบ FULL ก่อนหน้า ⚠️ Partial) | `admin-content-data` 37/37 `full` + 37/37 `beta`: ข้อ 1 (วนเส้นจาก router จริง ≥ 16 เส้น × Bearer สมาชิก/guest ด้วย body ถูกต้อง → 401 ทุกคำขอ · fingerprint เท่าเดิม · มีตัวควบคุม) · ข้อ 3 ฝั่ง API (อักขระ HTML ไป-กลับตรงตัวอักษร) · ข้อ 6 ระดับ `startRound`/ตัวสุ่มทั้ง 3 โหมด (เพิ่ม/แก้/ปิด/ลบ/เปิดกลับ) · ข้อ 2 · 4 · 5 · 7 จากรอบ FULL (`admin-page` 95/95 · `admin-content` · `route-modes` 13/13) · **ไม่ครอบ**: ท่อน "เกมที่กำลังเล่นอยู่ไม่พัง" (#84 · Unverified #67) · การแสดงอักขระ HTML ใน DOM จริง (Unverified #65) · 🔒 เฟส 24 อยู่ใต้ `security.md` (ผ่านแล้ว 2026-12-06) |
+| **T-2412** | ✅ Verified (TARGETED 2026-12-06 · รอบ FULL ก่อนหน้า ⚠️ Partial) | `admin-stats` 26/26 `full` + 28/28 `beta` ครอบ TP-2412 ข้อ 1 (รวม Bearer guest) · 2 (fingerprint ทุกตาราง + ตัวควบคุม) · 3 (`beta` ไม่มีแถวสถิติ · `games` +4) · 5 (ทั้งสองโหมดผ่าน `run.js`) · เคสข้ามเที่ยงคืนไทยด้วยเวลาคงที่ที่คำนวณใน JS · guest/ปิด/ถูกรวม · ห้องจริงผ่าน socket · รูป response ไม่มี DAU/แยกโหมด/รายคน · **mutation 3/3 ถูกจับ** (M-TZ 4 · M-MERGED 2 · M-PLAYERS 3 ข้อ ทั้ง `full`/`beta`) · ช่องเล็กที่เหลือ → #84 (`inGame` > 0 · สุ่มแกะดำ) |
 
 ## Issues Found
 
-ไม่มีข้อบกพร่องใหม่ · **#69 ปิดแล้ว** (เทสต์วนทุก route ทั้งสองโหมดมีและจับ mutation ได้ 4/4) · Open Issue อื่นไม่เปลี่ยน (#70–#75 พักตามเดิม)
+**รอบ FULL 2026-12-07 (T-2402 · T-2406)**: ไม่มี Critical/Important · เปิดใหม่ **#85** Minor (ด่านกลไก — `security_scan` แดงที่ `tests/admin-reports.test.js:17` · บล็อก T-2406 → `backend-engineer`) · **#86** Info (review คืน `reviewed_at` snake_case + เทสต์ไม่ assert รูป response · พัก → SA/`backend-engineer`) · สิ่งที่ผู้สั่งงานให้ตรวจ "แทนการเชื่อ" ตรวจแล้วทุกข้อ: ชื่อฟิลด์ (fake API ↔ จริง) ตรง · null ≠ 0 ตรง · ปิดบัญชีผ่าน T-1407 + socket หลุดทันที (รันจริง) · ไม่มีการลงโทษอัตโนมัติ/ถ้อยคำสัญญาลงโทษ · guest ไม่สัญญาแบนถาวร · สองตัวเลขแสดงพร้อมป้าย · #77 · #81 · #82 · #84 คงเดิม (#82 ยังทำให้ `test:db` 40/41)
+
+**รอบ TARGETED 2026-12-06**: ไม่มี Critical/Important · **ปิด #76** (Minor) · **ปิด #83** (Low) · **เปิดใหม่ #84** Info (ช่องเทสต์ที่เหลือ → `backend-engineer` พัก) · #77 ยังเปิด (รอผู้ใช้) · #78–#82 เดิมไม่เปลี่ยน · ไม่มีข้อที่ต้องตีกลับ
+
+ไม่มี Critical/Important · เปิดใหม่ **#76** Minor (ข้อความภาพรวม → `frontend-engineer`) · **#77** Info → ผู้ใช้ (เกณฑ์แถบเฉลยกระจุก) · **#78** Low พัก · **#79** Low พัก · **#80** Low พัก · **#81** Info → ผู้ใช้/`uxui-designer` (การอนุมัติร่าง UX) · **#82** Low → ผู้ใช้/`devops` (CRLF ของไฟล์ legacy — ไม่เกี่ยวงานนี้ แต่ทำให้สวีปไม่เขียวทั้งหมด) · **#83** Low → `backend-engineer` (ช่องเทสต์ T-2408/T-2412) · อัปเดต **#71** (SA ตอบใน AS-6 แล้ว) · รายละเอียดในตาราง Open Issues
+
+รายการที่ frontend รายงานมาเอง — ตรวจแล้ว ไม่ได้รับตามคำบอก: (1) ไม่มีตัวกรองระดับคู่ฝั่ง server → จริง (สัญญา §4 ไม่มี) กรองฝั่งหน้าถูกต้องตามผล → #78 · (2) ซ่อนปุ่ม bulk ของคู่ → จริง ไม่มีเส้น (`entityPairRoutes.js`) ถูกต้อง · (3) ไม่แสดง "ไม่มีหมวด" → จริง เป็นช่องของ API → #79 · (4) เกณฑ์เฉลยกระจุก > 50% ที่ ≥ 8 ข้อ → เป็นกติกาที่ยังไม่มีใครยืนยัน → #77 (ไม่ verify ว่าถูก) · (5) รู้ว่าไม่มี ADMIN_KEY จากข้อความของ 500 → จริง ทำงานได้แต่เปราะ → #80
 
 ## Review Outcome
 
 **Status:** ✅ Verified (TARGETED)
 
-- ✅ **T-2708** Verified — ปิดช่องที่ทำให้ Partial ในรอบ FULL 2026-12-05 · **#69 ปิด**
-- ผลรวมของเฟสไม่ถูกยกระดับเป็น FULL: ส่วนที่เหลือของรอบ FULL 2026-12-05 คงผลเดิม (26 งาน ✅ · ไม่มี Critical/Important ใหม่)
-- 🔒 **ไม่ปลดด่านใด** — เฟส 27 ทั้งเฟส · T-2715 · T-1503 · T-1401/T-1406 (#24) · T-2001 ยังต้องผ่าน `security` ก่อนปล่อย POC/beta ให้คนนอก · `security_scan` ไม่ใช่การรับรองความปลอดภัย
-- **ต้องให้คนตัดสิน**: รับผล ✅ (TARGETED) ของ T-2708 · ส่งด่าน 🔒 ให้ `security` · ให้ค่าจริงของ T-2601 (ยังค้างจากรอบก่อน)
+- **รอบ TARGETED 2026-12-07 (ขอบเขต: #85 → T-2406 เท่านั้น)**: ตรวจ (1) `node .claude/scripts/static-analysis-gate.js` → **PASS** ทุกด่านรวม `security_scan` (`security_scan` ไม่ใช่การรับรองความปลอดภัย) (2) `tests/admin-reports.test.js:17` กำหนดค่าตรง ๆ ไม่มี `||` fallback · ไม่มีบรรทัดอื่นเกี่ยวกับ JWT/secret ในไฟล์ (ไฟล์ยังไม่ถูก track จึงเทียบ diff กับ HEAD ไม่ได้ — ตรวจด้วยการอ่าน/grep) (3) `admin-reports` **45/45 `full` + 45/45 `beta`** บนคลัสเตอร์ PG17 ชั่วคราว (พอร์ต 55432 · migrate 0001–0003 · ไม่แตะฐาน dev · หยุดและลบคลัสเตอร์แล้ว) → **ปิด #85 · T-2406 ✅ verified** · 🔒 T-2402/เฟส 24 คงไว้ (ปลดโดย `security` เท่านั้น) · ที่ยังเปิด: #86 (Info · พัก) · #81 · #77 · #82 · Unverified ข้อ 72 ตามเดิม
 
-**ผู้รับงานต่อ**: `project-manager` / BA workspace (relay T-2708 → `verified` ตามตาราง Knowledge sync) · `security` (ด่าน 🔒 เฟส 27 ฯลฯ ตามเดิม) · **ผู้ใช้** (รับผล · ค่าจริง T-2601)
+**ผลรอบ FULL 2026-12-07 (ถูกต่อด้วยรอบ TARGETED ข้างบน — คงไว้เป็นฐาน):**
+
+**Status:** ⚠️ Partial (FULL)
+
+- **ขอบเขตของรอบนี้ (FULL 2026-12-07)**: T-2402 🔒 · T-2406 · ไม่ตรวจซ้ำงาน verified แล้วของเฟส 24
+- ✅ **T-2402** (🔒 คงไว้ — QA ไม่ปลด · `security.md` 2026-12-07 บันทึกว่าด่าน 🔒 T-2402 + MD-13 ผ่าน) · ⚠️ **T-2406** — พฤติกรรมครบ TP-2406 (45/45 สองโหมด · mutation 5/5) แต่**สวีปกลไกแดง**: `security_scan` FAIL ที่ `tests/admin-reports.test.js:17` (**#85**) → ส่ง `backend-engineer` แก้บรรทัดเดียว แล้ว QA TARGETED
+- ด่านกลไก: gate **FAIL** (เฉพาะ `security_scan` · #85) · lint/typecheck/build/test ok · `npm test` 14/14 (`full`/`beta`) · mobile 394/394 · `test:db` 40/41 (ล้มเฉพาะ `migrate.test.js` 243/244 = #82 เดิม) · `security_scan` ไม่ใช่การรับรองความปลอดภัย
+- เบราว์เซอร์จริง (Edge headless · server จริง · ฐานชั่วคราว): หน้ารายงานทำงานครบเส้นตามตาราง "ขับหน้า" ด้านบน · ฐานชั่วคราวหยุดและลบแล้ว · ฐาน dev ไม่ถูกแตะ
+- **ต้องให้คนตัดสิน** (โหมด manual — ผลไม่ใช่ Verified ทั้งหมด): (1) **ส่ง #85 กลับ `backend-engineer`** (แนะนำ — แก้หนึ่งบรรทัด) หรือรับไว้/ปรับขอบเขต T-2406 · (2) #81 ลงชื่อ/วันที่อนุมัติร่าง UX `/admin` ในไฟล์ (UX-42…46 อนุมัติในแชต 2026-12-07 ตามคำสั่งของ session แต่ช่องอนุมัติใน `uxui/design.md` ยังว่าง) · (3) #77 · #82 เดิม
+- **ผู้รับงานต่อ**: `backend-engineer` (#85 → แล้ว QA TARGETED · #86 พัก) · BA workspace (relay ตามตาราง Knowledge sync: T-2402 → `verified` · T-2406 คง `pending`) · ผู้ใช้ (#81 · #77 · #82) · `devops` (Unverified ข้อ 72 ก่อน deploy)
+- **archive ค้าง**: รอบ 2026-12-06 (FULL + TARGETED) ยังอยู่ด้านล่าง ไม่ได้ย้ายไป `review/phase-20.md` เพราะรอบนี้ได้รับสิทธิ์เขียนเฉพาะ `review.md` — QA รอบถัดไปที่เขียน `review/` ได้ควรย้ายแบบ verbatim
+
+**ประวัติ — ผลรอบ TARGETED 2026-12-06: ✅ Verified (TARGETED)**
+
+- **ขอบเขตของรอบนี้ (TARGETED)**: ตรวจซ้ำ #76 และ #83 (T-2408 · T-2412 · ข้อความภาพรวมของ T-2411) · ไม่ขยายเป็น FULL · ไม่ตรวจซ้ำงานที่ผ่านแล้วในรอบ FULL
+- ✅ **#76 ปิด** · ✅ **#83 ปิด** · ✅ **T-2408** · ✅ **T-2412** (TARGETED) · T-2410 · T-2411 · T-2404 ยัง ✅ ตามรอบ FULL
+- ด่านกลไก: lint 0 · `npm test` 14/14 · `test:db` 38/39 (ล้มเฉพาะ `migrate.test.js` 243/244 = **#82** CRLF ของไฟล์ legacy · ไม่เกี่ยวงานนี้ · ยังไม่ได้แก้) · mutation 3/3 ถูกจับ
+- 🔒 **ไม่ปลดด่านใดโดย QA**: `security.md` (รอบ "ด่าน 🔒 หลังบ้านแอดมิน POC" 2026-12-06) บันทึกว่าด่านชุดเฟส 24 ผ่าน (ไม่มี Critical/Important · เปิด #51–#54 ของ security) — QA อ้างตามนั้น · การปลด/คงเครื่องหมาย 🔒 ใน `plan.md` เป็นเรื่องของ `security` + relay ที่ BA workspace ไม่ใช่ QA · `security_scan` ไม่ใช่การรับรองความปลอดภัย
+- **ต้องให้คนตัดสิน**: (1) **#77** เกณฑ์/การมีอยู่ของแถบ "เฉลยกระจุก" (เก็บ/เปลี่ยน/เอาออก) — ยังเป็นกติกาที่ยังไม่มีใครยืนยัน (2) #81 ลงชื่ออนุมัติร่าง UX `/admin` (3) #82 CRLF ของไฟล์ legacy (งาน git ของผู้ใช้) · ไม่มีอะไรบล็อกการปล่อย POC จากฝั่ง QA ของเฟสนี้
+- **ผู้รับงานต่อ**: BA workspace (relay Status ตามตาราง Knowledge sync) · ผู้ใช้ (#77 · #81 · #82) · `backend-engineer` (#84 พัก) · `devops` (ส่ง Unverified ให้ผู้ใช้ก่อน deploy)
+
+**ประวัติ — ผลรอบ FULL ก่อนหน้าในเฟสเดียวกัน (2026-12-06): ⚠️ Partial (FULL)** — รายการด้านล่างคือผลของรอบนั้น (ข้อ "ส่ง #83 กลับ backend" และ "#76 → frontend" ถูกทำและปิดแล้วโดยรอบ TARGETED ด้านบน):
+
+- ✅ **T-2410** · ✅ **T-2411** · ✅ **T-2404** (🔒 คงไว้) — โค้ดตรงสัญญาและผ่านทั้งเทสต์และ probe ของ QA ทั้ง `beta`/`full`
+- ⚠️ **T-2408** · ⚠️ **T-2412** — เทสต์ในรีโปไม่ครอบ AC ทั้งหมดของ TP-2408/TP-2412 (#83) · พฤติกรรมจริงผ่านใน probe ของ QA แต่ probe ไม่ถูกรันซ้ำโดยตัวรันของโปรเจกต์ → ส่ง `backend-engineer` เพิ่มเคส แล้ว TARGETED
+- สวีปกลไก: ทุกด่านเขียว **ยกเว้น** `migrate.test.js` 1 ข้อ (#82 — CRLF บนดิสก์หลัง checkout · ไม่เกี่ยวงานรอบนี้ · ผ่าน 244/244 ในรอบ 2026-12-05)
+- 🔒 **ไม่ปลดด่านใด**: เฟส 24 (รวม T-2410 · T-2411 · T-2412 ที่อยู่ในเฟสนี้) · T-2404 รายตัว · ด่านเดิมของเฟส 27 ฯลฯ — `security` ตรวจขนานอยู่ (รวม `adminLimiter`) · `security_scan` PASS ไม่ใช่การรับรองความปลอดภัย
+- **ต้องให้คนตัดสิน** (โหมด manual): (1) รับผล ⚠️ Partial (FULL) — ส่ง #83 กลับ `backend-engineer` หรือรับไว้ (ยอมรับว่าเทสต์ยังขาด) หรือปรับขอบเขต T-2408/T-2412 · (2) **เกณฑ์แถบ "เฉลยกระจุก"** (#77) — เก็บ/เปลี่ยน/เอาออก · (3) ลงชื่ออนุมัติร่าง UX ของ `/admin` (#81) · (4) เรื่อง CRLF ของไฟล์ legacy (#82 — งาน git ของผู้ใช้)
+
+**ผู้รับงานต่อ**: `backend-engineer` (#83 แล้ว TARGETED) · `frontend-engineer` (#76) · `security` (🔒 เฟส 24 · T-2404 · `adminLimiter`) · ผู้ใช้ (#77 · #81 · #82 · รับผลรอบนี้) · BA workspace (relay ตามตาราง Knowledge sync · #81 ไปที่ `uxui-designer`)
 
 
 ---
@@ -328,6 +535,15 @@
 61. **[เพิ่ม 2026-12-05 · วันที่ผู้ใช้ยังไม่ได้ยืนยัน · QA · รอบ FULL POC] การแจกกรอบ beta ที่อ่านจากโค้ดเท่านั้น (TP-2715 ข้อ 1–2)** — ทายคำถาม/ฉันคือใครทดสอบด้วยการเรียก `persistOutcome` ตรง (ห้องจำลอง) ไม่ใช่เกมผ่าน socket จนจบ · "เกมถูกยกเลิก/ไม่ถึงการประกาศผล → ไม่มีใครได้" ไม่มีเคส (อ่านโค้ด: เรียกเฉพาะที่จุดประกาศผล) · การจบเกมช้าลงเมื่อฐานช้า (แจกทีละคนแบบ `await` ก่อนประกาศผลในแกะดำ)
 62. **[เพิ่ม 2026-12-05 · วันที่ผู้ใช้ยังไม่ได้ยืนยัน · QA · รอบ FULL POC] ด่านบูตและงานตามรอบบนโฮสต์จริง (T-2706 · T-2709)** — `NODE_ENV=production` + `RELEASE_MODE=beta` บนโฮสต์จริง (บรรทัด `RELEASE_MODE=beta` ใน log) · cron `season:rollover` ใน `beta` ออก 0 ทุกวัน · ค่าจริงทุกตัวยังเป็น `changeme` ในเอกสาร (โฮสต์ · bundle id · client id)
 63. **[เพิ่ม 2026-12-05 · วันที่ผู้ใช้ยังไม่ได้ยืนยัน · QA · รอบ FULL POC] เพดานสร้าง guest ต่อ IP บนเครือข่ายจริง (GA-3)** — 100/ชม. ต่อ IP ทดสอบด้วย IP ปลอมใน process เดียว · ยังไม่เคยรันหลัง reverse proxy จริง (`TRUST_PROXY`) หรือ CGNAT ของเครือข่ายมือถือ (คนจำนวนมากใช้ IP เดียว)
+64. **[เพิ่ม 2026-12-06 · วันที่ผู้ใช้ยังไม่ได้ยืนยัน · QA · ย่อจากรอบ TARGETED T-2708 ที่ย้ายไป `review/phase-19.md`] ขอบของเทสต์วน router** — `listRoutes` เดินเฉพาะ layer `router` ของ Express (sub-app/handler ที่แตกเส้นเองใต้ `/api` จะไม่ถูกเห็น — วันนี้ไม่มี) · หน้า `/admin` และ socket อยู่นอก `/api` (ครอบโดยชุดอื่น) · handler ที่ต้องใช้ฐานตอบ 5xx เหมือนกันทั้งสองโหมดในชุดนั้น (พฤติกรรมกับฐานจริงอยู่ที่ `test:db`)
+65. **[เพิ่ม 2026-12-06 · วันที่ผู้ใช้ยังไม่ได้ยืนยัน · QA · รอบ FULL หน้าแอดมิน] หน้า `/admin` ในเบราว์เซอร์จริง — QA ไม่ได้รันใน DOM** — เทสต์และ QA ตรวจจากซอร์ส + รันตรรกะแยก (vm) เท่านั้น: การวาดจริง · `<dialog>`/`showModal` · เมนูแบบ hash · สลับธีม · ความสูงแท่งกราฟที่ตั้งผ่าน CSSOM ภายใต้ CSP จริง · **ค่าที่มี `<script>` · `<img onerror>` · `&` · `"` แสดงเป็นข้อความ (TP-2408 ข้อ 3)** · จอ 390/800/1280 (UX-37) · คีย์บอร์ด/โปรแกรมอ่านจอ · มีภาพหน้าจอของ `frontend-engineer` ใน scratchpad ของ session แต่ QA ไม่ได้ผลิตเอง จึงไม่นับเป็นหลักฐาน → ตรวจด้วยมือก่อนปล่อย หรือใน T-2603
+66. **[เพิ่ม 2026-12-06 · QA · รอบ FULL หน้าแอดมิน] ตัวเลข "ตอนนี้" บนโฮสต์จริง (AS-5)** — อ่านจากหน่วยความจำของ process เดียว · รีสตาร์ต = เริ่มจาก 0 · ถ้าวันหนึ่งรันหลาย instance ตัวเลขจะนับเฉพาะ instance ที่ตอบ (C-5 · R-14 ห้ามอยู่แล้ว) · ใน process เดียวที่มี realtime หลายตัว `onlineAccounts` ถูกบวกข้ามตัวโดยไม่ตัดซ้ำ (`liveStats.js:40-56` — เกิดได้แค่ในเทสต์)
+67. **[เพิ่ม 2026-12-06 · QA · รอบ FULL หน้าแอดมิน] ลบคู่/คำ ระหว่างที่ห้องกำลังเล่นคู่นั้นอยู่ (อ่านโค้ด ไม่ได้รัน)** — รอบที่กำลังเล่นใช้สำเนาในหน่วยความจำ จึงไม่พังกลางรอบ · แต่ตอนจบรอบ `recordRound` จะ INSERT `game_rounds` ที่อ้างคู่ที่ถูกลบแล้ว → FK ล้ม → ถูกจับและ log (`blacksheepMode.js:219-246`) · ผล: ไม่มีแถว `game_rounds` ของรอบนั้น และใน `full` **ผลฤดูกาลของรอบนั้นไม่ถูกบันทึก** (อยู่ใน try เดียวกัน) · เส้นลบคู่/คำมีมาก่อนรอบนี้ (ไม่ใช่ของใหม่) แต่หน้าใหม่ทำให้ทำได้ง่ายขึ้น · ไม่มีใน TP-2408 ข้อ 6 ส่วน "เกมที่กำลังเล่นอยู่ไม่พัง" ที่รันจริง
+68. **[เพิ่ม 2026-12-06 · QA · รอบ FULL หน้าแอดมิน] TP-2408 ข้อ 6 ผ่านเกมจริงทั้ง 3 โหมด** — QA พิสูจน์ที่ระดับ repository (probe [E]: ฟังก์ชันสุ่มของทั้ง 3 โหมดอ่านค่าที่แก้ผ่าน API ทันที) และอ่านว่า `startRound` ของ 3 โหมดเรียกฟังก์ชันเหล่านั้นทุกเกม — ยังไม่ได้เล่นเกมผ่าน socket จนจบหลังแก้ข้อมูล · บนเครื่องจริงอยู่ใน TP-2603 ข้อ 4a · **[อัปเดต 2026-12-06 · TARGETED]** ตอนนี้มีเทสต์ในรีโป (`admin-content-data` [3]) ที่เรียก `startRound` จริงของ quiz/whoami และตัวสุ่มของแกะดำ — ขาดเฉพาะการเล่นผ่าน socket จนจบและท่อน "เกมที่กำลังเล่นอยู่ไม่พัง"
+69. **[เพิ่ม 2026-12-06 · QA · รอบ FULL หน้าแอดมิน] `adminLimiter` นับเฉพาะ 401 บนเครือข่ายจริง** — ผลเชิงฟังก์ชันรันแล้วใน `admin-content` [6] (คีย์ถูก 80 ครั้งไม่โดน 429 · คีย์ผิดโดน 429 ภายใน 61 ครั้ง · ล็อกแล้วคีย์ถูกจาก IP เดิมก็โดน) · หลัง reverse proxy จริง (`TRUST_PROXY`) ยังไม่เคยรัน · **การตัดสินด้านความปลอดภัยเป็นของ `security`** (QA ไม่ได้ให้ความเห็น)
+70. **[เพิ่ม 2026-12-06 · QA · รอบ TARGETED หน้าแอดมิน] `live.rooms.inGame` > 0 บนห้องที่กำลังเล่นจริง** — เทสต์ยืนยัน `total`/`lobby`/`byMode` และ `inGame` เท่าเดิม แต่ไม่เคยมีห้องที่เริ่มเล่นแล้วในเทสต์ · โค้ดเป็นกิ่ง `else` ของ `lobby` (`liveStats.js:25-26`) อ่านแล้วถูก · ไม่ได้ลอง mutation `inGame`=0 → ตรวจบนเครื่องจริงตอน T-2603 ข้อ 4a (#84)
+71. **[เพิ่ม 2026-12-06 · QA · รอบ TARGETED หน้าแอดมิน] ข้อความ "เริ่มได้ แต่เกมจะมีแค่ N ข้อ" (#76) ในเบราว์เซอร์จริงที่ 390px** — QA อ่าน CSS (`.t td` เป็น block + `overflow-wrap:anywhere` + `.main{min-width:0}`) แต่ไม่ได้เปิดหน้า · ไม่มีเคสเทสต์ตรวจถ้อยคำนี้ · รวมอยู่ใน Unverified #65 (หน้า `/admin` ในเบราว์เซอร์จริง)
+72. **[เพิ่ม 2026-12-07 · วันที่ผู้ใช้ยังไม่ได้ยืนยัน · QA · รอบ FULL T-2402] หน้ารายงานผู้เล่น — ส่วนที่ยังไม่เคยรันจริง** (ข้อ 65 แคบลงสำหรับหน้านี้: QA ขับหน้า `/admin` → รายงาน ใน Edge headless กับ server จริงแล้ว — รายการ · แผง · ปิดบัญชี → socket หลุด · บันทึกผลตรวจ · 390px) · ที่ยังไม่เคยรันกับ server จริง: (ก) แถบ "แสดง 500 รายงานล่าสุดเท่านั้น" (มีแค่ใน fake API ของ engineer) · (ข) 429 / 500 / 401 กลางทางบนหน้ารายงาน (fake API เท่านั้น) · (ค) **แอปจริง (Expo) ตอนถูกปิดบัญชีกลางเกม** — QA ยืนยันแค่ว่า socket ถูกตัด (socket.io-client) ไม่ได้ดูว่าแอปแสดงอะไร/พาไปไหน · (ง) ตารางคะแนน/กรอบปิดฤดูกาลคัดบัญชีที่ปิด (ถ้อยคำในกล่องยืนยัน) — ใน `beta` ไม่มีสองอย่างนี้ · เป็นของ T-2405 (หลัง MVP) · (จ) สคริปต์ purge 90 วันบนฐานจริง (เทสต์จำลองด้วย `UPDATE` เดียวกัน)
 
 ---
 
@@ -833,12 +1049,77 @@ sync ตารางด้านบน (T-801…T-1108) และ **บันท
 |---|---|---|
 | 77 | `project-manager` / BA workspace (relay) | ตั้ง T-2708 เป็น `verified` ตามตารางด้านบน (ทดแทนแถว 71/72 ของรอบ 2026-12-05 ที่ให้คง `pending` จนกว่า #69) · งานอื่นไม่เปลี่ยน · คง 🔒 เฟส 27 ทุกงาน |
 
+**เพิ่ม 2026-12-06 · วันที่ผู้ใช้ยังไม่ได้ยืนยัน (รอบ QA FULL — หน้าแอดมิน POC: T-2410 · T-2411 · T-2404 · T-2408 · T-2412)**: relay คำตัดสินได้ตรง ๆ (T-LV3 — ไม่ใช่การรีวิวรอบสอง) · ผลรวม ⚠️ Partial (FULL)
+
+| Task | Status ใหม่ (QA 2026-12-06 · FULL) | เหตุผลย่อ |
+|---|---|---|
+| T-2410 | **verified** · 🔒 เฟส 24 คงไว้ (ปลดโดย `security` เท่านั้น) | AS-1…AS-6 ครบ · probe ของ QA 23/23 ทั้ง `beta`/`full` (วันไทยข้ามเที่ยงคืน · ไม่เขียน · ไม่มีรายตัว/DAU/แยกโหมด) · `admin-content` 67/67 × 2 โหมด · ไม่มี schema ใหม่ |
+| T-2411 | **verified** · 🔒 เฟส 24 คงไว้ | 6 ตัวเลขของ Q-33 · ไม่มี DAU/เกมแยกโหมด · `sessionStorage` · text node · `admin-page` 95/95 · มี #76 (Minor) · #77 (เกณฑ์เฉลยกระจุก — รอผู้ใช้) ไม่บล็อก |
+| T-2404 | **verified** · 🔒 **คงไว้ทั้งรายตัวและเฟส 24** (ปลดโดย `security` เท่านั้น) | จัดการคลังคำ/คู่คำ/คำถามครบตามสัญญา API · ระดับคู่และ "คลังคำ" ตามที่ผู้ใช้อนุมัติ · ไม่มี Heads Up/รายงาน · ไม่มีเส้นนอกสัญญา · ร่าง UX ยังไม่มีการอนุมัติที่บันทึกไว้ (#81) |
+| T-2408 | **pending** (⚠️ Partial) | TP-2408 ข้อ 3 (รันใน DOM) · ข้อ 6 (เกมถัดไปใช้ค่าใหม่) · ข้อ 1 บางส่วน (Bearer guest · ข้อมูลไม่เปลี่ยนหลังถูกปฏิเสธ) ไม่มีเทสต์ในรีโป → #83 |
+| T-2412 | **pending** (⚠️ Partial) | TP-2412 ข้อ 2 · 3 · 5 และเคสข้ามเที่ยงคืนไทย/ตัวเลข (2)(3) ไม่มีเทสต์ในรีโป · mutation 3/3 รอด → #83 |
+
+| ลำดับ | เจ้าของ | เรื่อง |
+|---|---|---|
+| 78 | `project-manager` / BA workspace (relay) | ใส่ Status ตามตารางด้านบน · คง 🔒 เฟส 24 และ 🔒 รายตัวของ T-2404 · T-2603 ยังรอ T-2408 · T-2412 (pending) |
+| 79 | `backend-engineer` | #83 — เพิ่มเคสใน `admin-content.test.js` (ข้ามเที่ยงคืนไทย · ไม่เขียน · ห้องจริง · guest/ปิด/ถูกรวม · ไม่มี DAU/แยกโหมด · Bearer guest · ข้อมูลไม่เปลี่ยนหลัง 401 · เกมถัดไปใช้ค่าใหม่) และให้ชุดนี้รันใน `beta` ด้วย → `qa-engineer` TARGETED |
+| 80 | `frontend-engineer` | #76 ข้อความ "ยังไม่พอเริ่มเกม" ของทายคำถาม · (ข้อ 3 ของ TP-2408 ใน DOM ถ้าเลือกทำเป็นเทสต์) |
+| 81 | `security` | ด่าน 🔒 เฟส 24 (T-2401 · T-2404 · T-2410 · T-2411 · T-2412) + การเปลี่ยน `adminLimiter` (นับเฉพาะ 401) — ตรวจขนานอยู่ใน `security.md` |
+| 82 | ผู้ใช้ (ผ่าน `business-analyst`) | #77 เกณฑ์/การมีอยู่ของแถบ "เฉลยกระจุก" (และถ้าต้องการให้เกมสลับตัวเลือก = งานใหม่) |
+| 83 | ผู้ใช้ + `uxui-designer` (Knowledge workspace) | #81 ลงชื่อ/วันที่อนุมัติร่าง UX `/admin` และปรับร่างให้ตรงคำตัดสินในแชต 2026-12-06 (คลังคำ · ระดับคู่ · ไม่มีรอคิว/รอบแกะดำ/คนที่เล่นจริง) |
+| 84 | ผู้ใช้ / `devops` | #82 ไฟล์ `migrations/legacy/*.sql` เป็น CRLF บนดิสก์ — ตั้ง `.gitattributes` แล้ว checkout ใหม่ (งาน git ของผู้ใช้) |
+| 85 | `system-analyst` | #71 ตอบแล้วใน AS-6 — ไม่มีงานเพิ่มจาก QA · #78 #79 พักไว้จนผู้ใช้ต้องการ |
+
+**เพิ่ม 2026-12-06 · วันที่ผู้ใช้ยังไม่ได้ยืนยัน (รอบ QA TARGETED — ตรวจซ้ำ #76 · #83 ของหน้าแอดมิน POC)**: relay คำตัดสินได้ตรง ๆ (T-LV3 — ไม่ใช่การรีวิวรอบสอง) · **ทดแทนแถว T-2408 / T-2412 (`pending`) ของบล็อกรอบ FULL ด้านบน** และแถว 79 (#83) / 80 (#76) ที่ปิดแล้ว · ผลรวม ✅ Verified (TARGETED)
+
+| Task | Status ใหม่ (QA 2026-12-06 · TARGETED) | เหตุผลย่อ |
+|---|---|---|
+| T-2408 | **verified** · 🔒 ตามที่ `plan.md` มีอยู่ (QA ไม่แตะ — ดูหมายเหตุ) | `admin-content-data` 37/37 `full` + `beta` (Bearer สมาชิก/guest → 401 ทุกเส้น/ทุก method + ข้อมูลไม่เปลี่ยน · อักขระ HTML ไป-กลับ · แก้แล้วเกมถัดไปใช้ค่าใหม่ 3 โหมดระดับ `startRound`/ตัวสุ่ม) · `admin-content` 67/67 ×2 · `admin-page` 95/95 · `route-modes` 13/13 · ช่องเล็ก → #84 (Info · พัก) |
+| T-2412 | **verified** · 🔒 ตามที่ `plan.md` มีอยู่ (QA ไม่แตะ — ดูหมายเหตุ) | `admin-stats` 26/26 `full` + 28/28 `beta` · mutation 3/3 ถูกจับ (UTC แทน Asia/Bangkok · นับบัญชีที่ถูกรวม · `playersInRooms`=0) ทั้งสองโหมด · เคสข้ามเที่ยงคืนไทย · ไม่เขียน (fingerprint ทุกตาราง) · `beta` ไม่มีแถวสถิติ · รันทั้ง `full`/`beta` ผ่าน `run.js` |
+
+**หมายเหตุ 🔒**: `security.md` (รอบ "ด่าน 🔒 หลังบ้านแอดมิน POC" 2026-12-06) บันทึกว่าด่านชุดเฟส 24 ผ่านแล้ว (T-2410 · T-2404 · T-2411 + `adminLimiter`) · QA **ไม่ถอด/ไม่เพิ่ม** เครื่องหมาย 🔒 ใดใน `plan.md` ผ่านตารางนี้ — ถ้าต้องถอด 🔒 ให้ `security` ยืนยันเอง · T-2603 รอ T-2408 · T-2412 → ปลดล็อกได้ตามลำดับของ plan
+
+| ลำดับ | เจ้าของ | เรื่อง |
+|---|---|---|
+| 86 | `project-manager` / BA workspace (relay) | ตั้ง T-2408 · T-2412 เป็น `verified` ตามตารางด้านบน (ทดแทนแถว 78 ที่ให้คง `pending`) · งานอื่นไม่เปลี่ยน · ไม่แตะเครื่องหมาย 🔒 |
+| 87 | `backend-engineer` | #84 (Info · พัก) — พิจารณาเมื่อคลังโต / มีเคสเล่นเกมผ่าน socket (T-2603 ข้อ 4a) · ไม่บล็อก |
+| 88 | ผู้ใช้ (ผ่าน `business-analyst`) | #77 เกณฑ์แถบ "เฉลยกระจุก" (ยังเปิดอยู่ · ไม่เปลี่ยนจากรอบ FULL) |
+
+**เพิ่ม 2026-12-07 · วันที่ผู้ใช้ยังไม่ได้ยืนยัน (รอบ QA FULL — หน้ารายงานผู้เล่น T-2402 · T-2406)**: relay คำตัดสินที่ QA ทำแล้ว (T-LV3 — ไม่ใช่การตรวจซ้ำ) ไปที่ `plan.md` ของ Knowledge repo:
+
+| Task | Status ใหม่ (QA 2026-12-07 · FULL) | เหตุผลย่อ |
+|---|---|---|
+| T-2402 | **verified** · 🔒 **คงไว้ทั้งรายตัวและเฟส 24** (ปลดโดย `security` เท่านั้น — QA ไม่แตะ) | F-12 (รวม 3 แถว 2026-12-07) · MD-3/6/7/8/10/12/13 · UX-42…46 ครบ · สองตัวเลข · null = "นับไม่ได้" · ป้าย guest/สมาชิก · ผู้รายงานเป็นรหัส · ปิดบัญชีผ่าน T-1407 → socket หลุด 52 ms (เบราว์เซอร์จริง + server จริง) · `admin-page` 114/114 |
+| T-2406 | ~~**pending** (⚠️ Partial — คงเดิม)~~ **ถูกทดแทนด้วยแถว TARGETED ด้านล่าง** | พฤติกรรมครบ TP-2406 ข้อ 1–4 (`admin-reports` 45/45 สองโหมด · mutation 5/5) แต่ `security_scan` แดงที่ `tests/admin-reports.test.js:17` (#85) → verified ได้หลัง `backend-engineer` แก้ + QA TARGETED |
+
+| ลำดับ | เจ้าของ | เรื่อง |
+|---|---|---|
+| 89 | `project-manager` / BA workspace (relay) | ตั้ง T-2402 เป็น `verified` (🔒 คงไว้) · T-2406 คง `pending` · งานอื่นไม่เปลี่ยน |
+| 90 | `backend-engineer` | #85 แก้ `tests/admin-reports.test.js:17` ให้ไม่ชนกฎ `security_scan` (กำหนดค่าตรง ๆ หรือสุ่มแบบ `guest-account.test.js:14`) → QA TARGETED · #86 (Info · พัก) เพิ่ม assert รูป response ของ `POST /api/reports/:id/review` |
+| 91 | ผู้ใช้ + `uxui-designer` (Knowledge workspace) | #81 ใส่ชื่อ/วันที่อนุมัติ UX-42…UX-46 (อนุมัติในแชต 2026-12-07 ตามคำสั่งของ session) ลงช่อง "การอนุมัติหลังบ้านแอดมิน" ของ `uxui/design.md` · ปรับ UX-43 (สามกรณีข้อความ) ให้ตรง MD-13 (ข้อความกลางข้อเดียว) |
+| 92 | `system-analyst` (ไม่เร่ง) | #86 ถ้าต้องการ — กำหนดรูป response ของ `POST /api/reports/:id/review` ใน MD-11/MD-13 (วันนี้ `{ id, reviewed_at }`) |
+
+**เพิ่ม 2026-12-07 · วันที่ผู้ใช้ยังไม่ได้ยืนยัน (รอบ QA TARGETED — #85 → T-2406)**: relay คำตัดสินที่ QA ทำแล้ว (T-LV3) — **ทดแทนแถว T-2406 `pending` ของรอบ FULL ด้านบน**:
+
+| Task | Status ใหม่ (QA 2026-12-07 · TARGETED) | เหตุผลย่อ |
+|---|---|---|
+| T-2406 | **verified** | #85 ปิด: `static-analysis-gate.js` PASS รวม `security_scan` · `admin-reports` 45/45 `full` + 45/45 `beta` · พฤติกรรม TP-2406 ข้อ 1–4 ผ่านตั้งแต่รอบ FULL · 🔒 ไม่เปลี่ยน (T-2402 และเฟส 24 คงด่าน 🔒 — QA ไม่ปลด) |
+
+| ลำดับ | เจ้าของ | เรื่อง |
+|---|---|---|
+| 93 | `project-manager` / BA workspace (relay) | ตั้ง T-2406 เป็น `verified` (ทดแทนลำดับ 89 ส่วน T-2406 `pending`) · งานอื่นไม่เปลี่ยน · ไม่แตะเครื่องหมาย 🔒 |
+| 94 | — | ลำดับ 90 ส่วน #85 เสร็จแล้ว (#86 Info ยังพัก) |
+
 ---
 
 ## Change Log
 
 | วันที่ | ผู้แก้ | สิ่งที่เปลี่ยน |
 |---|---|---|
+| **2026-12-07 (รอบ TARGETED — #85 → T-2406)** (วันที่จากสภาพแวดล้อมของ session — ผู้ใช้ยังไม่ได้ยืนยัน) | `qa-engineer` | **Verify TARGETED · ✅ Verified (TARGETED)** · ปิด #85 · T-2406 → verified (แถว Knowledge sync ใหม่ทดแทน `pending`) · gate PASS · `admin-reports` 45/45 `full` + 45/45 `beta` · เปลี่ยนเฉพาะ `review.md` (Open Issues #85 · หัวไฟล์ · Per-Task · Review Outcome · Knowledge sync · Change Log) |
+| **2026-12-07 (รอบ FULL — หน้ารายงานผู้เล่น: T-2402 🔒 · T-2406)** (วันที่จากสภาพแวดล้อมของ session — ผู้ใช้ยังไม่ได้ยืนยัน) | `qa-engineer` | **Verify FULL · ⚠️ Partial (FULL)** · T-2402 ✅ (🔒 คงไว้) · T-2406 ⚠️ (#85) · สวีปกลไกเต็มชุด: gate **FAIL** เฉพาะ `security_scan` (#85) · lint/typecheck/build/test ok · `npm test` 14/14 (`full`/`beta`) · `admin-page` 114/114 · mobile 394/394 · `test:db` 40/41 บน cluster ชั่วคราว 54372 (ล้มเฉพาะ #82) · `admin-reports` 45/45 สองโหมด · mutation 5/5 ถูกจับ · ขับหน้า `/admin` → รายงาน ใน Edge headless กับ server จริง (ฐานชั่วคราว · คีย์ชั่วคราว) · เปิด #85 (Minor) · #86 (Info) · เพิ่ม Unverified ข้อ 72 · Knowledge sync แถว 89–92 · **ไม่ได้ย้ายรอบ 2026-12-06 ไป archive** (สิทธิ์เขียนรอบนี้มีเฉพาะ `review.md`) · cluster ชั่วคราวหยุดและลบแล้ว · ฐาน dev ไม่ถูกแตะ |
+| **2026-12-06 (รอบ TARGETED — ตรวจซ้ำหน้าแอดมิน POC: #76 · #83 · T-2408 · T-2412)** (วันที่ตามคำสั่งของ session — ผู้ใช้ยังไม่ได้ยืนยัน) | `qa-engineer` | **Verify TARGETED · ✅ Verified (TARGETED)** · ไม่ย้ายรอบ FULL ไป archive (เฟสยังมี #77 เปิด · 🔒 เฟส 24 ยังเปิด) · อ่าน `dashboard.js` · `quizMode.js` · `quiz.js` · CSS · เทสต์ใหม่ `admin-stats` · `admin-content-data` · diff `admin-content` · `run.js` เทียบ TP-2408/TP-2412 · lint 0 · `npm test` 14/14 · `test:db` 38/39 (ล้ม `migrate` 243/244 = #82) บน PG 17 ชั่วคราว port 54361 (หยุด+ลบแล้ว · ไม่แตะฐาน dev) · `admin-stats` 26 (full) / 28 (beta) · `admin-content-data` 37/37 ×2 · `admin-content` 67/67 ×2 · mutation 3/3 ถูกจับทั้งสองโหมด (CONTROL 26/0) · ปิด **#76** · **#83** · เปิด **#84** Info · เพิ่ม Unverified #70 #71 · อัปเดต #68 · Knowledge sync แถว 86–88 (T-2408 · T-2412 → verified) · ไม่ปลด/ไม่เพิ่ม 🔒 (อ้าง `security.md` เฟส 24 ผ่าน) · ไม่แตะ `security.md` · ไม่รัน migration กับฐานจริง · ไม่แก้โค้ด |
+| **2026-12-06 (รอบ FULL — หน้าแอดมิน POC: T-2410 · T-2411 · T-2404 · T-2408 · T-2412)** (วันที่ตามคำสั่งของ session — ผู้ใช้ยังไม่ได้ยืนยัน) | `qa-engineer` | **Verify FULL · ⚠️ Partial (FULL)** · ย้ายรอบ TARGETED T-2708 แบบ verbatim ไป `review/phase-19.md` · สวีปกลไกเต็มชุด: gate PASS · lint/typecheck 0 · `npm test` 14/14 (`full`/`beta`) · mobile lint/typecheck/test 394/394 · `test:db` 33/34 บน cluster ชั่วคราว PG 17 port 54361 (`migrate.test.js` 243/244 — CRLF ของไฟล์ legacy #82 · หยุดและลบ cluster แล้ว) · `admin-content` 67/67 ทั้ง `full`/`beta` · probe นอกรีโป 23/23 × 2 โหมด · mutation 3 ตัวรอดเทสต์ในรีโปแต่ถูก probe จับ · ✅ T-2410 · T-2411 · T-2404 (🔒 คงไว้) · ⚠️ T-2408 · T-2412 · เปิด #76–#83 · อัปเดต #71 · Unverified 64–69 · Knowledge sync 78–85 · ไม่แตะ `security.md`/ฐาน dev/ไฟล์แอป · ไม่รัน git ที่เปลี่ยนสถานะ |
 | **2026-12-06 (รอบ TARGETED — T-2708 / #69)** (วันที่ตามคำสั่งของ session — ผู้ใช้ยังไม่ได้ยืนยัน) | `qa-engineer` | **Verify TARGETED · ✅ Verified (TARGETED)** · ย้ายรอบ FULL 2026-12-05 แบบ verbatim ไป `review/phase-18.md` · ตรวจ `tests/route-modes.test.js` (วน router จริง 42/26 เส้น · ตาราง `ROUTES` 42 บรรทัดตรง RM-4 ก) · lint 0 · typecheck 0 · `npm test` 14/14 plain/beta/full · route-modes 13/0 · mutation preload 4/4 ถูกจับ (M1–M4) + CONTROL 13/0 (ผลของ preload รอบแรกที่ผิด path ทิ้ง) · T-2708 → verified · ปิด #69 · Knowledge sync แถว 77 · ไม่แตะ `security.md` · ไม่รัน migration/`test:db` · ไม่แก้โค้ด |
 | **2026-12-05 (รอบ FULL — POC / open beta: เฟส 27 · กรอบ beta · guest · คิวฟรี · รายงาน · แอป)** (วันที่ตามคำสั่งของ session — ผู้ใช้ยังไม่ได้ยืนยัน) | `qa-engineer` | **Verify FULL · ⚠️ Partial (FULL)** · ย้ายรอบ FULL 2026-12-04 แบบ verbatim ไป `review/phase-17.md` · สวีปกลไกเต็มชุด (gate PASS · `npm test` 13/13 × 4 รอบ + `beta`/`full` · mobile lint/typecheck/test 394/394 · `expo-doctor` 20/20) · `test:db` 32/32 บน cluster ชั่วคราว PG 17 port 54360 (หยุดและลบแล้ว) + `guest-account` ใน `beta` 55/55 · ฐาน dev: `--status` + `guest-gates` 40/40 · `moderation` 91/91 (ตารางเท่าเดิม ยกเว้น `games` +2 · `guest_name_seq` +12) · mutation 25 ตัว: จับได้ 24 · MM5 สมมูล · 26 งาน verified · T-2708 Partial (#69) · ปิด #63–#67 · เปิด #69–#75 · Unverified 58–63 · Knowledge sync แถว 71–76 · ไม่แตะ `security.md` · ไม่รัน migration · ไม่แก้โค้ด |
 | **2026-12-04 (รอบ FULL — T-1314 · T-1402 · T-1004 · T-1006 · T-1204 · T-1205)** (วันที่ตามคำสั่งของ session — ผู้ใช้ยังไม่ได้ยืนยัน) | `qa-engineer` | **Verify FULL · ⚠️ Partial (FULL)** · ย้ายรอบ TARGETED T-2307 แบบ verbatim ไป `review/phase-16.md` · สวีปกลไกเต็มชุด (gate PASS · `npm test` 13/13 × 9 รอบ ไม่สั่น · mobile lint/typecheck/test 100/100 · `expo-doctor` 19/20) · `test:db` 30/30 บน cluster ชั่วคราว (ลบแล้ว) · ฐาน dev: `--status` + `guest-gates` · `moderation` (ตารางเท่าเดิม ยกเว้น `games` +1 · `guest_name_seq` +7) · mutation 18 ตัวผ่าน preload ถูกจับทุกตัว · ✅ T-1314 · T-1402 · T-1006 · T-1204 · T-1205 · ⚠️ T-1004 · เปิด #63–#68 · Unverified 55–57 · Knowledge sync ลำดับ 66–70 · #33 (ข) · #54 อัปเดต |

@@ -9,13 +9,15 @@ const { env } = require('../../config/env');
 // ไม่งั้น express จะเห็น IP ของ proxy เหมือนกันหมด = ผู้ใช้ทุกคนใช้โควตาร่วมถังเดียว
 
 /**
- * @param {{ windowMs: number, limit: number, message: string, keyGenerator?: (req: any) => string, skip?: (req: any, res: any) => boolean }} options
+ * @param {{ windowMs: number, limit: number, message: string, keyGenerator?: (req: any) => string, skip?: (req: any, res: any) => boolean, countOnly?: (res: any) => boolean }} options
  */
-function createLimiter({ windowMs, limit, message, keyGenerator, skip }) {
+function createLimiter({ windowMs, limit, message, keyGenerator, skip, countOnly }) {
   return rateLimit({
     windowMs,
     limit,
     ...(skip ? { skip } : {}),
+    // countOnly(res) = true → คำขอนั้นนับเข้าโควตา · ที่เหลือคืนโควตาหลังตอบ
+    ...(countOnly ? { skipSuccessfulRequests: true, requestWasSuccessful: (req, res) => !countOnly(res) } : {}),
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     keyGenerator,
@@ -60,10 +62,13 @@ const guestCreateLimiter = createLimiter({
 });
 
 // หน้าแอดมินใช้ shared secret ตัวเดียว ถ้าไม่จำกัดก็ brute-force ได้เรื่อยๆ
+// นับเฉพาะคำขอที่ requireAdmin ปฏิเสธด้วย 401 (คีย์ผิด/ไม่มี) = ด่านกันเดาคีย์ยังเป็น 60 ครั้ง/15 นาทีต่อ IP เท่าเดิม
+// คำขอที่คีย์ถูกไม่กินโควตานี้ (dashboard ค้นหา/แบ่งหน้าเรียกถี่) — ยังอยู่ใต้ apiLimiter ของ /api ทั้งก้อน
 const adminLimiter = createLimiter({
   windowMs: 15 * 60 * 1000,
   limit: 60,
   message: 'พยายามเข้าถึงส่วนแอดมินบ่อยเกินไป กรุณารอสักครู่',
+  countOnly: (res) => res.statusCode === 401,
 });
 
 // สร้างรายการชำระเงิน — จำกัดกันสร้าง charge ค้างเป็นพันรายการ
