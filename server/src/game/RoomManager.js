@@ -3,6 +3,7 @@ const { getMode } = require('./modes');
 const { generateRoomCode, generateSecretToken, safeCompare } = require('./random');
 const { GameError, NotFoundError } = require('../shared/errors');
 const { parseDifficulty } = require('./hardMode');
+const { features } = require('../config/features');
 const {
   ROOM_STATUS,
   ROOM_MODES,
@@ -13,6 +14,8 @@ const {
   MIN_CLUE_ROUNDS,
   MAX_CLUE_ROUNDS,
 } = require('./constants');
+
+const MODE_CLOSED_MESSAGE = 'โหมดนี้ยังไม่เปิด';
 
 // จัดการ "วงจรชีวิตของห้อง" — สร้าง/เข้า/กลับเข้า/ออก และสั่งเริ่มรอบตามโหมดของห้อง
 // กติกาเฉพาะโหมดไม่ได้อยู่ในคลาสนี้ (อยู่ใน game/modes/*) และคลาสนี้ก็ไม่รู้จัก socket.io ด้วย
@@ -41,8 +44,15 @@ class RoomManager {
 
   // ---------- สมาชิกในห้อง ----------
 
+  // สวิตช์โหมด (design.md RM-18): ห้องโหมดที่ปิดอยู่ต้องไม่เกิดและไม่มีใครเข้า — ต้องเช็กก่อนที่ createRoom จะแปลงโหมดที่ไม่รู้จัก
+  // เป็น blacksheep (ห้ามตกไปเป็นแกะดำเงียบ ๆ) · handler เรียกซ้ำก่อนแตะฐานข้อมูล · โหมดอื่นไม่ถูกกั้นที่นี่
+  assertModeOpen(mode) {
+    if (mode === 'whoami' && !features.whoami) throw new GameError(MODE_CLOSED_MESSAGE);
+  }
+
   // คืน { room, rejoinToken } — rejoinToken ต้องส่งให้เจ้าตัวคนเดียวเท่านั้น ห้าม broadcast
   createRoom({ pid, socketId, nickname, userId, avatar, mode, clueRounds, difficulty }) {
+    this.assertModeOpen(mode);
     let code;
     do {
       code = generateRoomCode();
@@ -67,6 +77,7 @@ class RoomManager {
 
   joinRoom({ code, pid, socketId, nickname, userId, avatar }) {
     const room = this.requireRoom(code);
+    this.assertModeOpen(room.mode); // ห้องค้างของโหมดที่ปิด (RM-18)
     if (room.status !== ROOM_STATUS.LOBBY) throw new GameError('เกมเริ่มไปแล้ว กรุณารอรอบถัดไป');
     if (room.has(pid)) throw new GameError('คุณอยู่ในห้องนี้อยู่แล้ว');
     if (room.playerCount() >= MAX_PLAYERS) throw new GameError(`ห้องเต็มแล้ว (สูงสุด ${MAX_PLAYERS} คน)`);
@@ -89,10 +100,12 @@ class RoomManager {
   // ต้องมี rejoinToken ที่ตรงกับที่ออกให้ตอนเข้าห้องด้วย — pid อย่างเดียวไม่พอ เพราะ pid ของทุกคน
   // ถูก broadcast ไปกับ playerList อยู่แล้ว ถ้าเช็คแค่ pid ใครก็ยึดที่นั่ง (และคำลับ) ของคนอื่นได้
   // คืนค่า null ถ้าไม่พบห้อง / ไม่เคยอยู่ในห้อง (หมด grace period) / token ไม่ตรง
+  // โยน GameError "โหมดนี้ยังไม่เปิด" ถ้าเป็นห้องของโหมดที่ปิด (RM-18) — เช็กหลัง token ตรงแล้ว คนนอกไม่ได้ข้อมูลเพิ่ม
   rejoinRoom(code, pid, socketId, rejoinToken) {
     const room = this.getRoom(code);
     if (!room || !room.has(pid)) return null;
     if (!safeCompare(rejoinToken, room.players.get(pid).rejoinToken)) return null;
+    this.assertModeOpen(room.mode);
     room.connections.set(pid, socketId);
     return room;
   }

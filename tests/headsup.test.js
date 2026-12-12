@@ -87,7 +87,7 @@ async function cleanup() {
     createdUserIds.push(V.id);
     const tokenV = signAuthToken(V);
     const noTokCat = await call('GET', '/api/headsup/categories');
-    const noTokDeck = await call('POST', '/api/headsup/deck', { categories: [freeCode] });
+    const noTokDeck = await call('POST', '/api/headsup/deck', { seconds: 30, categories: [freeCode] });
     check('ไม่มี token → /categories และ /deck ได้ 401', noTokCat.status === 401 && noTokDeck.status === 401, `${noTokCat.status}/${noTokDeck.status}`);
     const guestList = await call('GET', '/api/headsup/categories', undefined, tokenV);
     const gFree = guestList.body.categories.find((c) => c.code === freeCode);
@@ -96,18 +96,18 @@ async function cleanup() {
     check('guest เห็นหมวดเสียเหรียญ owned=false พร้อมราคา 50', gPaid && gPaid.owned === false && gPaid.priceCoins === 50);
     check('playerCount นับนักเตะ', gFree.playerCount === 2 && gPaid.playerCount === 3, `${gFree?.playerCount}/${gPaid?.playerCount}`);
 
-    const deckFree = await call('POST', '/api/headsup/deck', { categories: [freeCode], count: 10 }, tokenV);
+    const deckFree = await call('POST', '/api/headsup/deck', { seconds: 30, categories: [freeCode], count: 10 }, tokenV);
     check('guest ขอชุดจากหมวดฟรีได้ (ได้ 2 คนตามที่มี)', deckFree.status === 200 && deckFree.body.players.length === 2, JSON.stringify(deckFree.body));
     check('การ์ดมี hint = ชื่อหมวด', deckFree.body.players.every((p) => p.hint === 'หมวดฟรี QA'));
-    const deckPaidGuest = await call('POST', '/api/headsup/deck', { categories: [paidCode], count: 10 }, tokenV);
+    const deckPaidGuest = await call('POST', '/api/headsup/deck', { seconds: 30, categories: [paidCode], count: 10 }, tokenV);
     check('guest ขอชุดจากหมวดเสียเหรียญ → 403 (ไม่ใช่รั่วนักเตะ)', deckPaidGuest.status === 403 && !deckPaidGuest.body.players, JSON.stringify(deckPaidGuest.body));
-    const deckNone = await call('POST', '/api/headsup/deck', { categories: [] }, tokenV);
+    const deckNone = await call('POST', '/api/headsup/deck', { seconds: 30, categories: [] }, tokenV);
     check('ไม่เลือกหมวด → 400', deckNone.status === 400);
-    const deckMissing = await call('POST', '/api/headsup/deck', { categories: ['nopenope'] }, tokenV);
+    const deckMissing = await call('POST', '/api/headsup/deck', { seconds: 30, categories: ['nopenope'] }, tokenV);
     check('หมวดที่ไม่มี → 404', deckMissing.status === 404);
-    const deckHuge = await call('POST', '/api/headsup/deck', { categories: [freeCode], count: 9999 }, tokenV);
+    const deckHuge = await call('POST', '/api/headsup/deck', { seconds: 30, categories: [freeCode], count: 9999 }, tokenV);
     check('count เกินเพดาน → 400', deckHuge.status === 400);
-    const deckMix = await call('POST', '/api/headsup/deck', { categories: [freeCode, paidCode] }, tokenV);
+    const deckMix = await call('POST', '/api/headsup/deck', { seconds: 30, categories: [freeCode, paidCode] }, tokenV);
     check('ผสมหมวดฟรีกับหมวดที่ยังไม่ปลดล็อค → 403 ทั้งชุด', deckMix.status === 403);
 
     console.log('\n[3] ปลดล็อคด้วยเหรียญ');
@@ -125,11 +125,11 @@ async function cleanup() {
     check('ซื้อซ้ำด้วย key ใหม่ → 409 ไม่หักซ้ำ (ปลดถาวร)', again.status === 409 && (await balanceOf(U.id)) === base - 50, `${again.status}`);
     const memberList = await call('GET', '/api/headsup/categories', undefined, token);
     check('หลังซื้อ owned=true', memberList.body.categories.find((c) => c.code === paidCode)?.owned === true);
-    const deckPaid = await call('POST', '/api/headsup/deck', { categories: [paidCode] }, token);
+    const deckPaid = await call('POST', '/api/headsup/deck', { seconds: 30, categories: [paidCode] }, token);
     check('เจ้าของขอชุดจากหมวดที่ปลดล็อคได้ ครบ 3 คน', deckPaid.status === 200 && deckPaid.body.players.length === 3, JSON.stringify(deckPaid.body));
     const otherUser = await authService.loginWithGoogle({ googleId: `qa-hu2-${rid}`, email: `qa-hu2-${rid}@example.test`, displayName: 'QA hu2' });
     createdUserIds.push(otherUser.id);
-    const deckOther = await call('POST', '/api/headsup/deck', { categories: [paidCode] }, signAuthToken(otherUser));
+    const deckOther = await call('POST', '/api/headsup/deck', { seconds: 30, categories: [paidCode] }, signAuthToken(otherUser));
     check('สมาชิกอีกคนที่ไม่ได้ซื้อ → 403 (สิทธิ์ผูกกับบัญชี)', deckOther.status === 403);
     const shop = await call('GET', '/api/items', undefined, token);
     check('สินค้า headsup_cat_* ไม่โผล่ในร้านค้าทั่วไป', !shop.body.items.some((i) => i.code.startsWith('headsup_cat_')));
@@ -143,7 +143,7 @@ async function cleanup() {
     check('ผู้ที่ซื้อไปแล้วยังถือสิทธิ์หลังขึ้นราคา', stillOwn.body.categories.find((c) => c.code === paidCode)?.owned === true);
     const toFree = await call('PUT', `/api/headsup/admin/categories/${mkPaid.body.id}`, { nameTh: 'หมวดเสียเหรียญ QA', isFree: true }, undefined, admin);
     check('เปลี่ยนเป็นฟรีได้', toFree.status === 204);
-    const deckNowFree = await call('POST', '/api/headsup/deck', { categories: [paidCode] }, tokenV);
+    const deckNowFree = await call('POST', '/api/headsup/deck', { seconds: 30, categories: [paidCode] }, tokenV);
     check('เปลี่ยนเป็นฟรีแล้วผู้เล่นที่ยังไม่ซื้อเล่นได้ · รายชื่อนักเตะไม่หาย (PUT ไม่ส่ง entityIds = ไม่แตะ)', deckNowFree.status === 200 && deckNowFree.body.players.length === 3, JSON.stringify(deckNowFree.body));
     const listAdmin = await call('GET', '/api/headsup/admin/categories', undefined, undefined, admin);
     check('แอดมินเห็นหมวดครบพร้อม entityIds', listAdmin.status === 200 && listAdmin.body.categories.find((c) => c.code === paidCode)?.entityIds.length === 3);

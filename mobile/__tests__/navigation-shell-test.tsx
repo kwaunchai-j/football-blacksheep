@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import * as SplashScreen from 'expo-splash-screen';
 import { renderRouter } from 'expo-router/testing-library';
 
 import { createMemoryStore, GUEST_TOKEN_KEY, MEMBER_TOKEN_KEY } from '../src/auth/storage';
@@ -19,6 +20,9 @@ jest.mock('expo-crypto', () => ({
   CryptoDigestAlgorithm: { SHA256: 'SHA-256' },
   CryptoEncoding: { HEX: 'hex' },
 }));
+// splash (T-2803): native module ปลอม + ตัวกันเหนียวสั้นลงให้เทสต์รอได้
+jest.mock('expo-splash-screen', () => ({ preventAutoHideAsync: jest.fn(async () => true), hideAsync: jest.fn(async () => undefined) }));
+jest.mock('../src/splash', () => ({ ...jest.requireActual('../src/splash'), SPLASH_MAX_HOLD_MS: 60 }));
 jest.mock('../src/auth/defaultStores', () => {
   const { createMemoryStore: memory } = jest.requireActual('../src/auth/storage');
   return { secureStore: memory(), localStore: memory() };
@@ -35,7 +39,7 @@ jest.setTimeout(60_000);
 type Opts = {
   token?: 'member' | 'guest';
   user?: ReturnType<typeof makeUser>;
-  config?: typeof BETA_CONFIG | typeof FULL_CONFIG | 'fail';
+  config?: { releaseMode: string; features: Readonly<Record<string, boolean>> } | 'fail';
   handlers?: Record<string, FakeHandler>;
 };
 
@@ -97,7 +101,8 @@ describe('game flow routes on server state changes (T-2101)', () => {
     await act(async () => void (await flush()));
     await act(async () => fake.fire('roomCreated', roomPayload()));
     await waitFor(() => expect(screen).toHavePathname('/lobby'));
-    expect(screen.getByTestId('room-code').props.children).toBe('AB12C');
+    expect(screen.getByTestId('room-code').props.accessibilityLabel).toBe('รหัสห้อง A B 1 2 C');
+    expect(screen.getByTestId('room-code')).toHaveTextContent('AB12C');
 
     const go = async (event: string, payload: unknown, path: string) => {
       await act(async () => fake.fire(event, payload));
@@ -242,17 +247,17 @@ describe('entry gate (T-2001 · T-2002)', () => {
 });
 
 describe('release mode on the shell (T-2707 · RM-8)', () => {
-  it('beta: no leaderboard and no Heads Up entry point; the profile and the free queue are there', async () => {
+  it('beta: no leaderboard; the Heads Up card is there (RM-19 · free categories only); the profile and the free queue are there', async () => {
     boot({ token: 'member', config: BETA_CONFIG });
     await renderRouter(APP_DIR);
     expect(await screen.findByText('โปรไฟล์')).toBeTruthy();
-    expect(screen.getByText('สุ่มหาผู้เล่น')).toBeTruthy();
+    expect(screen.getByText('สุ่มหาผู้เล่น · แกะดำ')).toBeTruthy();
     expect(screen.queryByText('ตารางคะแนน')).toBeNull();
-    expect(screen.queryByText('ทายนักเตะบนหัว')).toBeNull();
+    expect(screen.getByText('ทายนักเตะบนหัว')).toBeTruthy();
   });
 
-  it('beta: the leaderboard and Heads Up routes are unreachable even by navigating (not just hidden links)', async () => {
-    boot({ token: 'member', config: BETA_CONFIG });
+  it('beta: the leaderboard route is unreachable; and Heads Up is too when its switch is off (not just hidden links)', async () => {
+    boot({ token: 'member', config: { ...BETA_CONFIG, features: { ...BETA_CONFIG.features, headsup: false } } });
     await renderRouter(APP_DIR);
     await screen.findByTestId('create-room');
     const { router } = jest.requireActual<typeof import('expo-router')>('expo-router');
@@ -271,13 +276,13 @@ describe('release mode on the shell (T-2707 · RM-8)', () => {
     expect(screen.getByText('ทายนักเตะบนหัว')).toBeTruthy();
   });
 
-  it('config call fails → behaves as beta (entry points hidden)', async () => {
+  it('config call fails → behaves as beta: no leaderboard, Heads Up still there (the app fallback equals the server beta table — #87)', async () => {
     boot({ token: 'member', config: 'fail' });
     await renderRouter(APP_DIR);
     expect(await screen.findByTestId('create-room')).toBeTruthy();
     await flush();
     expect(screen.queryByText('ตารางคะแนน')).toBeNull();
-    expect(screen.queryByText('ทายนักเตะบนหัว')).toBeNull();
+    expect(screen.getByText('ทายนักเตะบนหัว')).toBeTruthy();
   });
 
   it('full: the leaderboard route opens', async () => {
@@ -285,5 +290,61 @@ describe('release mode on the shell (T-2707 · RM-8)', () => {
     await renderRouter(APP_DIR);
     await fireEvent.press(await screen.findByText('ตารางคะแนน'));
     await waitFor(() => expect(screen).toHavePathname('/leaderboard'));
+  });
+});
+
+// T-2803 · TP-2803 ข้อ 1 — splash ค้างจน JS บูตเสร็จ แล้วต่อด้วยจอโหลด · bootstrap ล้มต้องไม่ค้างที่ splash
+describe('splash hand-off (T-2803 · MA-17)', () => {
+  const hide = SplashScreen.hideAsync as jest.Mock;
+  beforeEach(() => hide.mockClear());
+
+  it('holds the splash while the app boots: not released until the local session read has finished', async () => {
+    const { services } = boot({ token: 'member' });
+    let finish: () => void = () => undefined;
+    jest.spyOn(services.session, 'load').mockImplementation(() => new Promise<void>((resolve) => (finish = resolve)) as never);
+    await renderRouter(APP_DIR, { initialUrl: '/' });
+    expect(screen.getByTestId('boot-overlay')).toBeTruthy(); // จอโหลดอยู่ใต้ splash แล้ว
+    expect(hide).not.toHaveBeenCalled();
+    finish();
+    await waitFor(() => expect(hide).toHaveBeenCalled());
+  });
+
+  it('with a token: splash released once the session is read, and the loading screen carries on while the user loads', async () => {
+    boot({ token: 'member', handlers: { 'GET /api/auth/me': { status: 200, body: { user: makeUser() } } } });
+    await renderRouter(APP_DIR);
+    await waitFor(() => expect(hide).toHaveBeenCalled());
+    expect(await screen.findByTestId('create-room')).toBeTruthy();
+  });
+
+  it('no token: splash released and the login screen is there (no loading screen in between)', async () => {
+    boot({});
+    await renderRouter(APP_DIR);
+    await waitFor(() => expect(hide).toHaveBeenCalled());
+    expect(await screen.findByTestId('login-guest')).toBeTruthy();
+    expect(screen.queryByTestId('boot-overlay')).toBeNull();
+  });
+
+  it('bootstrap fails (reading the session throws): splash is still released and the app falls to login — never stuck', async () => {
+    const { services } = boot({ token: 'member' });
+    jest.spyOn(services.session, 'load').mockRejectedValue(new Error('storage dead'));
+    await renderRouter(APP_DIR);
+    await waitFor(() => expect(hide).toHaveBeenCalled());
+    expect(await screen.findByTestId('login-guest')).toBeTruthy();
+  });
+
+  it('the read never finishes: the safety timer still releases the splash', async () => {
+    const { services } = boot({ token: 'member' });
+    jest.spyOn(services.session, 'load').mockImplementation(() => new Promise<void>(() => undefined) as never);
+    await renderRouter(APP_DIR);
+    await waitFor(() => expect(hide).toHaveBeenCalled(), { timeout: 3000 });
+    expect(screen.getByTestId('boot-overlay')).toBeTruthy(); // ปล่อย splash แล้วเห็นจอโหลดของแอป ไม่ใช่จอว่าง
+  });
+
+  it('loading the user fails (offline): the loading screen shows failed + retry (not stuck at the splash, session kept)', async () => {
+    boot({ token: 'member', handlers: { 'GET /api/auth/me': 'network-error' } });
+    await renderRouter(APP_DIR);
+    await waitFor(() => expect(hide).toHaveBeenCalled());
+    expect(await screen.findByTestId('boot-error')).toBeTruthy();
+    expect(screen.getByTestId('boot-retry')).toBeTruthy();
   });
 });

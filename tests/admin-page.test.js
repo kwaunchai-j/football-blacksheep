@@ -158,6 +158,8 @@ function parseCsp(header) {
 ${htmlNoComments}`));
     check('ภาพรวมเรียกเส้นสถิติ/สรุปเนื้อหาจริง และไม่มีเส้นที่ API ไม่มี', /\/api\/admin\/stats/.test(codeOf('dashboard.js')) && /\/api\/admin\/content-summary/.test(codeOf('admin.js')) && !/\/bulk/.test(codeOf('pairs.js')));
     check('ระดับของคู่ไม่ใช่คอลัมน์ "ระดับ A / B" อีกต่อไป', !/ระดับ A \/ B/.test(allCode));
+    check('คลังคำ (T-2903): ระดับมาจาก meta.difficulties · ไม่ฮาร์ดโค้ด กลาง ในหน้าคลังคำ/คู่คำ · quiz ใช้รายการ 3 ระดับของตัวเอง · ไม่มี ui.DIFFICULTIES ร่วม', /meta\.difficulties/.test(codeOf('entities.js')) && !/กลาง/.test(codeOf('entities.js')) && !/กลาง/.test(codeOf('pairs.js')) && /QUIZ_DIFFICULTIES/.test(codeOf('quiz.js')) && !/ui\.DIFFICULTIES|\bDIFFICULTIES\b/.test(allCode.replace(/QUIZ_DIFFICULTIES|ENTITY_DIFFICULTIES_FALLBACK/g, '')));
+    check('ป้าย "ปิดอยู่" (T-2414): อ่านจาก modes ของ content-summary ผ่าน modeClosed · ไม่เดาจากชื่อโหมดหรือ releaseMode', /modeClosed\(Admin\.summary\.data && Admin\.summary\.data\.modes/.test(codeOf('admin.js')) && /modeOff\('whoami'\)/.test(codeOf('entities.js')) && /modeOff\(modeKey\)/.test(codeOf('dashboard.js')) && !/releaseMode/.test(allCode) && !/GAME_MODE_WHOAMI/.test(allCode));
 
     console.log('[3c] ตรรกะที่แยกรันได้ (vm — ไม่มีเบราว์เซอร์)');
     const stubStorage = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), _m: m }; };
@@ -170,7 +172,11 @@ ${htmlNoComments}`));
     }
     const reply = (status, body) => async () => ({ ok: status >= 200 && status < 300, status, json: async () => { if (body === undefined) throw new Error('no body'); return body; } });
     const A = boot(reply(200, {})).Admin;
-    check('ระดับของคู่: ยากถ้าคำใดคำหนึ่งยาก ไม่งั้นง่าย (กลางนับเป็นง่าย)', A.ui.pairDifficulty('ยาก', 'ง่าย') === 'ยาก' && A.ui.pairDifficulty('ง่าย', 'ยาก') === 'ยาก' && A.ui.pairDifficulty('ยาก', 'ยาก') === 'ยาก' && A.ui.pairDifficulty('ง่าย', 'กลาง') === 'ง่าย' && A.ui.pairDifficulty('กลาง', 'กลาง') === 'ง่าย');
+    check('ระดับของคู่ (§2.16): ยากถ้าคำใดคำหนึ่งเป็น ยาก หรือ กลาง ไม่งั้นง่าย (กลางนับเป็นยาก)', A.ui.pairDifficulty('ยาก', 'ง่าย') === 'ยาก' && A.ui.pairDifficulty('ง่าย', 'ยาก') === 'ยาก' && A.ui.pairDifficulty('ยาก', 'ยาก') === 'ยาก' && A.ui.pairDifficulty('ง่าย', 'กลาง') === 'ยาก' && A.ui.pairDifficulty('กลาง', 'ง่าย') === 'ยาก' && A.ui.pairDifficulty('กลาง', 'กลาง') === 'ยาก' && A.ui.pairDifficulty('ง่าย', 'ง่าย') === 'ง่าย');
+    check('ระดับ: คำถาม quiz คง 3 ค่า · ค่าสำรองของคลังคำมี 2 ค่า (ไม่มีรายการร่วม DIFFICULTIES)', JSON.stringify(A.ui.QUIZ_DIFFICULTIES) === JSON.stringify(['ง่าย', 'กลาง', 'ยาก']) && JSON.stringify(A.ui.ENTITY_DIFFICULTIES_FALLBACK) === JSON.stringify(['ง่าย', 'ยาก']) && A.ui.DIFFICULTIES === undefined);
+    check('difficultyOptions ใช้รายการที่ส่งให้: คลังคำ 2 ตัวเลือก (+ทุกระดับ) · quiz 3 ตัวเลือก', JSON.stringify(A.ui.difficultyOptions(['ง่าย', 'ยาก'], 'ทุกระดับ').map((o) => o.value)) === JSON.stringify(['', 'ง่าย', 'ยาก']) && A.ui.difficultyOptions(A.ui.QUIZ_DIFFICULTIES).length === 3);
+    const modesApi = { blacksheep: true, quiz: true, whoami: false, headsup: true };
+    check('ป้าย "ปิดอยู่" (AS-1): ปิดเฉพาะเมื่อ modes[x] === false · true/ไม่มีคีย์/ไม่มี modes/ค่าอื่น = ไม่ติดป้าย (ไม่เดา)', A.ui.modeClosed(modesApi, 'whoami') === true && A.ui.modeClosed(modesApi, 'quiz') === false && A.ui.modeClosed(modesApi, 'headsup') === false && A.ui.modeClosed(modesApi, 'other') === false && A.ui.modeClosed(undefined, 'whoami') === false && A.ui.modeClosed(null, 'whoami') === false && A.ui.modeClosed({ whoami: 0 }, 'whoami') === false && A.ui.modeClosed({ whoami: null }, 'whoami') === false);
     check('ป้ายประเภท + วันที่ภาษาไทย (วันไม่เลื่อนตาม timezone เครื่อง)', A.ui.typeLabel('national_team') === 'ทีมชาติ' && A.ui.fmt.day('2026-12-06') === '6 ธ.ค.' && A.ui.fmt.day('2026-01-31') === '31 ม.ค.');
 
     const seen = [];

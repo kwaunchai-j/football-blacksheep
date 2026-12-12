@@ -13,7 +13,8 @@ const DEAD_DATABASE_URL = 'postgres://changeme:changeme@127.0.0.1:1/changeme_non
 const TEST_ADMIN_KEY = 'changeme-test-admin-key-0000000';
 const MARK = 'ROUTE_MODES_RESULT=';
 // ความสามารถที่ปิดใน beta ตาม design.md RM-3 / RM-4 ก — เขียนจากสัญญา ไม่อ่านจาก config/features.js (ถ้าตารางในโค้ดผิดต้องจับได้)
-const CLOSED_IN_BETA = new Set(['economy', 'shop', 'ads', 'headsup', 'leaderboard']);
+// headsup ไม่อยู่ในรายการนี้แล้ว: เปิดทั้งสองโหมด (RM-19 · T-2721) — ในโหมด beta เส้นของ headsup ต้องเมานต์ครบรวมแอดมินและ /finish
+const CLOSED_IN_BETA = new Set(['economy', 'shop', 'ads', 'leaderboard']);
 
 // ทุกเส้นของ router ต้องมีหนึ่งบรรทัดที่นี่ · gate: 'both' = เปิดทั้งสองโหมด ไม่งั้นคือชื่อความสามารถ
 // auth: 'bearer' = ต้องมี token · 'admin' = ADMIN_KEY · 'public' = ข้อยกเว้นของ MA-11
@@ -61,12 +62,13 @@ const ROUTES = {
   'GET /ads/admob/ssv': ['ads', 'public'],
   'POST /ads/rewarded/ticket': ['ads', 'bearer'],
   'GET /ads/rewarded/ticket/:ticket': ['ads', 'bearer'],
-  'GET /headsup/categories': ['headsup', 'bearer'],
-  'POST /headsup/deck': ['headsup', 'bearer'],
-  'GET /headsup/admin/categories': ['headsup', 'admin'],
-  'POST /headsup/admin/categories': ['headsup', 'admin'],
-  'PUT /headsup/admin/categories/:id': ['headsup', 'admin'],
-  'DELETE /headsup/admin/categories/:id': ['headsup', 'admin'],
+  'GET /headsup/categories': ['both', 'bearer'],
+  'POST /headsup/deck': ['both', 'bearer'],
+  'POST /headsup/finish': ['both', 'bearer'],
+  'GET /headsup/admin/categories': ['both', 'admin'],
+  'POST /headsup/admin/categories': ['both', 'admin'],
+  'PUT /headsup/admin/categories/:id': ['both', 'admin'],
+  'DELETE /headsup/admin/categories/:id': ['both', 'admin'],
   'GET /leaderboard': ['leaderboard', 'public'],
 };
 

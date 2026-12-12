@@ -5,6 +5,7 @@
 // (ต้องมี role ที่ CREATEDB: ตั้ง MIGTEST_ADMIN_URL ให้ชี้ localhost · ไม่ตั้ง = ใช้ DATABASE_URL)
 // โหมด beta ตั้งชัด ๆ ที่นี่เอง (ไม่รับค่าจากภายนอก) · ส่วน "กลับเป็น full" รันใน process ลูก
 process.env.RELEASE_MODE = 'beta';
+delete process.env.GAME_MODE_WHOAMI; // ชุดนี้ตรวจค่า auto ของ beta (whoami ปิด · RM-18) — ไม่รับสวิตช์จากภายนอก
 process.env.MATCH_CLUE_ROUNDS = '1';
 process.env.JWT_SECRET = require('crypto').randomBytes(36).toString('base64url');
 
@@ -118,9 +119,9 @@ function script(name, args = [], extraEnv = {}) {
     const countOf = async (table) => (await query(`SELECT count(*)::int c FROM ${table}`)).rows[0].c;
 
     // ── 1) ความสามารถ + GET /api/app/config ──
-    section('1. features 12 ค่า + GET /api/app/config (T-2701 · T-2705)');
-    const EXPECT_BETA = { economy: false, ads: false, iap: false, shop: false, hard: false, queueFee: false, guestUpgrade: false, seasonFrames: false, headsup: false, betaFrame: true, leaderboard: false, seasonStats: false };
-    check('releaseMode = beta · features ครบ 12 ค่าตาม RM-3 (เปิดเฉพาะ betaFrame)', releaseMode === 'beta' && JSON.stringify(features) === JSON.stringify(EXPECT_BETA), JSON.stringify(features));
+    section('1. features 13 ค่า + GET /api/app/config (T-2701 · T-2705)');
+    const EXPECT_BETA = { economy: false, ads: false, iap: false, shop: false, hard: false, queueFee: false, guestUpgrade: false, seasonFrames: false, headsup: true, betaFrame: true, leaderboard: false, seasonStats: false, whoami: false };
+    check('releaseMode = beta · features ครบ 13 ค่าตาม RM-3 · RM-18 (เปิดเฉพาะ betaFrame · headsup (RM-19) · whoami ปิดตาม auto)', releaseMode === 'beta' && JSON.stringify(features) === JSON.stringify(EXPECT_BETA), JSON.stringify(features));
     check('features แก้ไม่ได้ขณะรัน (แช่แข็ง)', Object.isFrozen(features));
     const M = await member('cfg');
     const tokenM = signAuthToken(M);
@@ -135,7 +136,7 @@ function script(name, args = [], extraEnv = {}) {
     const CLOSED = [
       ['GET', '/api/wallet'], ['GET', '/api/wallet/history'], ['GET', '/api/items'], ['POST', '/api/items/rename_card/purchase'],
       ['POST', '/api/profile/frames/ring_bronze/purchase'], ['GET', '/api/ads/config'], ['GET', '/api/ads/admob/ssv'], ['POST', '/api/ads/rewarded/ticket'],
-      ['GET', '/api/headsup/categories'], ['POST', '/api/headsup/deck'], ['GET', '/api/headsup/admin/categories'], ['GET', '/api/leaderboard'],
+      ['GET', '/api/leaderboard'], // headsup เปิดใน beta แล้ว (RM-19 · T-2721) — ตรวจแยกด้านล่าง
       ['POST', '/api/iap/verify'],
     ];
     env.adminKey = env.adminKey || 'changeme-admin-key-0123456789';
@@ -147,6 +148,17 @@ function script(name, args = [], extraEnv = {}) {
       }
     }
     check(`ทุกเส้นที่ปิด (${CLOSED.length} เส้น × 3 แบบ) ตอบ 404`, open.length === 0, open.join(' | '));
+    // RM-19 (T-2721): Heads Up เมานต์ใน beta — เส้นผู้เล่นต้องมี Bearer · เส้นแอดมินต้องมี ADMIN_KEY · /finish มีด้วย (รายละเอียดอยู่ใน headsup-finish.test.js)
+    const huRes = {
+      catAnon: (await call('GET', '/api/headsup/categories')).status,
+      cat: (await call('GET', '/api/headsup/categories', { token: tokenM })).status,
+      deckBadSeconds: (await call('POST', '/api/headsup/deck', { token: tokenM, body: { categories: ['x'], seconds: 45 } })).status,
+      finishAnon: (await call('POST', '/api/headsup/finish', { body: {} })).status,
+      finishBad: (await call('POST', '/api/headsup/finish', { token: tokenM, body: { deckToken: 'x' } })).status,
+      adminAnon: (await call('GET', '/api/headsup/admin/categories')).status,
+      adminKey: (await call('GET', '/api/headsup/admin/categories', { headers: { 'x-admin-key': env.adminKey } })).status,
+    };
+    check('beta: /api/headsup/* เมานต์ (ไม่ใช่ 404): ไม่มี token 401 · มี token 200 · seconds ผิด 400 · /finish 401/400 · แอดมิน 401/200', JSON.stringify(huRes) === JSON.stringify({ catAnon: 401, cat: 200, deckBadSeconds: 400, finishAnon: 401, finishBad: 400, adminAnon: 401, adminKey: 200 }), JSON.stringify(huRes));
     const framesAnon = await call('GET', '/api/frames');
     const frames = await call('GET', '/api/frames', { token: tokenM });
     const betaRow = frames.body?.frames?.find((f) => f.code === 'beta_tester');

@@ -13,6 +13,7 @@ const { query, closePool } = require(ROOT + '/server/src/db/pool');
 const authService = require(ROOT + '/server/src/auth/authService');
 const { signAuthToken } = require(ROOT + '/server/src/auth/tokens');
 const { env } = require(ROOT + '/server/src/config/env');
+const { features, releaseMode } = require(ROOT + '/server/src/config/features');
 
 let pass = 0, fail = 0;
 const check = (name, ok, extra = '') => {
@@ -98,7 +99,7 @@ async function cleanup() {
 
     // ── 2) ตัวตน (entities) ──
     console.log('\n[2] /api/entities');
-    const ent = (suffix, extra = {}) => ({ entityType: 'player', nameEn: `${P} ${suffix}`, nameTh: `${P} ไทย ${suffix}`, category: `${P}-cat`, difficulty: 'กลาง', ...extra });
+    const ent = (suffix, extra = {}) => ({ entityType: 'player', nameEn: `${P} ${suffix}`, nameTh: `${P} ไทย ${suffix}`, category: `${P}-cat`, difficulty: 'ง่าย', ...extra }); // §2.16: คลังคำรับแค่ ง่าย/ยาก
     const e1 = await api('POST', '/api/entities', ent('a'));
     check('สร้างได้ 201 + entity', e1.status === 201 && e1.body.entity.id && e1.body.entity.is_active === true, JSON.stringify(e1.body));
     const dupCase = await api('POST', '/api/entities', ent('A', { nameTh: 'อื่นทั้งหมด' }));
@@ -107,9 +108,9 @@ async function cleanup() {
     check('ชื่อ TH ซ้ำ (มีช่องว่างหัวท้าย) → 409', dupTh.status === 409, String(dupTh.status));
     const otherType = await api('POST', '/api/entities', ent('a', { entityType: 'club', nameTh: `${P} ไทย club` }));
     check('ชื่อเดียวกันแต่ต่างชนิด → สร้างได้', otherType.status === 201, JSON.stringify(otherType));
-    const longs = [await api('POST', '/api/entities', ent('x', { nameEn: 'a'.repeat(81) })), await api('POST', '/api/entities', ent('x', { category: 'c'.repeat(61) })), await api('POST', '/api/entities', ent('x', { entityType: 'nope' })), await api('POST', '/api/entities', ent('x', { difficulty: 'โหด' })), await api('POST', '/api/entities', {})];
-    check('ชื่อ > 80 · หมวด > 60 · ชนิด/ความยากผิด · body ว่าง → 400', longs.every((r) => r.status === 400), JSON.stringify(longs.map((r) => r.status)));
-    for (const s of ['b', 'c', 'd']) await api('POST', '/api/entities', ent(s, { difficulty: s === 'd' ? 'ยาก' : 'กลาง' }));
+    const longs = [await api('POST', '/api/entities', ent('x', { nameEn: 'a'.repeat(81) })), await api('POST', '/api/entities', ent('x', { category: 'c'.repeat(61) })), await api('POST', '/api/entities', ent('x', { entityType: 'nope' })), await api('POST', '/api/entities', ent('x', { difficulty: 'โหด' })), await api('POST', '/api/entities', ent('x', { difficulty: 'กลาง' })), await api('POST', '/api/entities', {})];
+    check('ชื่อ > 80 · หมวด > 60 · ชนิด/ความยากผิด · ความยาก "กลาง" (§2.16) · body ว่าง → 400', longs.every((r) => r.status === 400), JSON.stringify(longs.map((r) => r.status)));
+    for (const s of ['b', 'c', 'd']) await api('POST', '/api/entities', ent(s, { difficulty: s === 'd' ? 'ยาก' : 'ง่าย' }));
     const all = await api('GET', `/api/entities?q=${encodeURIComponent(P)}`);
     check('ค้นหา q → total ตรงจำนวนจริง (5) · ไม่ส่ง limit = ได้ครบ · limit=null', all.status === 200 && all.body.total === 5 && all.body.entities.length === 5 && all.body.limit === null && all.body.offset === 0, JSON.stringify([all.status, all.body.total, all.body.limit]));
     const page = await api('GET', `/api/entities?q=${encodeURIComponent(P)}&limit=2&offset=4`);
@@ -124,7 +125,7 @@ async function cleanup() {
     for (const qs of ['limit=0', 'limit=501', 'limit=abc', 'offset=-1', 'active=maybe', 'entityType=nope', 'difficulty=x']) badQ.push((await api('GET', `/api/entities?${qs}`)).status);
     check('limit/offset/active/entityType/difficulty ผิดรูป → 400', badQ.every((s) => s === 400), JSON.stringify(badQ));
     const meta = await api('GET', '/api/entities/meta');
-    check('meta: entityTypes · difficulties · categories (มีหมวดทดสอบ นับ 5)', meta.status === 200 && meta.body.entityTypes.includes('player') && meta.body.difficulties.length === 3 && meta.body.categories.find((c) => c.category === `${P}-cat`)?.count === 5, JSON.stringify(meta.body).slice(0, 200));
+    check('meta: entityTypes · difficulties · categories (มีหมวดทดสอบ นับ 5)', meta.status === 200 && meta.body.entityTypes.includes('player') && meta.body.difficulties.join() === 'ง่าย,ยาก' && meta.body.categories.find((c) => c.category === `${P}-cat`)?.count === 5, JSON.stringify(meta.body).slice(0, 200));
 
     const id1 = e1.body.entity.id;
     const upd = await api('PUT', `/api/entities/${id1}`, ent('a', { nameTh: `${P} ไทย แก้`, difficulty: 'ง่าย' }));
@@ -232,6 +233,10 @@ async function cleanup() {
     const wq = cs.body.quiz.filter((r) => r.category === `${P}-quiz`);
     const ww = cs.body.whoami.filter((r) => r.category === `${P}-cat`);
     check('มี whoami / blacksheep / quiz · quiz หมวดทดสอบนับถูก (2 ข้อ: 1 ปิดไปแล้วลบแล้ว → เหลือ b1 b2)', cs.status === 200 && Array.isArray(cs.body.whoami) && Array.isArray(cs.body.blacksheep) && wq.reduce((n, r) => n + r.total, 0) === 2 && wq.reduce((n, r) => n + r.active, 0) === 2, JSON.stringify(wq));
+    const modes = cs.body.modes || {};
+    check('content-summary: releaseMode = โหมดที่รันอยู่ · modes {blacksheep · quiz = true · whoami · headsup = ค่า features ของ server} · ไม่มีค่าลับ (AS-1 · T-2413)',
+      cs.body.releaseMode === releaseMode && Object.keys(modes).sort().join() === 'blacksheep,headsup,quiz,whoami' && modes.blacksheep === true && modes.quiz === true && modes.whoami === features.whoami && modes.headsup === features.headsup && JSON.stringify(cs.body).indexOf(env.adminKey) === -1,
+      JSON.stringify([cs.body.releaseMode, modes]));
     check('whoami หมวดทดสอบนับ total และ active ต่างกันเมื่อมีรายการปิด', ww.reduce((n, r) => n + r.total, 0) >= 3 && ww.reduce((n, r) => n + r.active, 0) === ww.reduce((n, r) => n + r.total, 0) - 1, JSON.stringify(ww));
 
     // ── 6) ด่านกันเดาคีย์ (adminLimiter) — ต้องอยู่ท้ายสุด เพราะทำให้ IP นี้ถูกล็อก ──

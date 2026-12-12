@@ -11,6 +11,8 @@ export const GUEST_TOKEN_KEY = 'futdiva.guest_token';
 export const PID_KEY = 'futdiva.pid';
 // ห้องที่นั่งอยู่ + rejoinToken (MA-6 · B-1301) — AsyncStorage · หมดความหมายเมื่อห้องปิด/ออกจากห้อง/ออกจากระบบ
 export const ROOM_SESSION_KEY = 'futdiva.room';
+// ธีมที่ผู้ใช้เลือก 'system' | 'light' | 'dark' (T-2802 · MA-17) — AsyncStorage ตัวเดียวกับที่แอปใช้ ไม่ใช่ SecureStore (ไม่ใช่ความลับ) · **ไม่ส่งไป server**
+export const THEME_PREFERENCE_KEY = 'futdiva.theme';
 // device secret 256 บิตของ guest (GA-2) — AsyncStorage เท่านั้น ไม่ใช่ SecureStore (Keychain ของ iOS รอดหลังลบแอป ซึ่งผิดกติกา "ลบแอป = ได้ guest ใหม่")
 export const GUEST_DEVICE_SECRET_KEY = 'futdiva.guest_device_secret';
 // คำตอบล่าสุดของ GET /api/app/config (T-2707) — ไว้ใช้ตอนออฟไลน์เท่านั้น · ไม่ใช่ความลับ

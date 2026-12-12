@@ -13,6 +13,20 @@
   const TYPE_OPTIONS = ui.ENTITY_TYPES.map((t) => ({ value: t[0], label: t[1] }));
 
   const categoriesOf = (ctl) => ((ctl.meta() && ctl.meta().filters && ctl.meta().filters.category) || []).map((c) => c.value);
+  // ระดับของคลังคำมาจาก GET /api/entities/meta (difficulties) — ไม่ฮาร์ดโค้ดสามค่า · meta ใช้ไม่ได้ = ใช้ค่าสำรองสองค่า
+  const levelsOf = (ctl) => {
+    const list = ctl.meta() && ctl.meta().filters && ctl.meta().filters.difficulty;
+    return list && list.length ? list.map((o) => o.value) : ui.ENTITY_DIFFICULTIES_FALLBACK;
+  };
+  const DEFAULT_LEVEL = 'ยาก'; // ค่าตั้งต้นของ server (§2.16) — ใช้เมื่อมีในรายการระดับ
+
+  // โหมดที่ใช้คลังคำ · โหมดที่ server บอกว่าปิด (modes[x] === false) แสดงเป็น "(… ปิดอยู่)" — ไม่ตัดออกจากข้อความโดยเดา
+  const LIBRARY_MODES = [['blacksheep', 'แกะดำ'], ['whoami', 'ใครคือใคร'], ['headsup', 'Heads Up']];
+  function usageText() {
+    const open = LIBRARY_MODES.filter((m) => !Admin.summary.modeOff(m[0])).map((m) => m[1]);
+    const closed = LIBRARY_MODES.filter((m) => Admin.summary.modeOff(m[0])).map((m) => m[1]);
+    return `โหมด${open.join(' · ')}${closed.length ? ` (${closed.join(' · ')} ปิดอยู่)` : ''}`;
+  }
 
   function toBody(e, isActive) {
     return { entityType: e.entity_type, nameEn: e.name_en, nameTh: e.name_th, category: e.category || '', difficulty: e.difficulty, isActive };
@@ -22,11 +36,12 @@
   function openForm(ctl, e) {
     const edit = Boolean(e);
     const msgHost = h('div');
+    const levels = levelsOf(ctl);
     const typef = ui.field('ประเภท', ui.select([{ value: '', label: 'เลือกประเภท' }].concat(TYPE_OPTIONS), edit ? e.entity_type : ''));
     const thf = ui.field('ชื่อไทย (ที่ผู้เล่นเห็น)', ui.textInput({ maxlength: MAX.name, value: edit ? e.name_th : '', placeholder: 'เช่น ลิโอเนล เมสซี' }));
     const enf = ui.field('ชื่ออังกฤษ', ui.textInput({ maxlength: MAX.name, value: edit ? e.name_en : '', placeholder: 'เช่น Lionel Messi' }));
     const catf = ui.categoryField(categoriesOf(ctl), edit ? e.category : '');
-    const diff = ui.field('ระดับ', ui.select(ui.difficultyOptions(), edit ? e.difficulty : 'กลาง'));
+    const diff = ui.field('ระดับ', ui.select(ui.difficultyOptions(levels), edit ? e.difficulty : (levels.includes(DEFAULT_LEVEL) ? DEFAULT_LEVEL : levels[0])));
     const status = ui.field('สถานะ', ui.select(STATUS, edit ? String(e.is_active) : 'true'));
 
     function validate() {
@@ -113,7 +128,7 @@
       kind: 'alert',
       title: `ลบ “${e.name_th}” ถาวร?`,
       body: [
-        h('div', { class: 'sub' }, `ลบแล้วกู้คืนไม่ได้ มีผลกับทั้งโหมดแกะดำและใครคือใคร${effects.length ? ` · ${effects.join(' · ')}` : ''}`),
+        h('div', { class: 'sub' }, `ลบแล้วกู้คืนไม่ได้ มีผลกับ${usageText()}${effects.length ? ` · ${effects.join(' · ')}` : ''}`),
         h('div', { class: 'sub' }, 'ถ้าคู่ใดเคยถูกใช้ในเกมแล้ว server จะไม่ให้ลบ — ให้ปิดใช้แทน'),
         msgHost,
       ],
@@ -131,7 +146,7 @@
     return t ? t[0] : '';
   };
 
-  function parseLine(cells) {
+  function parseLine(cells, levels) {
     if (cells.length < 3) return { error: 'ต้องมีอย่างน้อย 3 คอลัมน์ (ประเภท · ชื่ออังกฤษ · ชื่อไทย)' };
     if (cells.length > 5) return { error: 'คอลัมน์เกิน 5 ช่อง — ตรวจว่าวางถูกคอลัมน์ ข้อความมีแท็บปนอยู่หรือไม่' };
     const [typeText, nameEn, nameTh, category = '', difficulty = ''] = cells;
@@ -141,18 +156,19 @@
     if (!nameTh) return { error: 'ไม่มีชื่อไทย' };
     if (nameEn.length > MAX.name || nameTh.length > MAX.name) return { error: `ชื่อยาวเกิน ${MAX.name} ตัวอักษร` };
     if (category.length > MAX.category) return { error: `หมวดยาวเกิน ${MAX.category} ตัวอักษร` };
-    if (difficulty && !ui.DIFFICULTIES.includes(difficulty)) return { error: 'ระดับต้องเป็น ง่าย กลาง หรือ ยาก' };
+    if (difficulty && !levels.includes(difficulty)) return { error: `ระดับต้องเป็น ${levels.join(' หรือ ')}` };
     return { item: { entityType, nameEn, nameTh, category, difficulty } };
   }
 
   function openBulkDialog(ctl) {
+    const levels = levelsOf(ctl);
     Admin.openBulk({
       title: 'เพิ่มคำเข้าคลังหลายคำ',
       columnsHelp: 'ประเภท · ชื่ออังกฤษ · ชื่อไทย · หมวด · ระดับ — สองคอลัมน์หลังไม่ใส่ก็ได้',
-      example: 'นักเตะ\tBukayo Saka\tบูกาโย ซาก้า\tนักเตะยุคปัจจุบัน\tกลาง',
+      example: `นักเตะ\tBukayo Saka\tบูกาโย ซาก้า\tนักเตะยุคปัจจุบัน\t${levels[0]}`,
       path: `${PATH}/bulk`,
       unit: 'คำ',
-      parseLine,
+      parseLine: (cells) => parseLine(cells, levels),
       describe: (item) => `${item.nameTh} · ${item.nameEn}`,
       onDone: (n) => ctl.afterMutation(`เพิ่มคำเข้าคลังแล้ว ${ui.fmt.num(n)} คำ`),
     });
@@ -166,7 +182,7 @@
     sidebarLabel: 'ประเภท', sidebarParam: 'entityType', sidebarAllLabel: 'ทุกประเภท',
     filters: [
       { param: 'category', allLabel: 'ทุกหมวด' },
-      { param: 'difficulty', allLabel: 'ทุกระดับ', options: ui.DIFFICULTIES.map((d) => ({ value: d, label: d })) },
+      { param: 'difficulty', allLabel: 'ทุกระดับ' }, // ตัวเลือกมาจาก meta.difficulties (loadMeta)
       { param: 'active', allLabel: 'ทุกการใช้งาน', options: STATUS },
     ],
     async loadMeta() {
@@ -177,17 +193,20 @@
       return {
         sidebar: types.map((code) => ({ value: code, label: ui.typeLabel(code), count: counts ? byType[code] || 0 : undefined })),
         allCount: counts ? counts.entities.total : undefined,
-        filters: { category: (meta.categories || []).map((c) => ({ value: c.category, label: `${c.category} (${ui.fmt.num(c.count)})` })) },
+        filters: {
+          category: (meta.categories || []).map((c) => ({ value: c.category, label: `${c.category} (${ui.fmt.num(c.count)})` })),
+          difficulty: (meta.difficulties && meta.difficulties.length ? meta.difficulties : ui.ENTITY_DIFFICULTIES_FALLBACK).map((d) => ({ value: d, label: d })),
+        },
       };
     },
     subtitle() {
       const c = Admin.summary.counts();
-      return c ? `${ui.fmt.num(c.entities.total)} คำ · เปิดใช้ ${ui.fmt.num(c.entities.active)} · ใช้ในโหมดแกะดำและใครคือใคร` : '';
+      return c ? `${ui.fmt.num(c.entities.total)} คำ · เปิดใช้ ${ui.fmt.num(c.entities.active)} · ใช้ใน${usageText()}` : '';
     },
     headerActions: (ctl) => [ui.btn('เพิ่มหลายคำ', { onClick: () => openBulkDialog(ctl) }), ui.btn('+ เพิ่มคำ', { kind: 'p', onClick: () => openForm(ctl, null) })],
     emptyState: (ctl) => ({
       title: 'ยังไม่มีคำในคลัง',
-      text: 'เพิ่มคำก่อน แล้วจึงจับคู่ให้โหมดแกะดำได้ โหมดใครคือใครก็สุ่มจากคลังนี้',
+      text: Admin.summary.modeOff('whoami') ? 'เพิ่มคำก่อน แล้วจึงจับคู่ให้โหมดแกะดำได้' : 'เพิ่มคำก่อน แล้วจึงจับคู่ให้โหมดแกะดำได้ โหมดใครคือใครก็สุ่มจากคลังนี้',
       actions: [ui.btn('เพิ่มหลายคำ', { onClick: () => openBulkDialog(ctl) }), ui.btn('+ เพิ่มคำ', { kind: 'p', onClick: () => openForm(ctl, null) })],
     }),
     columns: [

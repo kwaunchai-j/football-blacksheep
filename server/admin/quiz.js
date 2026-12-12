@@ -36,7 +36,7 @@
     const correctErr = h('div', { class: 'emsg', role: 'alert', hidden: true });
     const choiceRows = LETTERS.map((l, i) => h('div', { class: 'choice' }, h('label', { class: 'k' }, radios[i], l.toUpperCase()), choiceFields[i].el));
     const catf = ui.categoryField(categoriesOf(ctl), edit ? q.category : '');
-    const diff = ui.field('ระดับ', ui.select(ui.difficultyOptions(), edit ? q.difficulty : 'กลาง'));
+    const diff = ui.field('ระดับ', ui.select(ui.difficultyOptions(ui.QUIZ_DIFFICULTIES), edit ? q.difficulty : 'กลาง'));
     const status = ui.field('สถานะ', ui.select(STATUS, edit ? String(q.is_active) : 'true'));
 
     const correct = () => (radios.find((r) => r.checked) || {}).value || '';
@@ -146,7 +146,7 @@
     if ([choiceA, choiceB, choiceC, choiceD].some((c) => c.length > MAX.choice)) return { error: `ตัวเลือกยาวเกิน ${MAX.choice} ตัวอักษร` };
     if (category.length > MAX.category) return { error: `หมวดยาวเกิน ${MAX.category} ตัวอักษร` };
     if (!LETTERS.includes(correct.toLowerCase())) return { error: 'เฉลยต้องเป็น a, b, c หรือ d' };
-    if (difficulty && !ui.DIFFICULTIES.includes(difficulty)) return { error: 'ระดับต้องเป็น ง่าย กลาง หรือ ยาก' };
+    if (difficulty && !ui.QUIZ_DIFFICULTIES.includes(difficulty)) return { error: 'ระดับต้องเป็น ง่าย กลาง หรือ ยาก' };
     return { item: { questionTh, choiceA, choiceB, choiceC, choiceD, correctChoice: correct.toLowerCase(), category, difficulty } };
   }
 
@@ -170,7 +170,7 @@
     searchLabel: 'ค้นในคำถามและตัวเลือก',
     sidebarLabel: 'หมวด', sidebarParam: 'category', sidebarAllLabel: 'ทุกหมวด',
     filters: [
-      { param: 'difficulty', allLabel: 'ทุกระดับ', options: ui.DIFFICULTIES.map((d) => ({ value: d, label: d })) },
+      { param: 'difficulty', allLabel: 'ทุกระดับ', options: ui.QUIZ_DIFFICULTIES.map((d) => ({ value: d, label: d })) },
       { param: 'active', allLabel: 'ทุกสถานะ', options: STATUS },
     ],
     async loadMeta() {

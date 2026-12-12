@@ -7,6 +7,7 @@
 //   · วันไทยคำนวณใน JS ด้วย +07:00 ตายตัว (ไทยไม่มี DST) · ข้อมูลตั้ง created_at ที่เวลาคงที่ข้ามเที่ยงคืนไทย แล้วเทียบตัวเลขจริงที่ตอบกลับ
 //   · mutation ที่ไฟล์นี้ต้องจับได้: (ก) ตัดวันด้วย UTC แทน Asia/Bangkok (ข) นับบัญชีที่ถูกรวม (ค) playersInRooms = 0 เสมอ
 process.env.RELEASE_MODE = process.env.RELEASE_MODE || 'full';
+process.env.GAME_MODE_WHOAMI = 'on'; // ชุดนี้สร้างห้อง whoami ผ่าน socket ทั้งใน beta และ full — beta + auto ปิดโหมดนี้ (RM-18)
 
 const http = require('http');
 const { isDeepStrictEqual } = require('util');

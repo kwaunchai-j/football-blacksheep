@@ -195,7 +195,7 @@ async function main() {
     // เส้นที่เปลี่ยนจากสาธารณะเป็นต้องมี token (TP-1308 ข้อ 10)
     const Z = await makeMember('z'); // บัญชีทิ้งขว้าง — logout เพิ่ม token_version จึงต้องไม่ใช้บัญชี A ที่ใช้ต่อทั้งไฟล์
     const tokenZ = signAuthToken(Z);
-    for (const [m, p, body] of [['GET', '/api/ads/config'], ['GET', '/api/items'], ['GET', '/api/frames'], ['GET', '/api/headsup/categories'], ['POST', '/api/headsup/deck', { categories: [] }], ['POST', '/api/auth/logout']]) {
+    for (const [m, p, body] of [['GET', '/api/ads/config'], ['GET', '/api/items'], ['GET', '/api/frames'], ['GET', '/api/headsup/categories'], ['POST', '/api/headsup/deck', { categories: [] }], ['POST', '/api/headsup/finish', { deckToken: 'x' }], ['POST', '/api/auth/logout']]) {
       const no = await call(m, p, { body });
       const yes = await call(m, p, { token: m === 'POST' && p === '/api/auth/logout' ? tokenZ : tokenA, body });
       check(`${m} ${p}: ไม่มี token → 401 · มี token → ไม่ใช่ 401 (${yes.status})`, no.status === 401 && yes.status !== 401, `${no.status}/${yes.status}`);

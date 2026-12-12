@@ -2,29 +2,32 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import Button from '../components/Button';
-import CountdownRing from '../components/CountdownRing';
+import CountdownTimer from '../components/CountdownTimer';
 import GameScreen from '../components/GameScreen';
 import GuessPicker, { type Entity } from '../components/GuessPicker';
 import SectionTitle from '../components/SectionTitle';
 import { useGameActions, useGameState } from '../game/gameContexts';
-import { ACCENT, BORDER, DANGER, HIGHLIGHT, INK, INK_MUTED, INK_SUBTLE, SUCCESS, SURFACE, SURFACE_ALT } from '../theme';
+import { SHAPE, type Theme, type ThemeColors } from '../theme';
+import { useTheme, useThemedStyles } from '../useTheme';
 
 // จอตาเล่นของโหมดใครคือใคร (T-2101 · B-812…B-814) — เห็นตัวตนของคนอื่น (ของตัวเองซ่อน "?") · ถามคำถามใช่/ไม่ใช่กับคนถัดไป · ตอบเมื่อถูกถาม · ทายจากรายการ
 // ใครถึงตาใคร/ใครถูกถาม/ใครทายถูกแล้ว ตัดสินที่ server (whoamiTurnUpdate) — แอปแค่เลือกสถานะที่จะแสดงจากข้อมูลนั้น (MA-13)
 const ASK_MAX_LENGTH = 120;
 const ANSWER_OPTIONS = [
-  { label: 'ใช่', value: 'yes', color: SUCCESS },
-  { label: 'ไม่ใช่', value: 'no', color: DANGER },
-  { label: 'ไม่แน่ใจ', value: 'unsure', color: HIGHLIGHT },
+  { label: 'ใช่', value: 'yes', color: 'success' },
+  { label: 'ไม่ใช่', value: 'no', color: 'danger' },
+  { label: 'ไม่แน่ใจ', value: 'unsure', color: 'warn' },
 ] as const;
 const ANSWER_LABEL: Record<string, string> = { yes: 'ใช่', no: 'ไม่ใช่', unsure: 'ไม่แน่ใจ' };
-const ANSWER_COLOR: Record<string, string> = { yes: SUCCESS, no: DANGER, unsure: HIGHLIGHT };
+const ANSWER_COLOR: Record<string, keyof ThemeColors> = { yes: 'success', no: 'danger', unsure: 'warn' };
 
 type Other = { pid: string; nickname: string; entity: { nameTh: string } | null };
 type LogRow = { askerNickname: string; targetNickname: string; question: string; answer: string };
 type Pending = { askerNickname: string; targetId: string; targetNickname: string; question: string };
 
 export default function WhoamiTurnScreen() {
+  const styles = useThemedStyles(makeStyles);
+  const { colors } = useTheme();
   const { whoami, pid } = useGameState();
   const { askQuestion, answerQuestion, submitGuess } = useGameActions();
   // หน้าเลือกตัวตนผูกกับ "ตา" ที่เปิด (turnSeq เพิ่มทุกครั้งที่ server ประกาศตาใหม่) — ตาเปลี่ยนไปจากเรา (หมดเวลา/ตอบแล้ว) = ปิดเอง ไม่ส่งคำทายนอกตา
@@ -65,7 +68,8 @@ export default function WhoamiTurnScreen() {
               testID={`answer-${opt.value}`}
               label={opt.label}
               variant="secondary"
-              style={{ flex: 1, borderColor: opt.color }}
+              accent={colors[opt.color]}
+              style={{ flex: 1 }}
               onPress={() => answerQuestion(opt.value)}
             />
           ))}
@@ -83,7 +87,7 @@ export default function WhoamiTurnScreen() {
   }
 
   return (
-    <GameScreen right={<CountdownRing deadline={whoami.deadline} totalMs={whoami.turnTimeoutMs} size={52} />}>
+    <GameScreen right={<CountdownTimer deadline={whoami.deadline} totalMs={whoami.turnTimeoutMs} size={52} />}>
       <View style={styles.headRow}>
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.qBox}>
           <Text style={styles.qMark}>?</Text>
@@ -104,7 +108,7 @@ export default function WhoamiTurnScreen() {
           {others.map((o) => {
             const done = finished.includes(o.pid);
             return (
-              <View key={o.pid} testID={`other-${o.pid}`} style={[styles.other, done && { borderColor: SUCCESS }]}>
+              <View key={o.pid} testID={`other-${o.pid}`} style={[styles.other, done && { borderColor: colors.success }]}>
                 <Text numberOfLines={1} style={styles.small}>
                   {o.nickname}
                 </Text>
@@ -119,7 +123,7 @@ export default function WhoamiTurnScreen() {
       <View style={{ gap: 8 }}>
         <SectionTitle>ประวัติคำถาม</SectionTitle>
         {log.length === 0 ? (
-          <Text testID="log-empty" style={{ color: INK_SUBTLE, fontSize: 14 }}>
+          <Text testID="log-empty" style={{ color: colors.muted, fontSize: 14 }}>
             ยังไม่มีคำถาม
           </Text>
         ) : (
@@ -131,7 +135,7 @@ export default function WhoamiTurnScreen() {
                 </Text>
                 <Text style={styles.logQ}>{q.question}</Text>
               </View>
-              <Text style={[styles.logAns, { color: ANSWER_COLOR[q.answer] ?? INK_SUBTLE }]}>{ANSWER_LABEL[q.answer] ?? q.answer}</Text>
+              <Text style={[styles.logAns, { color: ANSWER_COLOR[q.answer] ? colors[ANSWER_COLOR[q.answer]] : colors.muted }]}>{ANSWER_LABEL[q.answer] ?? q.answer}</Text>
             </View>
           ))
         )}
@@ -154,6 +158,8 @@ export default function WhoamiTurnScreen() {
 
 // แยกเป็น component ของตัวเอง → ติดตั้งใหม่ทุกครั้งที่ถึงตา ช่องจึงว่างเสมอ (ล้างช่องหลังส่ง)
 function AskPanel({ targetName, onAsk, onGuess }: { targetName: string; onAsk: (question: string) => void; onGuess: () => void }) {
+  const styles = useThemedStyles(makeStyles);
+  const { colors } = useTheme();
   const [text, setText] = useState('');
   const trimmed = text.trim();
   const send = () => {
@@ -171,7 +177,7 @@ function AskPanel({ targetName, onAsk, onGuess }: { targetName: string; onAsk: (
           testID="ask-input"
           accessibilityLabel="คำถาม"
           placeholder={`ถาม ${targetName}...`}
-          placeholderTextColor={INK_SUBTLE}
+          placeholderTextColor={colors.muted}
           maxLength={ASK_MAX_LENGTH}
           value={text}
           onChangeText={setText}
@@ -186,22 +192,23 @@ function AskPanel({ targetName, onAsk, onGuess }: { targetName: string; onAsk: (
   );
 }
 
-const styles = StyleSheet.create({
-  headRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  qBox: { width: 56, height: 56, borderRadius: 16, borderWidth: 2, borderStyle: 'dashed', borderColor: ACCENT, backgroundColor: SURFACE, alignItems: 'center', justifyContent: 'center' },
-  qMark: { color: ACCENT, fontSize: 28, fontWeight: '700' },
-  title: { color: INK, fontSize: 22, fontWeight: '700' },
-  small: { color: INK_MUTED, fontSize: 13 },
-  accent: { color: ACCENT, fontSize: 15, fontWeight: '600' },
-  status: { color: INK_MUTED, fontSize: 15, textAlign: 'center', paddingVertical: 6 },
-  other: { width: 104, padding: 10, borderRadius: 16, backgroundColor: SURFACE, borderWidth: 1, borderColor: BORDER, gap: 4 },
-  otherEntity: { color: INK, fontSize: 15, fontWeight: '600' },
-  done: { color: SUCCESS, fontSize: 11 },
-  logRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 14, backgroundColor: SURFACE },
-  logQ: { color: INK, fontSize: 15 },
-  logAns: { backgroundColor: SURFACE_ALT, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 4, fontSize: 13, fontWeight: '600', overflow: 'hidden' },
-  pendingQ: { color: INK, fontSize: 20, fontWeight: '600', lineHeight: 28 },
-  answers: { flexDirection: 'row', gap: 8 },
-  inputRow: { flexDirection: 'row', gap: 10, alignItems: 'center' },
-  input: { flex: 1, minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: BORDER, backgroundColor: SURFACE, color: INK, paddingHorizontal: 14, fontSize: 16 },
-});
+const makeStyles = ({ colors: c }: Theme) =>
+  StyleSheet.create({
+    headRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+    qBox: { width: 56, height: 56, borderRadius: SHAPE.radius, borderWidth: 2, borderStyle: 'dashed', borderColor: c.primary, backgroundColor: c.surface, alignItems: 'center', justifyContent: 'center' },
+    qMark: { color: c.primary, fontSize: 28, fontWeight: '700' },
+    title: { color: c.ink, fontSize: 22, fontWeight: '700' },
+    small: { color: c.muted, fontSize: 13 },
+    accent: { color: c.primary, fontSize: 15, fontWeight: '600' },
+    status: { color: c.muted, fontSize: 15, textAlign: 'center', paddingVertical: 6 },
+    other: { width: 104, padding: 10, borderRadius: SHAPE.radius, backgroundColor: c.surface, borderWidth: 1, borderColor: c.line, gap: 4 },
+    otherEntity: { color: c.ink, fontSize: 15, fontWeight: '600' },
+    done: { color: c.success, fontSize: 11 },
+    logRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: SHAPE.radius, backgroundColor: c.surface },
+    logQ: { color: c.ink, fontSize: 15 },
+    logAns: { backgroundColor: c.pitch, borderRadius: SHAPE.radius, paddingHorizontal: 10, paddingVertical: 4, fontSize: 13, fontWeight: '600', overflow: 'hidden' },
+    pendingQ: { color: c.ink, fontSize: 20, fontWeight: '600', lineHeight: 28 },
+    answers: { flexDirection: 'row', gap: 8 },
+    inputRow: { flexDirection: 'row', gap: 10, alignItems: 'center' },
+    input: { flex: 1, minHeight: 48, borderRadius: SHAPE.radius, borderWidth: 1, borderColor: c.edge, backgroundColor: c.surface, color: c.ink, paddingHorizontal: 14, fontSize: 16 },
+  });

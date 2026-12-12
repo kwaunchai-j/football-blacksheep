@@ -5,6 +5,7 @@ const HAIR_STYLES = ['spiky', 'short', 'afro', 'long', 'mohawk'];
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const MAX_DECK = 80;
 const MAX_PICKED = 20;
+const ALLOWED_SECONDS = [30, 60, 90]; // เวลาเล่นที่เลือกได้ (RM-19) — ค่าอื่น/ไม่ส่ง/ไม่ใช่ตัวเลข = 400
 
 function color(value, fallback, label) {
   const v = asTrimmedString(value) || fallback;
@@ -61,7 +62,9 @@ function parseDeckBody(body = {}) {
   }
   const count = body.count === undefined ? 40 : Number(body.count);
   if (!Number.isInteger(count) || count < 1 || count > MAX_DECK) throw new ValidationError(`จำนวนต้องเป็น 1–${MAX_DECK}`);
-  return { codes, count };
+  // seconds บังคับ: ต้องเป็นจำนวนเต็ม 30/60/90 (ไม่แปลงจากสตริง) — server ใช้คำนวณ minSec ของ deckToken
+  if (!ALLOWED_SECONDS.includes(body.seconds)) throw new ValidationError('เวลาเล่นต้องเป็น 30, 60 หรือ 90 วินาที');
+  return { codes, count, seconds: body.seconds };
 }
 
 module.exports = { parseCategoryBody, parseDeckBody, HAIR_STYLES };

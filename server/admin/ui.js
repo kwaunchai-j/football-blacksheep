@@ -13,7 +13,10 @@
   ];
   const typeLabel = (code) => (ENTITY_TYPES.find((t) => t[0] === code) || [code, code])[1];
   const MODES = [['blacksheep', 'แกะดำ'], ['quiz', 'ทายคำถาม'], ['whoami', 'ใครคือใคร']];
-  const DIFFICULTIES = ['ง่าย', 'กลาง', 'ยาก'];
+  // ระดับของคำถามทายผล (quiz_questions) = 3 ค่า · ระดับของคลังคำ (entities) = 2 ค่า ง่าย/ยาก (§2.16) — แยกกัน ห้ามใช้ร่วม
+  const QUIZ_DIFFICULTIES = ['ง่าย', 'กลาง', 'ยาก'];
+  // ใช้เฉพาะตอน GET /api/entities/meta ใช้ไม่ได้ — ปกติรายการระดับของคลังคำมาจาก meta.difficulties ของ server
+  const ENTITY_DIFFICULTIES_FALLBACK = ['ง่าย', 'ยาก'];
   const PAGE_SIZE = 25;
   const THAI_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 
@@ -80,7 +83,8 @@
     el.value = value === undefined || value === null ? '' : String(value);
     return el;
   }
-  const difficultyOptions = (allLabel) => (allLabel ? [{ value: '', label: allLabel }] : []).concat(DIFFICULTIES.map((d) => ({ value: d, label: d })));
+  // levels = รายการระดับของหน้านั้น (quiz = QUIZ_DIFFICULTIES · คลังคำ = meta.difficulties)
+  const difficultyOptions = (levels, allLabel) => (allLabel ? [{ value: '', label: allLabel }] : []).concat(levels.map((d) => ({ value: d, label: d })));
   // ช่องหมวด: พิมพ์ใหม่ได้ หรือเลือกของเดิม (datalist)
   function categoryField(categories, value) {
     const listId = uid('cat');
@@ -169,11 +173,18 @@
   }
 
   /* ---------- ระดับของคู่คำ ---------- */
-  // ไม่ได้เก็บในฐาน: คู่เป็น "ยาก" ถ้าคำฝั่งใดฝั่งหนึ่งยาก ไม่งั้น "ง่าย" — กติกาเดียวกับ findRandomPair โหมด hard ของ server
-  const pairDifficulty = (a, b) => (a === 'ยาก' || b === 'ยาก' ? 'ยาก' : 'ง่าย');
+  // ไม่ได้เก็บในฐาน: คู่เป็น "ยาก" ถ้าคำฝั่งใดฝั่งหนึ่งเป็น 'ยาก' หรือ 'กลาง' ไม่งั้น "ง่าย" (§2.16 — กติกาเดียวกับ pairDifficulty ของ server)
+  // server ไม่ส่ง 'กลาง' ของคลังคำออกมาแล้ว (อ่านเป็น 'ยาก') — ยังนับ 'กลาง' เป็นยากไว้ให้ตรงกติกาแม้ได้ค่านี้มา
+  const isHard = (level) => level === 'ยาก' || level === 'กลาง';
+  const pairDifficulty = (a, b) => (isHard(a) || isHard(b) ? 'ยาก' : 'ง่าย');
+
+  /* ---------- โหมดที่ปิดอยู่ (AS-1 · T-2414) ---------- */
+  // modes = `modes` จาก GET /api/admin/content-summary · "ปิดอยู่" เฉพาะเมื่อ server ส่ง modes[key] === false
+  // ไม่มีข้อมูล / ไม่มีคีย์ / ค่าอื่น = ไม่รู้ → false (ไม่แสดงป้ายโดยเดา)
+  const modeClosed = (modes, key) => Boolean(modes) && modes[key] === false;
 
   Admin.ui = {
-    ENTITY_TYPES, MODES, DIFFICULTIES, PAGE_SIZE, typeLabel, fmt, pairDifficulty,
+    ENTITY_TYPES, MODES, QUIZ_DIFFICULTIES, ENTITY_DIFFICULTIES_FALLBACK, PAGE_SIZE, typeLabel, fmt, pairDifficulty, modeClosed,
     btn, link, field, textInput, textArea, select, difficultyOptions, categoryField,
     openDialog, stateBox, loading, errorState, banner, notice, pager,
   };

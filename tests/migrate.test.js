@@ -35,7 +35,8 @@ const LEGACY_ORDER = [
   '2026-09-13-items-hard-mode.sql', '2026-09-13-player-reports.sql', '2026-09-19-rename-card-price.sql', '2026-11-24-headsup.sql',
 ];
 const LEGACY_SHA256 = {
-  'schema.sql': '8f4641f85e38ebfdc2e2b4944751362aaefa9f22e7b681f0346654e21a76f5a6',
+  // ค่าเดิม 8f4641f8… ถูกคำนวณจากสำเนาแบบ CRLF บน Windows · .gitattributes บังคับ LF แล้ว (#82) → ใช้ค่าของ blob ใน git (LF · เนื้อไม่เปลี่ยน)
+  'schema.sql': '845f59e32e197a0b0ae667496db11fd3a48f10175c144d7336f5176ae91e8221',
   'monetization.sql': '0f9c89ae8b4e68ba1598895dd9e034f50f9d500ad0b32702c9cdd7e4c24c0c5e',
   'profile-frames.sql': '746ce101c7e806910c594fb3066eef92343c5cb32477257cc7c8413edcd0a8f2',
   '2026-09-12-membership-rules.sql': '4adf029b03859e08e91160b85ae78356e40fdb7b1284787e407c6d509b3ab2be',

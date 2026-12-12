@@ -1,5 +1,6 @@
-import { PlaceholderScreen } from '../components/PlaceholderScreen';
+import HeadsUpScreen from '../screens/HeadsUpScreen';
+import { services } from '../servicesInstance';
 
 export default function HeadsUpRoute() {
-  return <PlaceholderScreen title="ทายนักเตะบนหัว" />;
+  return <HeadsUpScreen services={services} />;
 }

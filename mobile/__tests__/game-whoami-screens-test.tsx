@@ -36,7 +36,7 @@ describe('<WhoamiTurnScreen> (T-2101 · B-812…B-814)', () => {
     expect(screen.getByTestId('other-P3')).toHaveTextContent('โรนัลโด้', { exact: false });
     expect(screen.queryByTestId('other-ME')).toBeNull();
     expect(screen.getByTestId('turn-counter')).toHaveTextContent('ตาที่ 1 / 12', { exact: false });
-    expect(Number(screen.getByTestId('countdown-ring-seconds').props.children)).toBeGreaterThanOrEqual(29);
+    expect(Number(screen.getByTestId('countdown-timer-seconds').props.children)).toBeGreaterThanOrEqual(29);
     expect(screen.getByTestId('log-empty').props.children).toBe('ยังไม่มีคำถาม');
   });
 
@@ -145,12 +145,12 @@ describe('<WhoamiRevealScreen> (T-2101 · B-815)', () => {
 
   it('ready / countdown / end-game work like the blacksheep result (with host confirm)', async () => {
     const h = await mount(ui, [started(), reveal]);
-    expect(screen.getByTestId('ready-ring')).toBeTruthy();
+    expect(screen.getByTestId('ready-timer', { includeHiddenElements: true })).toBeTruthy();
     await fireEvent.press(screen.getByTestId('ready-button'));
     expect(h.fake.count('readyForNextRound')).toBe(1);
     expect(screen.getByText('รอผู้เล่นคนอื่น...')).toBeTruthy();
     await fire(h, 'readyProgress', { readyCount: 3, totalPlayers: 3 });
-    expect(screen.queryByTestId('ready-ring')).toBeNull();
+    expect(screen.queryByTestId('ready-timer', { includeHiddenElements: true })).toBeNull();
     await fireEvent.press(screen.getByTestId('end-game'));
     await fireEvent.press(screen.getByTestId('end-game-dialog-confirm'));
     expect(h.fake.count('playAgain')).toBe(1);

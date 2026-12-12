@@ -12,6 +12,7 @@ const { verifyAuthToken } = require('../auth/tokens');
 const authService = require('../auth/authService');
 const sessionRevocation = require('../auth/sessionRevocation');
 const walletNotifier = require('../ads/walletNotifier');
+const betaFrameNotifier = require('./betaFrameNotifier');
 const liveStats = require('../admin/liveStats');
 const logger = require('../shared/logger');
 
@@ -35,6 +36,8 @@ function createRealtimeServer(httpServer) {
   sessionRevocation.attachIo(io, httpServer);
   // ให้โค้ดที่ให้เหรียญ (SSV callback · T-1603) ส่ง `walletUpdated` เข้า room user:<id> ของเจ้าของได้ (T-1602 · AD-3) — ไม่แตะ handshake/การตัด socket
   walletNotifier.attachIo(io, httpServer);
+  // ให้จุดแจกกรอบ beta (game/eventFrames · T-2722) ส่ง `betaFrameGranted` เข้า room user:<id> ของผู้ได้คนเดียว
+  betaFrameNotifier.attachIo(io, httpServer);
   // ให้ GET /api/admin/stats อ่านจำนวน socket/ห้องตอนนี้ได้ (อ่านอย่างเดียว)
   liveStats.attach(ctx, httpServer);
 

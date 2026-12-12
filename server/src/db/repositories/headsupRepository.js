@@ -1,5 +1,6 @@
 const { query, withTransaction } = require('../pool');
 const { NotFoundError, ConflictError, ForbiddenError } = require('../../shared/errors');
+const { features } = require('../../config/features');
 
 // เกม "ทายนักเตะบนหัว" — หมวดนักเตะ (design: 2026-11-24-headsup.sql)
 //
@@ -15,6 +16,8 @@ const CATEGORY_COLUMNS = `c.id, c.code, c.name_th AS "nameTh", c.subtitle, c.is_
 
 // รายการหมวดที่เปิดอยู่สำหรับหน้าเลือกหมวด — userId = null (guest) → owned เฉพาะหมวดฟรี
 // หมวดเสียเหรียญที่ยังไม่มีสินค้าขาย/ไม่มีนักเตะ ซ่อนไว้ ไม่ใช่โชว์แล้วกดซื้อไม่ได้/เล่นไม่ได้
+// **shop ปิด (beta) → คืนเฉพาะ is_free = true** (RM-19 ข้อ 1 · RM-4 ค): หมวดที่ต้องซื้อไม่อยู่ในรายการเลย แม้ผู้เล่นเคยถือสิทธิ์ไว้
+// drawDeck ตรวจจากรายการนี้ การขอชุดของหมวดที่ต้องซื้อจึงได้ NotFound เหมือนหมวดที่ไม่มีอยู่ — ด่านอยู่ที่ชั้นข้อมูล ไม่ใช่แค่ route
 async function listForPlayer(userId = null) {
   const { rows } = await query(
     `SELECT ${CATEGORY_COLUMNS},
@@ -25,9 +28,9 @@ async function listForPlayer(userId = null) {
        FROM headsup_categories c
        LEFT JOIN item_catalog i ON i.code = '${ITEM_PREFIX}' || c.code AND i.is_active
        LEFT JOIN user_items u ON u.item_code = '${ITEM_PREFIX}' || c.code AND u.user_id = $1
-      WHERE c.is_active AND (c.is_free OR i.code IS NOT NULL)
+      WHERE c.is_active AND (c.is_free OR ($2::boolean AND i.code IS NOT NULL))
       ORDER BY c.sort_order, c.id`,
-    [userId]
+    [userId, features.shop]
   );
   return rows.filter((r) => r.playerCount > 0);
 }

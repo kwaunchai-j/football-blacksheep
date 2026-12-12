@@ -82,7 +82,7 @@ function fakeRoom(code, mode, players = 1) {
     return { status: res.status, body: json, text, headers: res.headers };
   };
   const api = (method, p, body, headers) => raw(method, p, body, headers);
-  const ent = (suffix, extra = {}) => ({ entityType: 'player', nameEn: `${P} ${suffix}`, nameTh: `${P} ไทย ${suffix}`, category: `${P}-cat`, difficulty: 'กลาง', ...extra });
+  const ent = (suffix, extra = {}) => ({ entityType: 'player', nameEn: `${P} ${suffix}`, nameTh: `${P} ไทย ${suffix}`, category: `${P}-cat`, difficulty: 'ยาก', ...extra }); // §2.16: คลังคำรับแค่ ง่าย/ยาก — 'กลาง' ได้ 400 (ส่วนคำถาม quiz ยังรับ 'กลาง')
   const quiz = (suffix, extra = {}) => ({ questionTh: `${P} คำถาม ${suffix}`, choiceA: 'ก', choiceB: 'ข', choiceC: 'ค', choiceD: 'ง', correctChoice: 'b', category: `${P}-quiz`, difficulty: 'กลาง', ...extra });
   const activeEntityIds = async (difficulty = null) => (await entityRepository.findRandomMany(ALL, difficulty)).map((e) => e.id);
   const activeQuestionIds = async () => (await quizQuestionRepository.findRandomMany(ALL)).map((q) => q.id);
@@ -144,7 +144,7 @@ function fakeRoom(code, mode, players = 1) {
       nameTh: `${P} <b>ไทย</b> &amp; &lt;script&gt;alert(1)&lt;/script&gt; "ฉ"`,
       category: `${P}-<i>cat</i>&"`,
     };
-    const eh = await api('POST', '/api/entities', { entityType: 'club', ...nasty, difficulty: 'กลาง' });
+    const eh = await api('POST', '/api/entities', { entityType: 'club', ...nasty, difficulty: 'ยาก' });
     check('สร้าง entity ที่มี <img onerror> · & · " · \' · &amp; · &lt; ได้ 201 และค่าที่ตอบกลับตรงตัวอักษรที่ส่ง (ไม่ escape ซ้ำ ไม่ตัดแท็ก ไม่ decode)',
       eh.status === 201 && eh.body.entity.name_en === nasty.nameEn && eh.body.entity.name_th === nasty.nameTh && eh.body.entity.category === nasty.category, JSON.stringify(eh.body));
     const ehList = await api('GET', `/api/entities?q=${encodeURIComponent('<img src=x')}`);
@@ -165,7 +165,7 @@ function fakeRoom(code, mode, players = 1) {
     const picked = (await quizQuestionRepository.findRandomMany(ALL)).find((q) => q.id === qRow.id);
     check('ชุดที่เกมสุ่มส่งให้ผู้เล่นมีค่าเดิม (ข้อความล้วน — ให้ client แสดงเป็นข้อความ)', Boolean(picked) && picked.question_th === nastyQ.questionTh && picked.choice_a === nastyQ.choiceA && picked.choice_d === nastyQ.choiceD);
 
-    const eh2 = await api('POST', '/api/entities', { entityType: 'club', nameEn: `${P}<x> 2`, nameTh: `${P} <x> ไทย 2`, difficulty: 'กลาง' });
+    const eh2 = await api('POST', '/api/entities', { entityType: 'club', nameEn: `${P}<x> 2`, nameTh: `${P} <x> ไทย 2`, difficulty: 'ยาก' });
     const hp = await api('POST', '/api/entity-pairs', { entityAId: eh.body.entity.id, entityBId: eh2.body.entity.id });
     const hpRow = (await api('GET', `/api/entity-pairs?entityId=${eh.body.entity.id}`)).body.entityPairs?.[0];
     check('รายการคู่คำคืนชื่อทั้งสองฝั่งที่มี HTML ตามตัวอักษร', hp.status === 201 && hpRow?.entity_a_name_en?.length > 0 && [hpRow.entity_a_name_th, hpRow.entity_b_name_th].includes(nasty.nameTh) && [hpRow.entity_a_name_en, hpRow.entity_b_name_en].includes(nasty.nameEn), JSON.stringify(hpRow));
@@ -174,7 +174,7 @@ function fakeRoom(code, mode, players = 1) {
     console.log('\n[3] TP-2408 ข้อ 6 — แก้ผ่าน API แล้วการสุ่มของเกมถัดไปใช้ค่าใหม่ (3 โหมด · ไม่ต้องรีสตาร์ต)');
 
     // 3a) ใครคือใคร — entity เดี่ยว · startRound ใส่ผู้เล่นเท่าจำนวน entity ที่เปิดอยู่ = ได้ครบทุกตัว (ผลแน่นอน)
-    const w1 = (await api('POST', '/api/entities', ent('w1', { difficulty: 'กลาง' }))).body.entity;
+    const w1 = (await api('POST', '/api/entities', ent('w1', { difficulty: 'ง่าย' }))).body.entity;
     const w2 = (await api('POST', '/api/entities', ent('w2', { difficulty: 'ง่าย' }))).body.entity;
     const idsA = await activeEntityIds();
     check('[ใครคือใคร] เพิ่ม entity 2 ตัวผ่าน API → ตัวสุ่มของเกมเลือกได้ทั้งสองทันที', idsA.includes(w1.id) && idsA.includes(w2.id));

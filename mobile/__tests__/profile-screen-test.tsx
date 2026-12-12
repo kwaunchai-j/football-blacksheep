@@ -48,6 +48,7 @@ describe('<ProfileScreen> — members (T-2003 · AV-1 · MA-12 · RM-17)', () =>
 
   it('letter is the first avatar choice and there is no "Google picture" option (AV-1 · AV-2)', async () => {
     await setup('member', BETA_CONFIG);
+    await fireEvent.press(screen.getByTestId('profile-tab-avatar'));
     const tiles = screen.getAllByTestId(/^avatar-/);
     expect(tiles[0].props.testID).toBe('avatar-letter');
     expect(JSON.stringify(screen.toJSON())).not.toMatch(/Google/);
@@ -56,10 +57,33 @@ describe('<ProfileScreen> — members (T-2003 · AV-1 · MA-12 · RM-17)', () =>
   it('choosing a preset / letter calls PUT /api/profile/avatar and shows the server user', async () => {
     const h = await setup('member', BETA_CONFIG);
     h.server.set('PUT /api/profile/avatar', { body: { user: makeUser({ avatar: { kind: 'preset', ref: '🦊', frameCode: null } }) } });
+    await fireEvent.press(await screen.findByTestId('profile-tab-avatar'));
     await fireEvent.press(await screen.findByTestId('avatar-preset-🦊'));
     await waitFor(() => expect(h.server.callsTo('PUT', '/api/profile/avatar')).toHaveLength(1));
     expect(h.server.callsTo('PUT', '/api/profile/avatar')[0].body).toEqual({ kind: 'preset', ref: '🦊' });
     await waitFor(() => expect(h.services.user.get().user?.avatar?.ref).toBe('🦊'));
+  });
+
+  it('T-2804: opens on the frames tab, switches to pictures and back, and the tab state is announced', async () => {
+    await setup('member', BETA_CONFIG);
+    expect(screen.getByTestId('profile-tab-frame').props.accessibilityState).toMatchObject({ selected: true });
+    expect(screen.queryByTestId('avatar-letter')).toBeNull();
+    await fireEvent.press(screen.getByTestId('profile-tab-avatar'));
+    expect(screen.getByTestId('profile-tab-avatar').props.accessibilityState).toMatchObject({ selected: true });
+    expect(screen.getByTestId('avatar-letter')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('profile-tab-frame'));
+    expect(screen.getByTestId('frame-none')).toBeTruthy();
+  });
+
+  it('T-2804: has a labelled back button; while saving it says so and locks the choices', async () => {
+    const h = await setup('member', BETA_CONFIG);
+    expect(screen.getByTestId('profile-back').props.accessibilityLabel).toBe('กลับ');
+    let release: (v: { body: unknown }) => void = () => undefined;
+    h.server.set('PUT /api/profile/frame', () => new Promise<{ body: unknown }>((resolve) => (release = resolve)));
+    await fireEvent.press(await screen.findByTestId('frame-beta_tester'));
+    expect(await screen.findByTestId('profile-saving')).toBeTruthy();
+    expect(screen.getByTestId('frame-none').props.accessibilityState).toMatchObject({ disabled: true });
+    release({ body: { user: makeUser() } });
   });
 
   it('equips the beta frame, and pressing it again takes it off', async () => {

@@ -111,7 +111,7 @@ describe('one full round per mode through the real routes (T-2101)', () => {
     await go('gameStarted', gameStartedPayload({ isYourTurn: false, currentTurnId: 'P2', currentTurnNickname: 'guest101' }), '/clue');
     await go('cluePhaseComplete', { clues: votingClues, players: [PLAYERS.me, PLAYERS.a, PLAYERS.b] }, '/voting');
     await go('votingInconclusive', clueTurnPayload({ clueRoundNumber: 4, clueRoundsRequired: 5, currentTurnId: 'ME', currentTurnNickname: 'สมชาย' }), '/clue');
-    expect(screen.getByTestId('clue-round')).toHaveTextContent('4 / 5');
+    expect(screen.getByTestId('clue-round')).toHaveTextContent('ใบ้คำ · รอบ 4/5');
     expect(screen.getByTestId('clue-input')).toBeTruthy();
   });
 

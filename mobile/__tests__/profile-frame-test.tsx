@@ -4,7 +4,6 @@ import { Text } from 'react-native';
 import PlayerAvatar from '../src/components/PlayerAvatar';
 import ProfileFrame from '../src/components/ProfileFrame';
 import { FRAME_STYLES, frameBadge, frameRing, frameRingWidth, stripeStops } from '../src/config/frames';
-import { ACCENT, INK } from '../src/theme';
 
 // รายการ code ที่ seed ไว้ในฐานข้อมูลจริง — รวมทุก migration ปัจจุบัน (server/src/db/migrations/*.sql ตามลำดับชื่อไฟล์ ไม่รวม legacy/)
 // ถ้าเพิ่ม code ใหม่ที่ฐาน (ไม่ว่าใน 0001 หรือ migration ถัดไป) แล้วแอปไม่มีสูตร เทสต์นี้ต้องแดง
@@ -134,6 +133,10 @@ describe('<PlayerAvatar>', () => {
     expect(screen.getByTestId('profile-frame-ring')).toBeTruthy();
   });
 });
+
+// สีกรอบไม่ขึ้นกับธีม (MA-17) — อ่านจากสูตรของกรอบเอง
+const betaSpec = FRAME_STYLES.beta_tester;
+const [ACCENT, INK] = betaSpec.kind === 'stripes' ? betaSpec.colors : ['', ''];
 
 describe('beta_tester frame — concept B (T-2716 · UX-1 · UX-2 · RM-17)', () => {
   it('is drawn from code: 9 sharp stripes alternating ACCENT / INK, starting and ending with ACCENT, no glow', () => {

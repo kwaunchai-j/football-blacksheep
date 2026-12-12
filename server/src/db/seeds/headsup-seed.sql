@@ -6,7 +6,7 @@
 
 -- 1) นักเตะ — เข้าตาราง entities กลาง (โหมด "ใครคือใคร" จะสุ่มใช้ร่วมได้ด้วย)
 INSERT INTO entities (entity_type, name_en, name_th, category, difficulty)
-SELECT 'player', v.en, v.th, 'นักเตะ', 'กลาง'
+SELECT 'player', v.en, v.th, 'นักเตะ', 'ยาก'
 FROM (VALUES
   ('Wayne Rooney', 'เวย์น รูนีย์'), ('David Beckham', 'เดวิด เบ็คแฮม'), ('Ryan Giggs', 'ไรอัน กิกส์'),
   ('Paul Scholes', 'พอล สโคลส์'), ('Eric Cantona', 'เอริก คันโตนา'), ('Roy Keane', 'รอย คีน'),

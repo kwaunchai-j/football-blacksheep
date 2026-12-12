@@ -103,6 +103,11 @@ export type GameState = RoundState & {
   /** กำลังรอ server ตอบการสร้าง/เข้าห้อง */
   pending: 'create' | 'join' | null;
   notice: Notice | null;
+  /**
+   * กรอบ beta ที่ server เพิ่งแจกครั้งแรก (event `betaFrameGranted` · T-2723 · UX-59) — **ถือไว้จนจอผลเกมนำไปแสดง** ไม่ว่า event จะมาก่อนหรือหลังจอผล
+   * ไม่อยู่ใน CLEARED_ROUND (ROUND_RESULT / QUIZ_FINISHED ต้องไม่ล้าง) · หมดอายุเมื่อเกมถัดไป/กลับห้องรอ/ออกห้อง/ห้องใหม่ · ไม่ได้ event = null = ไม่มีแถบ
+   */
+  betaGrant: { frameCode: string } | null;
 };
 
 const CLEARED_ROUND: RoundState = {
@@ -133,7 +138,11 @@ export const initialGameState: GameState = {
   queue: null,
   pending: null,
   notice: null,
+  betaGrant: null,
 };
+
+/** จอผลของเกมห้องที่แสดงแถบได้ (UX-59: `result` ของแกะดำ · `quiz-finished` ของทายคำถาม) */
+export const BETA_BANNER_SCREENS: readonly Screen[] = ['result', 'quizFinished'];
 
 // ---------- reducer ----------
 
@@ -143,6 +152,7 @@ type Action =
   | { type: 'SET_NICKNAME'; nickname: string }
   | { type: 'PENDING'; pending: 'create' | 'join' | null }
   | { type: 'NOTICE'; notice: Notice | null }
+  | { type: 'BETA_FRAME_GRANTED'; frameCode: string }
   | { type: 'ROOM_ENTERED'; data: Payload }
   | { type: 'PLAYER_LIST_UPDATE'; players: RoomPlayer[] }
   | { type: 'BACK_TO_LOBBY'; players: RoomPlayer[] }
@@ -300,12 +310,15 @@ export function reduce(state: GameState, action: Action): GameState {
       return { ...state, pending: action.pending };
     case 'NOTICE':
       return { ...state, notice: action.notice };
+    case 'BETA_FRAME_GRANTED':
+      return { ...state, betaGrant: { frameCode: action.frameCode } };
 
     // roomCreated / roomJoined / matchFound ใช้รูปเดียวกัน (matchFound พาเข้าห้องเอง แล้วเกมเริ่มตามมา)
     case 'ROOM_ENTERED':
       return {
         ...state,
         ...CLEARED_ROUND,
+        betaGrant: null,
         screen: 'lobby',
         pending: null,
         queue: null,
@@ -324,12 +337,16 @@ export function reduce(state: GameState, action: Action): GameState {
     }
     case 'BACK_TO_LOBBY': {
       const me = action.players.find((p) => p.id === state.pid);
-      return { ...state, ...CLEARED_ROUND, screen: 'lobby', players: action.players, isHost: me ? me.isHost : state.isHost };
+      return { ...state, ...CLEARED_ROUND, betaGrant: null, screen: 'lobby', players: action.players, isHost: me ? me.isHost : state.isHost };
     }
     case 'ROUND_ABORTED':
-      return { ...state, ...CLEARED_ROUND, screen: 'lobby' };
-    case 'REJOINED':
-      return rejoined(state, action.data, action.at);
+      return { ...state, ...CLEARED_ROUND, betaGrant: null, screen: 'lobby' };
+    case 'REJOINED': {
+      const next = rejoined(state, action.data, action.at);
+      // ต่อใหม่ไม่แสดงซ้ำ: ถือกรอบไว้เฉพาะเมื่อยังอยู่จอผลเดิม (เดิมก็ยังเป็นแถบเดียวกัน) · ไปจอไหนอื่น = ทิ้ง
+      const keep = next.screen === state.screen && BETA_BANNER_SCREENS.includes(next.screen);
+      return keep ? next : { ...next, betaGrant: null };
+    }
     // ออกจากห้อง / rejoin ล้มเหลว / ออกจากระบบ — ล้างทุกอย่างที่เป็นของห้อง (ลืมตัวใดตัวหนึ่ง = จอของห้องเก่าค้างข้ามห้อง)
     case 'RESET':
       return {
@@ -351,6 +368,7 @@ export function reduce(state: GameState, action: Action): GameState {
       return {
         ...state,
         ...CLEARED_ROUND,
+        betaGrant: null,
         screen: 'clue',
         turnTimeoutMs: d.turnTimeoutMs,
         clue: {
@@ -402,6 +420,7 @@ export function reduce(state: GameState, action: Action): GameState {
       const d = action.data;
       return {
         ...state,
+        betaGrant: null,
         screen: 'question',
         quizReveal: null,
         quiz: {
@@ -431,6 +450,7 @@ export function reduce(state: GameState, action: Action): GameState {
       const d = action.data;
       return {
         ...state,
+        betaGrant: null,
         screen: 'whoamiTurn',
         whoamiReveal: null,
         whoami: {
@@ -634,6 +654,11 @@ export function createGameStore({
       dispatch({ type: 'VOTING_INCONCLUSIVE', data, at: now() });
     },
     roundResult: (data) => dispatch({ type: 'ROUND_RESULT', data, at: now() }),
+    // แจ้งกรอบ beta ครั้งแรก (T-2722 → T-2723 · RM-17) — ส่งเฉพาะ user:<id> หลัง COMMIT · ถือไว้ใน store จนจอผลแสดง (มาก่อน/หลัง roundResult/quizFinished ก็ได้)
+    betaFrameGranted: (data) => {
+      const frameCode = data && typeof data.frameCode === 'string' ? data.frameCode.trim() : '';
+      if (frameCode) dispatch({ type: 'BETA_FRAME_GRANTED', frameCode });
+    },
 
     // ---- ทายคำถาม ----
     quizQuestion: (data) => {

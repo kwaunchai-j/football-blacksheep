@@ -40,6 +40,8 @@ function registerRoomHandlers(ctx, socket) {
       /** @type {{ pid?: string, mode?: string, clueRounds?: number, difficulty?: string }} */ ({})) => {
       const pid = sanitizePid(rawPid);
       if (!pid) throw new GameError('เซสชันไม่ถูกต้อง กรุณารีเฟรชหน้า');
+      // โหมดที่ปิดด้วยสวิตช์ (RM-18 · "ฉันคือใคร") → error ก่อนแตะฐานข้อมูล (ไม่กินเลขชื่อ guest) · ไม่ตกไปเป็นแกะดำ
+      ctx.rooms.assertModeOpen(mode);
       // ห้อง Hard ปิดในโหมดนี้ → ข้อความกลาง ไม่สร้างห้อง (design.md RM-4 ข)
       if (!features.hard && hardMode.parseDifficulty(difficulty) === 'hard') throw new GameError('ยังไม่เปิดในรุ่นนี้');
       // สร้างห้องฟรีสำหรับทุกคน ทั้งสมาชิกและ guest — ไม่หักเหรียญ ไม่ต้องมีบัตรผ่าน ไม่ต้องล็อกอิน
@@ -123,7 +125,14 @@ function registerRoomHandlers(ctx, socket) {
       return;
     }
 
-    const room = ctx.rooms.rejoinRoom(roomCode, pid, socket.id, rejoinToken);
+    let room;
+    try {
+      room = ctx.rooms.rejoinRoom(roomCode, pid, socket.id, rejoinToken);
+    } catch (err) {
+      if (!err.isAppError) throw err;
+      socket.emit(SERVER_EVENTS.REJOIN_FAILED, { message: err.message }); // โหมดปิดอยู่ (RM-18) — ข้อความเดียวกับ createRoom/joinRoom
+      return;
+    }
     if (!room) {
       socket.emit(SERVER_EVENTS.REJOIN_FAILED, { message: 'ไม่พบห้องหรือเซสชันหมดอายุ กรุณาเข้าห้องใหม่' });
       return;

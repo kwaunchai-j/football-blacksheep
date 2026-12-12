@@ -25,9 +25,9 @@ describe('release mode fallback (T-2707 · RM-8)', () => {
     expect([...FEATURE_KEYS].sort()).toEqual(Object.keys(serverTable('full')).sort());
   });
 
-  it('fallback hides everything that can be hidden: only betaFrame is on', () => {
+  it('fallback hides everything that can be hidden: only betaFrame and headsup (free categories) are on (RM-19 · #87)', () => {
     expect(FALLBACK_APP_CONFIG.releaseMode).toBe('beta');
-    expect(Object.entries(FALLBACK_APP_CONFIG.features).filter(([, on]) => on).map(([k]) => k)).toEqual(['betaFrame']);
+    expect(Object.entries(FALLBACK_APP_CONFIG.features).filter(([, on]) => on).map(([k]) => k)).toEqual(['headsup', 'betaFrame']);
   });
 });
 

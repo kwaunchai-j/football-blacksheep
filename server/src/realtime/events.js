@@ -68,6 +68,8 @@ const SERVER_EVENTS = {
   WHOAMI_REVEAL: 'whoamiReveal',
   // ยอดเหรียญเปลี่ยน (เหรียญจากโฆษณา rewarded ผ่าน SSV · AD-3) — ส่งเข้า room user:<id> ของเจ้าของคนเดียว payload { balance, coins }
   WALLET_UPDATED: 'walletUpdated',
+  // เพิ่งได้กรอบ beta ครั้งแรกหลังเกมห้องจบ (RM-17 · T-2722) — ส่งเข้า room user:<id> ของผู้ได้คนเดียว payload { frameCode } ไม่อยู่ใน payload ผลเกมของห้อง
+  BETA_FRAME_GRANTED: 'betaFrameGranted',
 };
 
 module.exports = { CLIENT_EVENTS, SERVER_EVENTS };

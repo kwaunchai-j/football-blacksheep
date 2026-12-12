@@ -1,6 +1,7 @@
 const { query, withTransaction } = require('../pool');
 const { filterBuilder } = require('../like');
 const { ConflictError, ValidationError } = require('../../shared/errors');
+const { readDifficulty, pairDifficulty } = require('../entityDifficulty');
 
 /** @param {{ q?: string, entityType?: string, category?: string, active?: boolean, entityId?: number }} [filters] */
 function listFilter({ q, entityType, category, active, entityId } = {}) {
@@ -24,9 +25,9 @@ async function findAll({ limit = null, offset = 0, ...filters } = {}) {
   const { rows } = await query(
     `SELECT ep.id, ep.is_active,
        a.id AS entity_a_id, a.name_th AS entity_a_name_th, a.name_en AS entity_a_name_en,
-       a.is_active AS entity_a_is_active, a.difficulty AS entity_a_difficulty,
+       a.is_active AS entity_a_is_active, ${readDifficulty('a.difficulty')} AS entity_a_difficulty,
        b.id AS entity_b_id, b.name_th AS entity_b_name_th, b.name_en AS entity_b_name_en,
-       b.is_active AS entity_b_is_active, b.difficulty AS entity_b_difficulty,
+       b.is_active AS entity_b_is_active, ${readDifficulty('b.difficulty')} AS entity_b_difficulty,
        a.entity_type, a.category,
        EXISTS (SELECT 1 FROM game_rounds g WHERE g.entity_pair_id = ep.id) AS has_rounds
      ${FROM} ${f.clause()} ORDER BY ep.id DESC ${f.page({ limit, offset })}`,
@@ -42,7 +43,7 @@ async function count(filters = {}) {
 }
 
 // สุ่มคู่คำมา 1 คู่สำหรับโหมดแกะดำ พร้อมสุ่มสลับว่าฝั่งไหนเป็นคำของคนหมู่มาก/แกะดำ
-// difficulty = null → ทุกชั้น (ระดับมาตรฐาน — ของที่เล่นฟรีอยู่วันนี้ ห้ามล็อก) · 'ยาก' → คู่ที่มีฝั่งใดฝั่งหนึ่งเป็นชั้นยาก (โหมด hard)
+// difficulty = null → ทุกชั้น (ระดับมาตรฐาน — ของที่เล่นฟรีอยู่วันนี้ ห้ามล็อก) · 'ยาก' → คู่ที่มีฝั่งใดฝั่งหนึ่งเป็นชั้นยาก (โหมด hard) รวมฝั่งที่ฐานเก็บเป็น 'กลาง' · 'ง่าย' → คู่ที่ทั้งสองฝั่งง่าย (§2.16 ระดับของคู่)
 async function findRandomPair(difficulty = null) {
   const { rows } = await query(
     `SELECT ep.id, a.category, a.name_th AS a_name, b.name_th AS b_name
@@ -50,7 +51,7 @@ async function findRandomPair(difficulty = null) {
      JOIN entities a ON a.id = ep.entity_a_id
      JOIN entities b ON b.id = ep.entity_b_id
      WHERE ep.is_active AND a.is_active AND b.is_active
-       AND ($1::text IS NULL OR a.difficulty = $1 OR b.difficulty = $1)
+       AND ($1::text IS NULL OR ${pairDifficulty('a.difficulty', 'b.difficulty')} = $1)
      ORDER BY random() LIMIT 1`,
     [difficulty]
   );
@@ -146,7 +147,7 @@ async function countByDifficulty(difficulty) {
     `SELECT count(*)::int AS n FROM entity_pairs ep
        JOIN entities a ON a.id = ep.entity_a_id
        JOIN entities b ON b.id = ep.entity_b_id
-      WHERE ep.is_active AND a.is_active AND b.is_active AND (a.difficulty = $1 OR b.difficulty = $1)`,
+      WHERE ep.is_active AND a.is_active AND b.is_active AND ${pairDifficulty('a.difficulty', 'b.difficulty')} = $1`,
     [difficulty]
   );
   return rows[0].n;

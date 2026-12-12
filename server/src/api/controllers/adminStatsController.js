@@ -3,6 +3,7 @@ const liveStats = require('../../admin/liveStats');
 const asyncHandler = require('../middlewares/asyncHandler');
 const { ValidationError } = require('../../shared/errors');
 const { asTrimmedString } = require('../validators/common');
+const { features, releaseMode } = require('../../config/features');
 
 const DEFAULT_DAYS = 30;
 const MAX_DAYS = 365;
@@ -54,8 +55,15 @@ const stats = asyncHandler(async (req, res) => {
 }, 'โหลดสถิติไม่สำเร็จ');
 
 // คลังเนื้อหาต่อโหมด/หมวด: whoami = entities เดี่ยว · blacksheep = คู่คำ · quiz = คำถาม (category เป็น null = ไม่มีหมวด)
+// + releaseMode · modes = ค่า `features` ตัวเดียวกับที่ server ใช้ตัดสิน (AS-1 · T-2413) ให้หน้าแอดมินแสดงป้าย "ปิดอยู่" จากค่านี้ ไม่เดาเอง · ไม่มีค่าลับ
+// blacksheep · quiz เปิดทั้งสองโหมดเสมอ · whoami ตาม GAME_MODE_WHOAMI (RM-18) · headsup (RM-19) · ฟิลด์เดิม (whoami · blacksheep · quiz) ไม่เปลี่ยน
 const contentSummary = asyncHandler(async (req, res) => {
-  res.json(await statsRepository.contentSummary());
+  const summary = await statsRepository.contentSummary();
+  res.json({
+    ...summary,
+    releaseMode,
+    modes: { blacksheep: true, quiz: true, whoami: features.whoami, headsup: features.headsup },
+  });
 }, 'โหลดสรุปเนื้อหาไม่สำเร็จ');
 
 module.exports = { stats, contentSummary };

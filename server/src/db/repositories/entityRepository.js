@@ -1,11 +1,14 @@
 const { query, withTransaction } = require('../pool');
 const { filterBuilder } = require('../like');
 const { ConflictError } = require('../../shared/errors');
+const { readDifficulty } = require('../entityDifficulty');
 
 // หมายเหตุ: repository คืนค่าเป็น row ตามชื่อคอลัมน์จริง (snake_case)
 // ชั้นบนเป็นคนแปลงให้เป็นรูปแบบที่ client ใช้ (ดู realtime/payloads.js)
 
-const COLUMNS = 'e.id, e.entity_type, e.name_en, e.name_th, e.category, e.difficulty, e.is_active';
+// difficulty ที่ส่งออกผ่าน readDifficulty เสมอ (§2.16 · R-26: ไม่มี response ใดของคลังคำที่มี 'กลาง')
+const COLUMNS = `e.id, e.entity_type, e.name_en, e.name_th, e.category, ${readDifficulty('e.difficulty')} AS difficulty, e.is_active`;
+const RETURNING = `id, entity_type, name_en, name_th, category, ${readDifficulty('difficulty')} AS difficulty, is_active`;
 
 /** @param {{ q?: string, entityType?: string, category?: string, difficulty?: string, active?: boolean }} [filters] */
 function listFilter({ q, entityType, category, difficulty, active } = {}) {
@@ -13,7 +16,7 @@ function listFilter({ q, entityType, category, difficulty, active } = {}) {
   f.search(q, ['e.name_en', 'e.name_th', 'e.category']);
   if (entityType) f.add(entityType, 'e.entity_type = $?');
   if (category) f.add(category, 'e.category = $?');
-  if (difficulty) f.add(difficulty, 'e.difficulty = $?');
+  if (difficulty) f.add(difficulty, `${readDifficulty('e.difficulty')} = $?`);
   if (active !== undefined) f.add(active, 'e.is_active = $?');
   return f;
 }
@@ -46,18 +49,18 @@ async function categories() {
 }
 
 // สุ่ม entity มา count ตัวสำหรับโหมด whoami (ไม่ต้อง join entity_pairs เพราะแค่ต้องการ "ตัวตน" เดี่ยวๆ ให้แต่ละคน)
-// difficulty = null → ทุกชั้น (ระดับมาตรฐาน) · 'ยาก' → โหมด hard (game/hardMode.js)
+// difficulty = null → ทุกชั้น (ระดับมาตรฐาน) · 'ยาก' → โหมด hard (game/hardMode.js) รวมแถวที่ฐานเก็บเป็น 'กลาง' (§2.16)
 async function findRandomMany(count, difficulty = null) {
   const { rows } = await query(
-    `SELECT id, entity_type, name_en, name_th, category, difficulty
-     FROM entities WHERE is_active AND ($2::text IS NULL OR difficulty = $2) ORDER BY random() LIMIT $1`,
+    `SELECT id, entity_type, name_en, name_th, category, ${readDifficulty('difficulty')} AS difficulty
+     FROM entities WHERE is_active AND ($2::text IS NULL OR ${readDifficulty('difficulty')} = $2) ORDER BY random() LIMIT $1`,
     [count, difficulty]
   );
   return rows;
 }
 
 async function countByDifficulty(difficulty) {
-  const { rows } = await query('SELECT count(*)::int AS n FROM entities WHERE is_active AND difficulty = $1', [difficulty]);
+  const { rows } = await query(`SELECT count(*)::int AS n FROM entities WHERE is_active AND ${readDifficulty('difficulty')} = $1`, [difficulty]);
   return rows[0].n;
 }
 
@@ -87,7 +90,7 @@ async function insertRow(client, { entityType, nameEn, nameTh, category, difficu
   const { rows } = await client.query(
     `INSERT INTO entities (entity_type, name_en, name_th, category, difficulty)
      VALUES ($1, $2, $3, $4, $5)
-     RETURNING id, entity_type, name_en, name_th, category, difficulty, is_active`,
+     RETURNING ${RETURNING}`,
     [entityType, nameEn, nameTh, category, difficulty]
   );
   return rows[0];
@@ -144,7 +147,7 @@ async function update(id, data) {
     const { rows } = await client.query(
       `UPDATE entities SET entity_type = $2, name_en = $3, name_th = $4, category = $5, difficulty = $6, is_active = $7
         WHERE id = $1
-        RETURNING id, entity_type, name_en, name_th, category, difficulty, is_active`,
+        RETURNING ${RETURNING}`,
       [id, data.entityType, data.nameEn, data.nameTh, data.category, data.difficulty, data.isActive ?? current[0].is_active]
     );
     return rows[0];

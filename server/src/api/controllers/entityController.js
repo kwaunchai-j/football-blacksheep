@@ -1,7 +1,7 @@
 const entityRepository = require('../../db/repositories/entityRepository');
 const asyncHandler = require('../middlewares/asyncHandler');
 const { NotFoundError } = require('../../shared/errors');
-const { ENTITY_TYPES, DIFFICULTIES } = require('../../db/enums');
+const { ENTITY_TYPES, ENTITY_DIFFICULTIES } = require('../../db/enums');
 const { parseEntityBody, parseEntityUpdateBody, parseEntityBulkBody, parseEntityListQuery } = require('../validators/entityValidator');
 const { parsePositiveId } = require('../validators/common');
 
@@ -15,7 +15,7 @@ const list = asyncHandler(async (req, res) => {
 
 // ค่าสำหรับ dropdown ตัวกรอง/ฟอร์ม
 const meta = asyncHandler(async (req, res) => {
-  res.json({ entityTypes: ENTITY_TYPES, difficulties: DIFFICULTIES, categories: await entityRepository.categories() });
+  res.json({ entityTypes: ENTITY_TYPES, difficulties: ENTITY_DIFFICULTIES, categories: await entityRepository.categories() });
 }, 'ไม่สามารถโหลดรายการหมวดได้');
 
 const create = asyncHandler(async (req, res) => {

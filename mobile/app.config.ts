@@ -8,12 +8,10 @@ export type AppEnv = 'development' | 'preview' | 'production';
 
 export const APP_ENVS: readonly AppEnv[] = ['development', 'preview', 'production'];
 
-// ===== ค่าตัวอย่างที่ผู้ใช้ต้องเติมเอง — ห้ามแต่งค่าจริงแทน =====
-// bundle id / package name ต้องตรงกับที่ลงทะเบียนกับ App Store Connect / Google Play และ APPLE_BUNDLE_ID ฝั่ง server (MA-7 · MA-8)
-export const PLACEHOLDER_IOS_BUNDLE_ID = 'REPLACE-ME.ios.bundle-identifier';
-export const PLACEHOLDER_ANDROID_PACKAGE = 'replace_me.android.package';
-const IOS_BUNDLE_IDENTIFIER: string = PLACEHOLDER_IOS_BUNDLE_ID;
-const ANDROID_PACKAGE: string = PLACEHOLDER_ANDROID_PACKAGE;
+// ===== bundle id / package name — ผู้ใช้เลือก com.futdiva.app ทั้งสองแพลตฟอร์ม (2026-12-12) =====
+// ต้องตรงกับที่ลงทะเบียนกับ App Store Connect / Google Play และ APPLE_BUNDLE_ID ฝั่ง server (MA-7 · MA-8)
+export const IOS_BUNDLE_IDENTIFIER = 'com.futdiva.app';
+export const ANDROID_PACKAGE = 'com.futdiva.app';
 
 // URL ตัวอย่างต่อ profile (ใช้เมื่อไม่มี API_BASE_URL ใน environment) — host ของ production ยังไม่ได้เลือก (UQ-13 · T-2302)
 // development: เครื่องจริงต้องใช้ IP ใน LAN ของเครื่อง dev หรือ tunnel — ห้าม localhost (MA-3)
@@ -130,23 +128,27 @@ const APP_NAME: Record<AppEnv, string> = {
   production: 'FUTDiva',
 };
 
-// สีพื้นหลังหลักของธีมมืด — ค่าเดียวกับ BG_BASE ใน client/src/theme.js และ src/theme.ts
-const BG_BASE = '#17181c';
+// ไฟล์ฟอนต์ที่ฝังตอน build ด้วย config plugin `expo-font` (MA-17 · UX-22) — ชื่อ family ใน src/theme.ts `fonts` = ชื่อไฟล์ (เทสต์ theme-config เทียบให้ตรงกัน)
+// config นี้โหลด `./src/...` ไม่ได้ (Expo อ่านไฟล์นี้ตามลำพัง) จึงประกาศรายการไว้ที่นี่
+export const FONT_FILES: readonly string[] = [
+  './assets/fonts/ChakraPetch-SemiBold.ttf',
+  './assets/fonts/ChakraPetch-Bold.ttf',
+  './assets/fonts/BaiJamjuree-Regular.ttf',
+  './assets/fonts/BaiJamjuree-Medium.ttf',
+  './assets/fonts/BaiJamjuree-SemiBold.ttf',
+];
+
+
+// สีพื้นของ native root/splash/ไอคอน adaptive ก่อน JS ทำงาน — ใช้พื้นของธีม dark (src/theme.ts `dark.bg`) · ตอนแอปรันจริง ThemeProvider ตั้งพื้นตามธีมที่ใช้ (expo-system-ui)
+// ไฟล์นี้อ่านตอน build (อยู่นอก bundle ของแอป) จึงเก็บสำเนาค่าเดียวกัน — เทสต์ theme-config เทียบสองที่ให้ตรงกัน
+export const NATIVE_BG = '#06090F';
+// splash ธีมสว่าง (src/theme.ts `light.bg`) — splash ตามธีมของเครื่อง (ตัวเลือกธีมในแอปยังไม่ทำงานตอน splash) · เทสต์ brand-assets เทียบกับ theme.ts
+export const SPLASH_LIGHT_BG = '#FFFFFF';
 
 export default ({ config }: ConfigContext): ExpoConfig => {
   const { appEnv, apiBaseUrl, warnings } = resolveEnv(process.env);
   for (const w of warnings) console.warn(`[app.config] ${w}`);
 
-  const idsArePlaceholders =
-    IOS_BUNDLE_IDENTIFIER === PLACEHOLDER_IOS_BUNDLE_ID || ANDROID_PACKAGE === PLACEHOLDER_ANDROID_PACKAGE;
-  if (idsArePlaceholders) {
-    if (appEnv === 'production') {
-      throw new Error(
-        'profile production ต้องมี ios.bundleIdentifier และ android.package จริง — ยังเป็นค่าตัวอย่างใน app.config.ts (ผู้ใช้เป็นผู้กำหนด)',
-      );
-    }
-    console.warn('[app.config] ios.bundleIdentifier / android.package ยังเป็นค่าตัวอย่าง — build บนเครื่องจริงต้องเติมก่อน');
-  }
   const google = resolveGoogle(process.env, appEnv);
   for (const w of google.warnings) console.warn(`[app.config] ${w}`);
 
@@ -155,11 +157,13 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     name: APP_NAME[appEnv],
     slug: 'futdiva',
     version: '1.0.0',
-    orientation: 'portrait',
+    // RM-19 3.6: จอเล่น Heads Up เป็นแนวนอน — config ต้องไม่ล็อกแนวตั้งทั้งแอป (ล็อกแล้ว iOS/Android หมุนไม่ได้เลย) · ทั้งแอปล็อกแนวตั้งตอนเปิดแทน
+    // (iOS: ปลั๊กอิน expo-screen-orientation `initialOrientation` · ทุกแพลตฟอร์ม: `lockAsync` ใน app/_layout.tsx) แล้วปลดแนวนอนเฉพาะจอ Heads Up · ต้อง build dev client ใหม่
+    orientation: 'default',
     icon: './assets/icon.png',
-    // client/ เป็นธีมมืด (client/src/theme.js "มืด นุ่มตา") → แอปเป็นมืดตลอด ไม่ตามระบบ
-    userInterfaceStyle: 'dark',
-    backgroundColor: BG_BASE,
+    // MA-17: ธีมตามเครื่อง (ผู้ใช้ตั้งทับได้ในโปรไฟล์) — 'automatic' ให้ useColorScheme ของ RN รายงานค่าเครื่องและเปลี่ยนตามขณะเปิดแอป
+    userInterfaceStyle: 'automatic',
+    backgroundColor: NATIVE_BG,
     // scheme ของ deep link ที่ expo-router ต้องมี — ผู้ใช้ยืนยัน 2026-11-27 (#54): futdiva
     scheme: 'futdiva',
     ios: {
@@ -171,7 +175,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     android: {
       package: ANDROID_PACKAGE,
       adaptiveIcon: {
-        backgroundColor: BG_BASE,
+        backgroundColor: NATIVE_BG,
         foregroundImage: './assets/android-icon-foreground.png',
         backgroundImage: './assets/android-icon-background.png',
         monochromeImage: './assets/android-icon-monochrome.png',
@@ -183,6 +187,23 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       'expo-router',
       'expo-status-bar',
       'expo-apple-authentication',
+      // Heads Up (RM-19 · MA-12 รับรอง 2026-12-07): ตรวจการเอียงด้วย DeviceMotion (iOS ต้องมีคำอธิบายสิทธิ์ motion) · เปิดแอปแนวตั้งแล้วปลดแนวนอนเฉพาะจอเล่น · ต้อง build dev client ใหม่
+      ['expo-sensors', { motionPermission: 'ใช้ตรวจการก้มและเงยเครื่องในเกมทายนักเตะบนหัว' }],
+      ['expo-screen-orientation', { initialOrientation: 'PORTRAIT' }],
+      // ฝังฟอนต์ตอน build (MA-17 · UX-22) — Chakra Petch + Bai Jamjuree (SIL OFL) ไม่ดึงจากเน็ต · ต้อง build dev client ใหม่
+      ['expo-font', { fonts: [...FONT_FILES] }],
+      // splash (T-2803 · MA-17): โลโก้ C ค้างจน JS บูตเสร็จ (src/splash.ts) แล้วต่อด้วย BootOverlay · ไฟล์ภาพสร้างจาก assets/brand/export-brand.mjs
+      // รูปธีมสว่างเป็น image (พื้นขาว) · รูปธีมมืดเป็น dark.image (พื้น NATIVE_BG) · ต้อง build dev client ใหม่
+      [
+        'expo-splash-screen',
+        {
+          backgroundColor: SPLASH_LIGHT_BG,
+          image: './assets/splash-icon.png',
+          imageWidth: 300,
+          resizeMode: 'contain',
+          dark: { backgroundColor: NATIVE_BG, image: './assets/splash-icon-dark.png' },
+        },
+      ],
       // ปลั๊กอิน Google (ไม่ใช้ Firebase) ต้องมี iosUrlScheme — ใส่เฉพาะเมื่อผู้ใช้ให้ GOOGLE_IOS_CLIENT_ID แล้ว
       ...(google.iosUrlScheme ? [['@react-native-google-signin/google-signin', { iosUrlScheme: google.iosUrlScheme }] as [string, object]] : []),
     ],

@@ -4,7 +4,21 @@
 // code ที่ไม่รู้จัก (แถวใหม่ที่ยังไม่มีสูตรและยังไม่มีรูป) → ไม่วาดกรอบ ไม่ใช่พัง · อวาตาร์ยังแสดงปกติ
 //
 // ที่นี่เป็น "หน้าตา" เท่านั้น — กรอบไหนใส่ได้/ซื้อได้/ราคาเท่าไรตัดสินที่ server (MA-13)
-import { ACCENT, BG_BASE, HIGHLIGHT, INFO, INK, PLUM, SUCCESS } from '../theme';
+
+// สีของกรอบรูป **ไม่ขึ้นกับธีม** (MA-17 · brief: "สีเดิมดีแล้ว") — ค่าเหมือนกันทั้ง dark และ light จึงเป็นค่าคงที่ของไฟล์นี้ ไม่ผ่าน useTheme()
+// ไฟล์นี้ (กับ theme.ts) เป็นที่เดียวนอก token ที่ยกเว้นเทสต์ห้ามสีตรง — ค่าเดียวกับที่ใช้ก่อน redesign
+const ACCENT = '#d9714a'; // ส้มดินเผา
+const SUCCESS = '#7fae78'; // เขียวมะกอก
+const HIGHLIGHT = '#d6a44a'; // เหลืองมัสตาร์ด
+const INFO = '#6fa3bd'; // ฟ้าหม่น
+const PLUM = '#b085a0'; // ม่วงพลัม
+const INK = '#e9eaee'; // ขาวนวล (แถบขาวของกรอบ beta)
+/** พื้นมืดที่ใช้ตัดขอบนอกกรอบและขอบป้าย — ตายตัวทั้งสองธีม */
+export const FRAME_BASE = '#17181c';
+/** พื้นป้ายตัวหนังสือบนกรอบ (แบบ B) */
+export const FRAME_BADGE_BG = INK;
+/** ตัวหนังสือบนป้ายกรอบ */
+export const FRAME_BADGE_TEXT = '#17181c';
 
 export type FrameSpec =
   | { kind: 'ring'; color: string; glowColor: null }
@@ -93,6 +107,6 @@ export function frameRing(code: string | null | undefined, size: number): FrameR
     glowColor: spec.glowColor,
     glowRadius: width * 3,
     glowOpacity: 0x55 / 0xff, // เทียบเท่า `${glowColor}55` ของ CSS เดิม
-    borderColor: BG_BASE,
+    borderColor: FRAME_BASE,
   };
 }

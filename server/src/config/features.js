@@ -16,10 +16,11 @@ const FEATURES_BY_MODE = {
     queueFee: false, // คิวมาตรฐานฟรี
     guestUpgrade: false,
     seasonFrames: false,
-    headsup: false,
+    headsup: true, // เกมทายนักเตะบนหัว เปิดใน beta เฉพาะหมวดฟรี (RM-19 · หมวดที่ต้องซื้อถูกกรองที่ headsupRepository เมื่อ shop ปิด)
     betaFrame: true, // แจกกรอบ beta (source='event' · RM-17)
     leaderboard: false, // ตารางคะแนน · การปิดฤดูกาล
     seasonStats: false, // ไม่บันทึก season_game_results / player_season_stats
+    whoami: false, // โหมด "ฉันคือใคร" — ค่าของ GAME_MODE_WHOAMI=auto · on/off ทับได้ (RM-18)
   },
   full: {
     economy: true,
@@ -34,9 +35,21 @@ const FEATURES_BY_MODE = {
     betaFrame: false, // คนใหม่ไม่ได้กรอบ beta หลังสลับเป็น full (Q-27) · แถวที่ได้ไปแล้วยังอยู่
     leaderboard: true,
     seasonStats: true,
+    whoami: true,
   },
 };
 
-const features = Object.freeze({ ...FEATURES_BY_MODE[env.releaseMode] });
+// RM-18: `whoami` เป็นข้อยกเว้นข้อเดียวของ "โหมดเป็นเพดาน" — GAME_MODE_WHOAMI=on/off ทับค่าของโหมดได้ทั้ง beta และ full
+// (ไม่เกี่ยวกับเงิน/เหรียญ จึงไม่มีทิศทาง "ปลอดภัยกว่า" ที่ต้องบังคับ) · auto = ใช้ค่าตามโหมดในตารางข้างบน
+const resolved = { ...FEATURES_BY_MODE[env.releaseMode] };
+if (env.gameModeWhoami === 'on') resolved.whoami = true;
+else if (env.gameModeWhoami === 'off') resolved.whoami = false;
+
+// ค่าตั้งผิด: คิวจับคู่ตั้งโหมด whoami ทั้งที่โหมดปิด → ไม่บูต (RM-18) · ตรวจตอนโหลดเหมือน RELEASE_MODE
+if (env.matchmaking.mode === 'whoami' && !resolved.whoami) {
+  throw new Error('MATCH_MODE=whoami แต่โหมด "ฉันคือใคร" ปิดอยู่ (features.whoami = false) — ตั้ง GAME_MODE_WHOAMI=on หรือเปลี่ยน MATCH_MODE (RM-18)');
+}
+
+const features = Object.freeze(resolved);
 
 module.exports = { features, releaseMode: env.releaseMode, FEATURES_BY_MODE };

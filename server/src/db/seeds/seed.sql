@@ -1,10 +1,10 @@
 -- entities: นักเตะ
 INSERT INTO entities (entity_type, name_en, name_th, category, difficulty) VALUES
-('player', 'Pelé', 'เปเล่', 'นักเตะตำนาน', 'กลาง'),
+('player', 'Pelé', 'เปเล่', 'นักเตะตำนาน', 'ยาก'),
 ('player', 'Diego Maradona', 'มาราโดน่า', 'นักเตะตำนาน', 'ง่าย'),
 ('player', 'Johan Cruyff', 'โยฮัน ครัฟฟ์', 'นักเตะตำนาน', 'ยาก'),
 ('player', 'Franz Beckenbauer', 'ฟรานซ์ เบ็คเค่นบาวเออร์', 'นักเตะตำนาน', 'ยาก'),
-('player', 'Ronaldo Nazário', 'โรนัลโด้ (บราซิล)', 'นักเตะตำนาน', 'กลาง'),
+('player', 'Ronaldo Nazário', 'โรนัลโด้ (บราซิล)', 'นักเตะตำนาน', 'ยาก'),
 ('player', 'Romário', 'โรมาริโอ', 'นักเตะตำนาน', 'ยาก'),
 ('player', 'Patrick Vieira', 'ปาทริค วิเอร่า', 'นักเตะตำนาน', 'ยาก'),
 ('player', 'Ronaldinho', 'รอนัลดินโญ่', 'นักเตะตำนาน', 'ง่าย'),
@@ -13,15 +13,15 @@ INSERT INTO entities (entity_type, name_en, name_th, category, difficulty) VALUE
 ('player', 'Kylian Mbappé', 'คีลิยัน เอ็มบัปเป้', 'นักเตะยุคปัจจุบัน', 'ง่าย'),
 ('player', 'Erling Haaland', 'เออร์ลิ่ง ฮาลันด์', 'นักเตะยุคปัจจุบัน', 'ง่าย'),
 ('player', 'Neymar', 'เนย์มาร์', 'นักเตะยุคปัจจุบัน', 'ง่าย'),
-('player', 'Mohamed Salah', 'โมฮาเหม็ด ซาลาห์', 'นักเตะยุคปัจจุบัน', 'กลาง'),
-('player', 'Kevin De Bruyne', 'เควิน เดอ บรอยน์', 'นักเตะยุคปัจจุบัน', 'กลาง'),
-('player', 'Luka Modrić', 'ลูก้า โมดริช', 'นักเตะยุคปัจจุบัน', 'กลาง'),
-('player', 'Harry Kane', 'แฮร์รี่ เคน', 'นักเตะยุคปัจจุบัน', 'กลาง'),
-('player', 'Sadio Mané', 'ซาดิโอ มาเน', 'นักเตะยุคปัจจุบัน', 'กลาง'),
-('player', 'Luis Suárez', 'หลุยส์ ซัวเรซ', 'นักเตะยุคปัจจุบัน', 'กลาง'),
+('player', 'Mohamed Salah', 'โมฮาเหม็ด ซาลาห์', 'นักเตะยุคปัจจุบัน', 'ยาก'),
+('player', 'Kevin De Bruyne', 'เควิน เดอ บรอยน์', 'นักเตะยุคปัจจุบัน', 'ยาก'),
+('player', 'Luka Modrić', 'ลูก้า โมดริช', 'นักเตะยุคปัจจุบัน', 'ยาก'),
+('player', 'Harry Kane', 'แฮร์รี่ เคน', 'นักเตะยุคปัจจุบัน', 'ยาก'),
+('player', 'Sadio Mané', 'ซาดิโอ มาเน', 'นักเตะยุคปัจจุบัน', 'ยาก'),
+('player', 'Luis Suárez', 'หลุยส์ ซัวเรซ', 'นักเตะยุคปัจจุบัน', 'ยาก'),
 ('player', 'Ousmane Dembélé', 'อุสมาน เดมเบเล่', 'นักเตะยุคปัจจุบัน', 'ยาก'),
-('player', 'Theerathon Bunmathan', 'ธีราทร บุญมาทัน', 'นักเตะไทย', 'กลาง'),
-('player', 'Supachok Sarachat', 'สุภโชค สารชาติ', 'นักเตะไทย', 'กลาง');
+('player', 'Theerathon Bunmathan', 'ธีราทร บุญมาทัน', 'นักเตะไทย', 'ยาก'),
+('player', 'Supachok Sarachat', 'สุภโชค สารชาติ', 'นักเตะไทย', 'ยาก');
 
 -- entities: สโมสร
 INSERT INTO entities (entity_type, name_en, name_th, category, difficulty) VALUES
@@ -32,13 +32,13 @@ INSERT INTO entities (entity_type, name_en, name_th, category, difficulty) VALUE
 ('club', 'Manchester City', 'แมนเชสเตอร์ ซิตี้', 'สโมสรดัง', 'ง่าย'),
 ('club', 'Chelsea', 'เชลซี', 'สโมสรดัง', 'ง่าย'),
 ('club', 'Bayern Munich', 'บาเยิร์น มิวนิค', 'สโมสรดัง', 'ง่าย'),
-('club', 'Borussia Dortmund', 'โบรุสเซีย ดอร์ทมุนด์', 'สโมสรดัง', 'กลาง'),
-('club', 'Juventus', 'ยูเวนตุส', 'สโมสรดัง', 'กลาง'),
-('club', 'AC Milan', 'เอซี มิลาน', 'สโมสรดัง', 'กลาง'),
+('club', 'Borussia Dortmund', 'โบรุสเซีย ดอร์ทมุนด์', 'สโมสรดัง', 'ยาก'),
+('club', 'Juventus', 'ยูเวนตุส', 'สโมสรดัง', 'ยาก'),
+('club', 'AC Milan', 'เอซี มิลาน', 'สโมสรดัง', 'ยาก'),
 ('club', 'Paris Saint-Germain', 'ปารีส แซงต์ แชร์กแมง', 'สโมสรดัง', 'ง่าย'),
-('club', 'Inter Milan', 'อินเตอร์ มิลาน', 'สโมสรดัง', 'กลาง'),
+('club', 'Inter Milan', 'อินเตอร์ มิลาน', 'สโมสรดัง', 'ยาก'),
 ('club', 'Arsenal', 'อาร์เซนอล', 'สโมสรดัง', 'ง่าย'),
-('club', 'Tottenham Hotspur', 'ท็อตแนม ฮอตสเปอร์', 'สโมสรดัง', 'กลาง');
+('club', 'Tottenham Hotspur', 'ท็อตแนม ฮอตสเปอร์', 'สโมสรดัง', 'ยาก');
 
 -- entities: ทีมชาติ
 INSERT INTO entities (entity_type, name_en, name_th, category, difficulty) VALUES
@@ -56,36 +56,36 @@ INSERT INTO entities (entity_type, name_en, name_th, category, difficulty) VALUE
 -- entities: ทัวร์นาเมนต์
 INSERT INTO entities (entity_type, name_en, name_th, category, difficulty) VALUES
 ('tournament', 'FIFA World Cup', 'ฟุตบอลโลก', 'ทัวร์นาเมนต์', 'ง่าย'),
-('tournament', 'UEFA European Championship', 'ฟุตบอลชิงแชมป์แห่งชาติยุโรป', 'ทัวร์นาเมนต์', 'กลาง'),
+('tournament', 'UEFA European Championship', 'ฟุตบอลชิงแชมป์แห่งชาติยุโรป', 'ทัวร์นาเมนต์', 'ยาก'),
 ('tournament', 'UEFA Champions League', 'ยูฟ่าแชมเปียนส์ลีก', 'ทัวร์นาเมนต์', 'ง่าย'),
-('tournament', 'UEFA Europa League', 'ยูฟ่ายูโรปาลีก', 'ทัวร์นาเมนต์', 'กลาง'),
-('tournament', 'Copa América', 'โคปาอเมริกา', 'ทัวร์นาเมนต์', 'กลาง'),
+('tournament', 'UEFA Europa League', 'ยูฟ่ายูโรปาลีก', 'ทัวร์นาเมนต์', 'ยาก'),
+('tournament', 'Copa América', 'โคปาอเมริกา', 'ทัวร์นาเมนต์', 'ยาก'),
 ('tournament', 'Africa Cup of Nations', 'แอฟริกัน คัพ ออฟ เนชันส์', 'ทัวร์นาเมนต์', 'ยาก'),
 ('tournament', 'Premier League', 'พรีเมียร์ลีก', 'ทัวร์นาเมนต์', 'ง่าย'),
-('tournament', 'La Liga', 'ลาลีกา', 'ทัวร์นาเมนต์', 'กลาง');
+('tournament', 'La Liga', 'ลาลีกา', 'ทัวร์นาเมนต์', 'ยาก');
 
 -- entities: สนามฟุตบอล
 INSERT INTO entities (entity_type, name_en, name_th, category, difficulty) VALUES
-('stadium', 'Wembley Stadium', 'สนามเวมบลีย์', 'สนามฟุตบอล', 'กลาง'),
-('stadium', 'Santiago Bernabéu Stadium', 'สนามซานติอาโก เบร์นาเบว', 'สนามฟุตบอล', 'กลาง'),
-('stadium', 'Old Trafford', 'สนามโอลด์แทรฟฟอร์ด', 'สนามฟุตบอล', 'กลาง'),
-('stadium', 'Anfield', 'สนามแอนฟิลด์', 'สนามฟุตบอล', 'กลาง'),
-('stadium', 'Camp Nou', 'สนามคัมป์ นู', 'สนามฟุตบอล', 'กลาง'),
-('stadium', 'San Siro', 'สนามซาน ซีโร่', 'สนามฟุตบอล', 'กลาง');
+('stadium', 'Wembley Stadium', 'สนามเวมบลีย์', 'สนามฟุตบอล', 'ยาก'),
+('stadium', 'Santiago Bernabéu Stadium', 'สนามซานติอาโก เบร์นาเบว', 'สนามฟุตบอล', 'ยาก'),
+('stadium', 'Old Trafford', 'สนามโอลด์แทรฟฟอร์ด', 'สนามฟุตบอล', 'ยาก'),
+('stadium', 'Anfield', 'สนามแอนฟิลด์', 'สนามฟุตบอล', 'ยาก'),
+('stadium', 'Camp Nou', 'สนามคัมป์ นู', 'สนามฟุตบอล', 'ยาก'),
+('stadium', 'San Siro', 'สนามซาน ซีโร่', 'สนามฟุตบอล', 'ยาก');
 
 -- entities: โค้ชชื่อดัง
 INSERT INTO entities (entity_type, name_en, name_th, category, difficulty) VALUES
 ('coach', 'Pep Guardiola', 'เป๊ป กวาร์ดิโอลา', 'โค้ชชื่อดัง', 'ง่าย'),
 ('coach', 'Jürgen Klopp', 'เยือร์เก้น คล็อปป์', 'โค้ชชื่อดัง', 'ง่าย'),
 ('coach', 'José Mourinho', 'โชเซ่ มูรินโญ่', 'โค้ชชื่อดัง', 'ง่าย'),
-('coach', 'Carlo Ancelotti', 'คาร์โล อันเชล็อตติ', 'โค้ชชื่อดัง', 'กลาง');
+('coach', 'Carlo Ancelotti', 'คาร์โล อันเชล็อตติ', 'โค้ชชื่อดัง', 'ยาก');
 
 -- entities: ตำแหน่งในสนาม
 INSERT INTO entities (entity_type, name_en, name_th, category, difficulty) VALUES
 ('position', 'Forward', 'กองหน้า', 'ตำแหน่งในสนาม', 'ง่าย'),
 ('position', 'Winger', 'ปีก', 'ตำแหน่งในสนาม', 'ง่าย'),
 ('position', 'Defender', 'กองหลัง', 'ตำแหน่งในสนาม', 'ง่าย'),
-('position', 'Defensive Midfielder', 'มิดฟิลด์ตัวรับ', 'ตำแหน่งในสนาม', 'กลาง');
+('position', 'Defensive Midfielder', 'มิดฟิลด์ตัวรับ', 'ตำแหน่งในสนาม', 'ยาก');
 
 -- entities: กติกา
 INSERT INTO entities (entity_type, name_en, name_th, category, difficulty) VALUES
@@ -93,7 +93,7 @@ INSERT INTO entities (entity_type, name_en, name_th, category, difficulty) VALUE
 ('rule', 'Red Card', 'ใบแดง', 'กติกา', 'ง่าย'),
 ('rule', 'Penalty Kick', 'ลูกโทษ', 'กติกา', 'ง่าย'),
 ('rule', 'Free Kick', 'ฟรีคิก', 'กติกา', 'ง่าย'),
-('rule', 'Offside', 'ล้ำหน้า', 'กติกา', 'กลาง'),
+('rule', 'Offside', 'ล้ำหน้า', 'กติกา', 'ยาก'),
 ('rule', 'Handball', 'แฮนด์บอล', 'กติกา', 'ง่าย');
 
 -- entity_pairs: จับคู่ตาม name_en เพื่อไม่ต้อง hardcode id

@@ -1,4 +1,5 @@
 const { query } = require('../pool');
+const { readDifficulty } = require('../entityDifficulty');
 
 // ตัวเลขสำหรับ dashboard แอดมิน — อ่านจากตารางที่ beta เขียนอยู่จริงเท่านั้น (users · games · game_rounds) · ไม่มีการเขียน
 // วัน = วันปฏิทิน Asia/Bangkok (เหมือน CF-5) · ช่วงวันที่ไม่มีข้อมูลได้ 0 (ไม่ใช่หายไปจากกราฟ)
@@ -34,7 +35,7 @@ async function newAccountsPerDay(days) {
   return rows;
 }
 
-// เกมต่อวัน: games ถูกเขียนตอนเริ่มเกมทุกโหมด (blacksheep · quiz · whoami) ทั้ง beta และ full · ตารางไม่มีคอลัมน์โหมด/จำนวนผู้เล่น
+// เกมต่อวัน: games ถูกเขียนตอนเริ่มเกมทุกโหมด (blacksheep · quiz · whoami) ทั้ง beta และ full · **Heads Up ไม่นับ** (เครื่องเดียว ไม่มีห้อง ไม่มีแถว games — RM-19 ข้อ 4) · ตารางไม่มีคอลัมน์โหมด/จำนวนผู้เล่น
 // จึงแยกตามโหมดหรือนับคนเล่นต่อเกมไม่ได้ · rooms = จำนวนรหัสห้องที่เริ่มเกมอย่างน้อยหนึ่งครั้งในวันนั้น (ห้องเดียวเล่นหลายเกมได้)
 async function gamesPerDay(days) {
   const { rows } = await query(
@@ -61,8 +62,9 @@ async function gameTotals() {
 async function contentSummary() {
   const [whoami, blacksheep, quiz] = await Promise.all([
     query(
-      `SELECT entity_type AS "entityType", category, difficulty, count(*)::int AS total, (count(*) FILTER (WHERE is_active))::int AS active
-         FROM entities GROUP BY entity_type, category, difficulty ORDER BY entity_type, category NULLS LAST, difficulty`
+      // แถว 'กลาง' ออกเป็น 'ยาก' และรวมกับแถว 'ยาก' เป็นกลุ่มเดียว (§2.16 · R-26) — GROUP BY ด้วยนิพจน์เดียวกัน ไม่ใช่ชื่อ alias (alias ชนกับคอลัมน์ดิบ)
+      `SELECT entity_type AS "entityType", category, ${readDifficulty('difficulty')} AS difficulty, count(*)::int AS total, (count(*) FILTER (WHERE is_active))::int AS active
+         FROM entities GROUP BY entity_type, category, ${readDifficulty('difficulty')} ORDER BY entity_type, category NULLS LAST, difficulty`
     ),
     query(
       `SELECT a.entity_type AS "entityType", a.category, count(*)::int AS total,

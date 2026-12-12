@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ACCENT, BG_BASE, BORDER, INK, INK_MUTED, INK_SUBTLE, SURFACE, SURFACE_ALT } from '../theme';
+import { SHAPE, type Theme } from '../theme';
+import { useTheme, useThemedStyles } from '../useTheme';
 import Button from './Button';
 
 // เลือกตัวตนที่คิดว่าเป็นของตัวเอง (B-813 โหมดทาย: ค้นหา/เลือกตัวตน · ยกเลิก/ยืนยัน · ยืนยันปิดเมื่อยังไม่เลือก)
@@ -21,6 +22,8 @@ export default function GuessPicker({
   onConfirm: (id: Entity['id']) => void;
 }) {
   const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<Entity['id'] | null>(null);
 
@@ -48,7 +51,7 @@ export default function GuessPicker({
           testID="guess-search"
           accessibilityLabel="ค้นหาตัวตนที่คิดว่าใช่"
           placeholder="ค้นหา/เลือกตัวตนที่คิดว่าใช่"
-          placeholderTextColor={INK_SUBTLE}
+          placeholderTextColor={colors.muted}
           value={query}
           onChangeText={setQuery}
           style={styles.input}
@@ -64,7 +67,7 @@ export default function GuessPicker({
                 accessibilityRole="button"
                 accessibilityState={{ selected }}
                 onPress={() => setPicked(e.id)}
-                style={[styles.option, selected && { borderColor: ACCENT, backgroundColor: SURFACE_ALT }]}
+                style={[styles.option, selected && { borderColor: colors.primary, backgroundColor: colors.pitch }]}
               >
                 <Text style={styles.optionText}>{e.nameTh}</Text>
               </Pressable>
@@ -91,12 +94,13 @@ export default function GuessPicker({
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: BG_BASE, paddingHorizontal: 20, gap: 12 },
-  title: { color: ACCENT, fontSize: 18, fontWeight: '600' },
-  input: { minHeight: 48, borderRadius: 14, borderWidth: 1, borderColor: BORDER, backgroundColor: SURFACE, color: INK, paddingHorizontal: 14, fontSize: 16 },
-  empty: { color: INK_MUTED, fontSize: 14, textAlign: 'center', paddingVertical: 12 },
-  option: { minHeight: 52, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 14, backgroundColor: SURFACE, borderWidth: 2, borderColor: BORDER },
-  optionText: { color: INK, fontSize: 16 },
-  actions: { flexDirection: 'row', gap: 10 },
-});
+const makeStyles = ({ colors: c }: Theme) =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: c.bg, paddingHorizontal: 20, gap: 12 },
+    title: { color: c.primary, fontSize: 18, fontWeight: '600' },
+    input: { minHeight: 48, borderRadius: SHAPE.radius, borderWidth: 1.5, borderColor: c.edge, backgroundColor: c.bg, color: c.ink, paddingHorizontal: 14, fontSize: 16 },
+    empty: { color: c.muted, fontSize: 14, textAlign: 'center', paddingVertical: 12 },
+    option: { minHeight: 52, justifyContent: 'center', paddingHorizontal: 16, borderRadius: SHAPE.radius, backgroundColor: c.surface, borderWidth: 2, borderColor: c.line },
+    optionText: { color: c.ink, fontSize: 16 },
+    actions: { flexDirection: 'row', gap: 10 },
+  });

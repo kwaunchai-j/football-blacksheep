@@ -36,16 +36,18 @@ describe('<ClueScreen> (T-2101 · B-801…B-804)', () => {
 
   it('shows the category, round n/N, your own word, the turn order and the countdown', async () => {
     await mount(clueUi, [started({ isYourTurn: false, currentTurnId: 'P2', currentTurnNickname: 'guest101' })]);
-    expect(screen.getByText('รอบใบ้ · หมวด นักเตะ')).toBeTruthy();
-    expect(screen.getByTestId('clue-round')).toHaveTextContent('1 / 3', { exact: false });
+    expect(screen.getByText('หมวด นักเตะ')).toBeTruthy();
+    expect(screen.getByTestId('clue-round')).toHaveTextContent('ใบ้คำ · รอบ 1/3');
     expect(screen.getByTestId('your-word').props.children).toBe('เมสซี่');
     expect(screen.getByText('อย่าพูดคำนี้ตรงๆ · ถ้าคุณเป็นแกะดำ ให้ฟังคนอื่นแล้วเดาให้เนียน')).toBeTruthy();
     expect(screen.getByTestId('turn-order')).toBeTruthy();
     expect(screen.getByText('2. guest101').props.accessibilityState).toMatchObject({ selected: true });
     expect(screen.getByText('1. สมชาย').props.accessibilityState).toMatchObject({ selected: false });
-    const seconds = Number(screen.getByTestId('countdown-ring-seconds').props.children);
+    const seconds = Number(screen.getByTestId('countdown-timer-seconds').props.children);
     expect(seconds).toBeGreaterThanOrEqual(29);
     expect(seconds).toBeLessThanOrEqual(30);
+    // แถบเป็นของแถวใต้แถบบน (เต็มความกว้าง ตามร่าง UX-31) ส่วนกล่องตัวเลขอยู่ในแถบบน — ไม่ได้ซ้อนอยู่ในกล่องตัวเลข
+    expect(screen.getByTestId('countdown-timer-bar', { includeHiddenElements: true })).toBeTruthy();
   });
 
   it('lists clues as the server sent them (censored values stay censored), "(ข้ามตา)" for skips, and waits for the speaker', async () => {
@@ -129,7 +131,7 @@ describe('<VotingScreen> (T-2101 · B-805 · B-806)', () => {
     expect(screen.queryByTestId('vote-ME')).toBeNull();
     expect(screen.getByText('*** · ไมอามี')).toBeTruthy();
     expect(screen.getAllByText('—')).toHaveLength(1); // มานี ข้ามตา = ไม่มีคำใบ้
-    expect(screen.getByTestId('votes-in').props.children.join('')).toBe('โหวตแล้ว 0 จาก 3 คน');
+    expect(screen.getByTestId('votes-in')).toHaveTextContent('โหวตแล้ว 0 จาก 3 คน');
   });
 
   it('voting for a player sends the pid, locks every button, highlights the pick and waits', async () => {
@@ -144,7 +146,7 @@ describe('<VotingScreen> (T-2101 · B-805 · B-806)', () => {
     await fireEvent.press(screen.getByTestId('vote-P3'));
     expect(h.fake.count('submitVote')).toBe(1);
     await fire(h, 'voteProgress', { votesIn: 2, totalPlayers: 3 });
-    expect(screen.getByTestId('votes-in').props.children.join('')).toBe('โหวตแล้ว 2 จาก 3 คน');
+    expect(screen.getByTestId('votes-in')).toHaveTextContent('โหวตแล้ว 2 จาก 3 คน');
   });
 
   it('skipping the vote sends "skip" and relabels the button', async () => {
@@ -212,11 +214,11 @@ describe('<ResultScreen> (T-2101 · B-807 · B-808 · B-817)', () => {
     expect(screen.getAllByTestId('outcome-title').at(-1)?.props.children).toBe('แกะดำชนะ!');
   });
 
-  it('ready flow: button sends readyForNextRound once and turns into "รอผู้เล่นคนอื่น..."; the count and ring follow the server', async () => {
+  it('ready flow: button sends readyForNextRound once and turns into "รอผู้เล่นคนอื่น..."; the count and timer follow the server', async () => {
     const h = await mount(resultUi, [gameStartedFor(), result()]);
     expect(screen.getByTestId('ready-count').props.children.join('')).toBe('พร้อมแล้ว 0/3 คน');
-    expect(screen.getByTestId('ready-ring')).toBeTruthy();
-    const seconds = Number(screen.getByTestId('ready-ring-seconds').props.children);
+    expect(screen.getByTestId('ready-timer', { includeHiddenElements: true })).toBeTruthy();
+    const seconds = Number(screen.getByTestId('ready-timer-seconds').props.children);
     expect(seconds).toBeGreaterThanOrEqual(29);
     await fireEvent.press(screen.getByTestId('ready-button'));
     expect(h.fake.count('readyForNextRound')).toBe(1);
@@ -224,7 +226,7 @@ describe('<ResultScreen> (T-2101 · B-807 · B-808 · B-817)', () => {
     expect(screen.getByTestId('ready-button').props.accessibilityState).toMatchObject({ disabled: true });
     await fire(h, 'readyProgress', { readyCount: 3, totalPlayers: 3 });
     expect(screen.getByTestId('ready-count').props.children.join('')).toBe('พร้อมแล้ว 3/3 คน');
-    expect(screen.queryByTestId('ready-ring')).toBeNull(); // ครบแล้ว = ซ่อนวง
+    expect(screen.queryByTestId('ready-timer', { includeHiddenElements: true })).toBeNull(); // ครบแล้ว = ซ่อนตัวจับเวลา
   });
 
   it('host can end the game back to the lobby only after a confirm; a non-host has no such button', async () => {
@@ -252,7 +254,7 @@ describe('<ResultScreen> (T-2101 · B-807 · B-808 · B-817)', () => {
     const h = await mount(resultUi, []);
     const { readyTimeoutMs: _t, ...bare } = roundResultPayload();
     await fire(h, 'rejoined', { ...roomPayload(ROOM), status: 'reveal', result: bare, readyCount: 1, totalPlayers: 3, readyTimeoutMs: 30000, alreadyReady: true });
-    const seconds = Number(screen.getByTestId('ready-ring-seconds').props.children);
+    const seconds = Number(screen.getByTestId('ready-timer-seconds').props.children);
     expect(seconds).toBeGreaterThanOrEqual(29);
     expect(screen.getByTestId('ready-button').props.accessibilityState).toMatchObject({ disabled: true });
   });

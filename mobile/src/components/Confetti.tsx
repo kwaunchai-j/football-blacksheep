@@ -1,22 +1,23 @@
 import { useEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, useWindowDimensions, View } from 'react-native';
 
-import { HIGHLIGHT, INK, SUCCESS } from '../theme';
+import { useReduceMotion } from '../useReduceMotion';
+import { useTheme } from '../useTheme';
 
 // เอฟเฟกต์ฉลอง (B-807: ชาวบ้านชนะ — ยิงครั้งเดียวต่อผล) · ใช้ Animated ของ RN ล้วน ไม่เพิ่ม native package
 // ไม่รับการแตะ (pointerEvents none) และไม่บังเนื้อหา · เป็นแค่ UI — ไม่มีผลต่อสถานะเกม
+// เครื่องเปิด "ลดการเคลื่อนไหว" = ไม่โปรยเลย (MA-17 · #94) — ผลชนะสื่อด้วยข้อความบนจออยู่แล้ว ไม่พึ่งเอฟเฟกต์
 const PIECES = 28;
-const COLORS = [SUCCESS, HIGHLIGHT, INK];
 const DURATION_MS = 1800;
 
 type Piece = { x: number; delay: number; drift: number; color: string; size: number; spin: number };
 
-function makePieces(): Piece[] {
+function makePieces(colors: readonly string[]): Piece[] {
   return Array.from({ length: PIECES }, (_, i) => ({
     x: ((i * 37) % 100) / 100,
     delay: (i % 7) * 90,
     drift: ((i * 53) % 61) - 30,
-    color: COLORS[i % COLORS.length],
+    color: colors[i % colors.length],
     size: 6 + (i % 4) * 2,
     spin: 180 + ((i * 29) % 360),
   }));
@@ -24,15 +25,20 @@ function makePieces(): Piece[] {
 
 export default function Confetti() {
   const { width, height } = useWindowDimensions();
+  const { colors } = useTheme();
+  const reduceMotion = useReduceMotion();
   const [progress] = useState(() => new Animated.Value(0));
-  const [pieces] = useState(makePieces);
+  // กระดาษโปรยใช้ฟ้า/เหลือง/ขาว ตามธีม — ไม่ใช้เขียว (เขียวไว้บอกถูก/สำเร็จเท่านั้น · UX ผลรอบ)
+  const [pieces] = useState(() => makePieces([colors.primary, colors.warn, colors.ink]));
 
   useEffect(() => {
+    if (reduceMotion) return undefined;
     const anim = Animated.timing(progress, { toValue: 1, duration: DURATION_MS, easing: Easing.out(Easing.quad), useNativeDriver: true });
     anim.start();
     return () => anim.stop();
-  }, [progress]);
+  }, [progress, reduceMotion]);
 
+  if (reduceMotion) return null;
   return (
     <View testID="confetti" pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
       {pieces.map((p, i) => {

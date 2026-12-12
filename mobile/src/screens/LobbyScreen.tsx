@@ -4,24 +4,32 @@ import { BackHandler, Share, StyleSheet, Text, View } from 'react-native';
 import Button from '../components/Button';
 import ConfirmDialog from '../components/ConfirmDialog';
 import PlayerAvatar from '../components/PlayerAvatar';
+import Plate, { plateInk } from '../components/Plate';
 import ReportPlayerButton from '../components/ReportPlayerButton';
-import Screen from '../components/Screen';
+import ScreenFrame from '../components/ScreenFrame';
+import SectionTitle from '../components/SectionTitle';
+import TopBar, { BackButton } from '../components/TopBar';
 import { useFeatures } from '../features/useFeatures';
 import { useFrameCatalogMap } from '../frames/catalog';
 import { useGameActions, useGameState } from '../game/gameContexts';
 import { MAX_PLAYERS, MIN_PLAYERS } from '../game/gameStore';
 import type { Services } from '../services';
-import { BORDER, HIGHLIGHT, INK, INK_MUTED, INK_SUBTLE, ON_SOLID, SURFACE } from '../theme';
+import type { Theme } from '../theme';
+import { useTheme, useThemedStyles } from '../useTheme';
 
 // ห้องรอ (T-2101 · B-701…B-706 · PN-12 · MA-14 · GA-4 · RM-8 · RM-17)
 //
 // - ชื่อที่เห็นคือชื่อที่ server กำหนด (สมาชิก = publicName · guest = guest<เลข>) · อวาตาร์/กรอบมาจาก playerList (guest เห็นกรอบ beta ด้วย)
 // - เริ่มเกมเฉพาะหัวห้อง และต้องมี 3–12 คน (ด่านจริงอยู่ที่ server — ปุ่มปิดเป็นแค่ UX) · คนอื่นเห็น "รอหัวห้องเริ่มเกม..."
 // - ออกจากห้อง = ถามยืนยันก่อนเสมอ (รวมปุ่มย้อนกลับของ Android) · ไม่ใช่การกดโดยไม่ตั้งใจ
+// - หน้าตาตามฉบับอนุมัติ 2026-12-08 (T-2804 · `uxui/redesign-v2.html` จอ "ห้องรอ" · UX-33): ปุ่มลูกศรออกจากห้อง (label "ออกจากห้อง" · ยังถามยืนยัน) · รหัสห้อง 5 ช่องเอียง · ผู้เล่นเป็นรายการมีเลข (ชื่อยาวตัดบรรทัดเดียว) · ปุ่มเริ่มเกมติดล่าง
+//   สถานะ: หัวห้อง/ไม่ใช่หัวห้อง · คนไม่ครบ (ปุ่มปิด + เหตุผล) · เต็ม 12 · หลุดการเชื่อมต่อ · ชื่อยาว/guest · ห้องทายคำถาม
 // - ข้อความเรื่องเหรียญไม่คืนแสดงเมื่อ economy เปิดและเป็นห้องยากเท่านั้น (อ่านจาก features · RM-8) — beta ไม่มีเหรียญ
 const MODE_LABEL: Record<string, string> = { blacksheep: 'แกะดำ', quiz: 'ทายคำถามฟุตบอล', whoami: 'ใครคือใคร' };
 
 export default function LobbyScreen({ services }: { services: Pick<Services, 'features' | 'frames'> }) {
+  const styles = useThemedStyles(makeStyles);
+  const { colors } = useTheme();
   const { code, players, isHost, mode, difficulty, clueRoundsSetting, pid } = useGameState();
   const { startRound, leaveRoom } = useGameActions();
   const { features } = useFeatures(services.features);
@@ -42,56 +50,67 @@ export default function LobbyScreen({ services }: { services: Pick<Services, 'fe
   const subtitle = [mode === 'blacksheep' ? `${clueRoundsSetting} รอบใบ้` : null, difficulty === 'hard' ? 'ระดับยาก' : 'ระดับมาตรฐาน'].filter(Boolean).join(' · ');
 
   return (
-    <Screen>
-      <View style={styles.header}>
-        <Button testID="leave-room" label="ออกจากห้อง" variant="text" onPress={() => setConfirmingLeave(true)} />
-      </View>
+    <ScreenFrame
+      top={<TopBar title={`ห้องรอ · ${modeText}`} subtitle={subtitle} subtitleTestID="lobby-subtitle" back={<BackButton testID="leave-room" label="ออกจากห้อง" onPress={() => setConfirmingLeave(true)} />} />}
+      foot={
+        isHost ? (
+          <>
+            <Button testID="start-round" label="เริ่มเกม" disabled={!canStart} onPress={startRound} />
+            <Text testID="start-hint" style={styles.hint}>
+              {canStart ? `ผู้เล่นครบ ${MIN_PLAYERS} คนขึ้นไปแล้ว` : `ต้องมีผู้เล่นอย่างน้อย ${MIN_PLAYERS} คนถึงจะเริ่มได้`}
+            </Text>
+          </>
+        ) : (
+          <Text testID="waiting-host" accessibilityLiveRegion="polite" style={styles.waiting}>
+            รอหัวห้องเริ่มเกม...
+          </Text>
+        )
+      }
+    >
       <View>
-        <Text accessibilityRole="header" style={styles.title}>
-          ห้องรอ · {modeText}
-        </Text>
-        <Text testID="lobby-subtitle" style={styles.muted}>
-          {subtitle}
-        </Text>
+        <Text style={styles.codeCaption}>รหัสห้อง · ชวนเพื่อนใส่รหัสนี้เพื่อเข้าร่วม</Text>
+        <View testID="room-code" accessible accessibilityLabel={`รหัสห้อง ${code ? code.split('').join(' ') : ''}`} style={styles.codeRow}>
+          {(code ?? '').split('').map((ch, i) => (
+            <Plate key={i} tone="line" style={styles.codeCell}>
+              <Text style={styles.codeChar}>{ch}</Text>
+            </Plate>
+          ))}
+        </View>
       </View>
+      <Button
+        testID="share-code"
+        compact
+        label="แชร์รหัสห้อง"
+        variant="secondary"
+        onPress={() => void Share.share({ message: `มาเล่น FUTDiva ด้วยกัน! ใส่รหัสห้อง ${code}` }).catch(() => undefined)}
+      />
 
-      <View style={styles.codeCard}>
-        <Text style={styles.muted}>รหัสห้อง</Text>
-        <Text testID="room-code" accessibilityLabel={`รหัสห้อง ${code ? code.split('').join(' ') : ''}`} selectable style={styles.code}>
-          {code}
-        </Text>
-        <Text style={styles.subtle}>ชวนเพื่อนใส่รหัสนี้เพื่อเข้าร่วม</Text>
-        <Button
-          testID="share-code"
-          label="แชร์รหัสห้อง"
-          variant="secondary"
-          onPress={() => void Share.share({ message: `มาเล่น FUTDiva ด้วยกัน! ใส่รหัสห้อง ${code}` }).catch(() => undefined)}
-        />
-      </View>
-
-      <View style={styles.rowBetween}>
-        <Text style={styles.sectionTitle}>ผู้เล่น</Text>
-        <Text testID="player-count" style={styles.muted}>
-          {players.length} / {MAX_PLAYERS} คน
-        </Text>
-      </View>
-      <View style={styles.grid}>
-        {players.map((p) => {
+      <View>
+        <SectionTitle aside={`${players.length} / ${MAX_PLAYERS} คน`} asideTestID="player-count">
+          ผู้เล่น
+        </SectionTitle>
+        {players.map((p, i) => {
           const frameCode = p.avatar?.frameCode ?? null;
           const away = p.connected === false;
+          const mine = p.id === pid;
           return (
-            <View key={p.id} testID={`player-${p.id}`} style={styles.player}>
-              <PlayerAvatar name={p.nickname} avatar={p.avatar} size={56} dimmed={away} frameAssetUrl={frameCode ? (assetUrls.get(frameCode) ?? null) : null} />
-              {p.isHost ? (
-                <Text testID={`host-badge-${p.id}`} style={styles.hostBadge}>
-                  หัวห้อง
+            <View key={p.id} testID={`player-${p.id}`} style={[styles.row, mine && styles.rowMine]}>
+              <Text style={styles.no}>{i + 1}</Text>
+              <PlayerAvatar name={p.nickname} avatar={p.avatar} size={40} dimmed={away} frameAssetUrl={frameCode ? (assetUrls.get(frameCode) ?? null) : null} />
+              <View style={styles.nameBox}>
+                <Text style={[styles.nick, away && { color: colors.muted }]} numberOfLines={1}>
+                  {p.nickname}
                 </Text>
+                {away ? <Text style={styles.sub}>หลุดการเชื่อมต่อ</Text> : mine ? <Text style={styles.sub}>คุณ</Text> : null}
+              </View>
+              {p.isHost ? (
+                <Plate tone="on" style={styles.tag}>
+                  <Text testID={`host-badge-${p.id}`} style={[styles.tagText, { color: plateInk(colors, 'on') }]}>
+                    หัวห้อง
+                  </Text>
+                </Plate>
               ) : null}
-              <Text style={[styles.nick, away && { color: INK_SUBTLE }]} numberOfLines={1}>
-                {p.nickname}
-              </Text>
-              {away ? <Text style={styles.subtle}>หลุดการเชื่อมต่อ</Text> : null}
-              {p.id !== pid ? <ReportPlayerButton playerId={p.id} nickname={p.nickname} /> : null}
+              {!mine ? <ReportPlayerButton playerId={p.id} nickname={p.nickname} /> : null}
             </View>
           );
         })}
@@ -102,19 +121,6 @@ export default function LobbyScreen({ services }: { services: Pick<Services, 'fe
           ถ้าเกมถูกยกเลิกกลางคัน (คนออกจนเหลือไม่ถึง {MIN_PLAYERS} คน) เหรียญไม่คืน
         </Text>
       ) : null}
-
-      {isHost ? (
-        <View style={styles.footer}>
-          <Button testID="start-round" label="เริ่มเกม" disabled={!canStart} onPress={startRound} />
-          <Text testID="start-hint" style={styles.hint}>
-            {canStart ? `ผู้เล่นครบ ${MIN_PLAYERS} คนขึ้นไปแล้ว` : `ต้องมีผู้เล่นอย่างน้อย ${MIN_PLAYERS} คนถึงจะเริ่มได้`}
-          </Text>
-        </View>
-      ) : (
-        <Text testID="waiting-host" accessibilityLiveRegion="polite" style={styles.waiting}>
-          รอหัวห้องเริ่มเกม...
-        </Text>
-      )}
 
       <ConfirmDialog
         testID="leave-dialog"
@@ -129,25 +135,25 @@ export default function LobbyScreen({ services }: { services: Pick<Services, 'fe
           leaveRoom();
         }}
       />
-    </Screen>
+    </ScreenFrame>
   );
 }
 
-const styles = StyleSheet.create({
-  header: { flexDirection: 'row', justifyContent: 'flex-start' },
-  title: { color: INK, fontSize: 22, fontWeight: '600' },
-  muted: { color: INK_MUTED, fontSize: 13 },
-  subtle: { color: INK_SUBTLE, fontSize: 12 },
-  codeCard: { backgroundColor: SURFACE, borderRadius: 18, borderWidth: 1, borderColor: BORDER, padding: 18, alignItems: 'center', gap: 6 },
-  code: { color: HIGHLIGHT, fontSize: 40, fontWeight: '700', letterSpacing: 7 },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  sectionTitle: { color: INK, fontSize: 16, fontWeight: '600' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 14 },
-  player: { width: '25%', alignItems: 'center', gap: 4 },
-  hostBadge: { backgroundColor: HIGHLIGHT, color: ON_SOLID, fontSize: 10, fontWeight: '600', paddingHorizontal: 6, borderRadius: 6, overflow: 'hidden' },
-  nick: { color: INK, fontSize: 13, maxWidth: '100%' },
-  note: { color: INK_MUTED, fontSize: 13, lineHeight: 19 },
-  footer: { gap: 8 },
-  hint: { color: INK_MUTED, fontSize: 12, textAlign: 'center' },
-  waiting: { color: INK_MUTED, fontSize: 15, textAlign: 'center', paddingVertical: 14 },
-});
+const makeStyles = ({ colors: c, fonts: f }: Theme) =>
+  StyleSheet.create({
+    codeCaption: { color: c.muted, fontFamily: f.body, fontSize: 13, lineHeight: 19, marginBottom: 4 },
+    codeRow: { flexDirection: 'row', gap: 2 },
+    codeCell: { flex: 1, height: 60, alignItems: 'center', justifyContent: 'center' },
+    codeChar: { color: c.ink, fontFamily: f.displayBold, fontSize: 32, lineHeight: 42 },
+    row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 56, paddingVertical: 6, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: c.line },
+    rowMine: { backgroundColor: c.surface, borderLeftWidth: 4, borderLeftColor: c.primary },
+    no: { width: 20, color: c.muted, fontFamily: f.displayBold, fontSize: 14, lineHeight: 20, textAlign: 'right' },
+    nameBox: { flex: 1, minWidth: 0 },
+    nick: { color: c.ink, fontFamily: f.bodySemiBold, fontSize: 15, lineHeight: 22 },
+    sub: { color: c.muted, fontFamily: f.body, fontSize: 12, lineHeight: 17 },
+    tag: { paddingHorizontal: 10, paddingVertical: 3 },
+    tagText: { fontFamily: f.displayBold, fontSize: 11.5, lineHeight: 17 },
+    note: { color: c.muted, fontFamily: f.body, fontSize: 13, lineHeight: 19 },
+    hint: { color: c.muted, fontFamily: f.body, fontSize: 13, lineHeight: 19, textAlign: 'center' },
+    waiting: { color: c.muted, fontFamily: f.body, fontSize: 15, lineHeight: 22, textAlign: 'center', minHeight: 56, textAlignVertical: 'center', paddingTop: 12 },
+  });

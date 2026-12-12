@@ -1,7 +1,7 @@
 const quizQuestionRepository = require('../../db/repositories/quizQuestionRepository');
 const asyncHandler = require('../middlewares/asyncHandler');
 const { NotFoundError } = require('../../shared/errors');
-const { DIFFICULTIES } = require('../../db/enums');
+const { QUIZ_DIFFICULTIES } = require('../../db/enums');
 const {
   parseQuizQuestionBody, parseQuizQuestionUpdateBody, parseQuizQuestionBulkBody, parseQuizQuestionListQuery,
 } = require('../validators/quizQuestionValidator');
@@ -15,7 +15,7 @@ const list = asyncHandler(async (req, res) => {
 
 // ค่าสำหรับ dropdown ตัวกรอง/ฟอร์ม
 const meta = asyncHandler(async (req, res) => {
-  res.json({ difficulties: DIFFICULTIES, categories: await quizQuestionRepository.categories() });
+  res.json({ difficulties: QUIZ_DIFFICULTIES, categories: await quizQuestionRepository.categories() });
 }, 'ไม่สามารถโหลดรายการหมวดได้');
 
 const create = asyncHandler(async (req, res) => {

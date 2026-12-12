@@ -83,8 +83,21 @@ function resolveReleaseMode(raw) {
   return raw;
 }
 
+// GAME_MODE_WHOAMI (design.md RM-18 · plan.md T-2719): `auto` / `on` / `off` ตรงตัว (ไม่ตัดช่องว่าง ไม่แปลงตัวพิมพ์) ·
+// ไม่ตั้ง = `auto` (ตามโหมดปล่อย: beta ปิด · full เปิด) · ค่าอื่นทุกค่า (On · yes · "off ") → ไม่บูต · ตรวจตอนโหลดจึงครอบทุกทางเข้า
+// ค่าที่ได้ไปตัดสินที่ config/features.js เท่านั้น — โค้ดอื่นอ่าน features.whoami ห้ามอ่านค่านี้ตรง
+const ALLOWED_GAME_MODE_SWITCHES = ['auto', 'on', 'off'];
+function resolveGameModeWhoami(raw) {
+  if (raw === undefined) return 'auto';
+  if (!ALLOWED_GAME_MODE_SWITCHES.includes(raw)) {
+    throw new Error(`GAME_MODE_WHOAMI ไม่ถูกต้อง: ${JSON.stringify(raw)} — ต้องเป็น ${ALLOWED_GAME_MODE_SWITCHES.join(' · ')} ตรงตัว (ไม่ตัดช่องว่าง ไม่แปลงตัวพิมพ์) หรือไม่ตั้งเลย (= auto)`);
+  }
+  return raw;
+}
+
 const nodeEnv = resolveNodeEnv(process.env.NODE_ENV);
 const releaseMode = resolveReleaseMode(process.env.RELEASE_MODE);
+const gameModeWhoami = resolveGameModeWhoami(process.env.GAME_MODE_WHOAMI);
 const isProduction = nodeEnv === 'production';
 
 // จุดเดียวในระบบที่อ่าน process.env — โมดูลอื่นให้ require ไฟล์นี้แทน
@@ -94,6 +107,7 @@ const env = {
   nodeEnv,
   isProduction,
   releaseMode,
+  gameModeWhoami, // 'auto' | 'on' | 'off' — ใช้ผ่าน config/features.js เท่านั้น (RM-18)
   port: parseInteger(process.env.PORT, 3000),
   databaseUrl: process.env.DATABASE_URL || '',
   adminKey: process.env.ADMIN_KEY || '',
@@ -236,6 +250,7 @@ function validateEnv(logger) {
   // บอกโหมดที่ใช้จริงบรรทัดเดียวตอนบูต (UQ-25 · TP-1313 ข้อ 4) — ให้ขั้น deploy ดูยืนยันว่าเป็น production จริง
   logger.info(`NODE_ENV=${env.nodeEnv}${process.env.NODE_ENV === undefined ? ' (ไม่ได้ตั้ง — ใช้ค่าตั้งต้น)' : ''}`);
   logger.info(`RELEASE_MODE=${env.releaseMode}${process.env.RELEASE_MODE === undefined ? ' (ไม่ได้ตั้ง — ใช้ค่าตั้งต้น)' : ''}`);
+  logger.info(`GAME_MODE_WHOAMI=${env.gameModeWhoami}${process.env.GAME_MODE_WHOAMI === undefined ? ' (ไม่ได้ตั้ง — ใช้ค่าตั้งต้น)' : ''}`);
   if (env.isProduction) {
     const problems = FATAL_IN_PRODUCTION.filter((rule) => !rule.ok()).map((rule) => rule.message);
     if (problems.length > 0) {

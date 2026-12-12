@@ -2,8 +2,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useState, type ReactNode } from 'react';
 import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 
-import { frameRing, frameRingWidth } from '../config/frames';
-import { BG_BASE, INK, ON_SOLID } from '../theme';
+import { FRAME_BADGE_BG, FRAME_BADGE_TEXT, FRAME_BASE, frameRing, frameRingWidth } from '../config/frames';
 
 // กรอบรูปโปรไฟล์บน RN (T-1205 · MA-12) — วาดจาก `frames.code` ชุดเดียวกับฐานข้อมูล (สูตรใน config/frames.ts)
 // ครอบ children (วงกลมอวาตาร์ขนาด `size`) · ลำดับ: มี assetUrl → วาดรูปทับ · ไม่งั้นมีสูตรของ code → วงแหวน · ไม่งั้นไม่วาดกรอบ (ไม่พัง ไม่เว้นช่องว่าง)
@@ -78,7 +77,7 @@ export default function ProfileFrame({ frameCode, size, assetUrl, children }: Pr
         {children}
       </LinearGradient>
       {ring.badge ? (
-        // ป้ายตัวหนังสือกึ่งกลางล่าง (UX-2 · แบบ B): พื้น INK ตัวอักษร ON_SOLID หนา 800 ขอบ 2px BG_BASE โค้งเต็ม · ไม่ขยายตามฟอนต์ระบบ
+        // ป้ายตัวหนังสือกึ่งกลางล่าง (UX-2 · แบบ B): พื้น/ตัวอักษร/ขอบเป็นค่าตายตัวของกรอบ (ไม่ขึ้นกับธีม — MA-17) หนา 800 ขอบ 2px โค้งเต็ม · ไม่ขยายตามฟอนต์ระบบ
         <View pointerEvents="none" style={styles.badgeRow}>
           <View
             testID="profile-frame-badge"
@@ -99,11 +98,11 @@ export default function ProfileFrame({ frameCode, size, assetUrl, children }: Pr
 const styles = StyleSheet.create({
   badgeRow: { position: 'absolute', left: 0, right: 0, bottom: -5, alignItems: 'center' },
   badge: {
-    backgroundColor: INK,
-    borderColor: BG_BASE,
+    backgroundColor: FRAME_BADGE_BG,
+    borderColor: FRAME_BASE,
     borderWidth: 2,
     borderRadius: 999,
     paddingVertical: 0,
   },
-  badgeText: { color: ON_SOLID, fontWeight: '800', includeFontPadding: false },
+  badgeText: { color: FRAME_BADGE_TEXT, fontWeight: '800', includeFontPadding: false },
 });

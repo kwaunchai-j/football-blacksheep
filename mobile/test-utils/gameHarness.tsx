@@ -7,7 +7,7 @@ import NoticeBar from '../src/components/NoticeBar';
 import GameProvider from '../src/game/GameProvider';
 import type { Services } from '../src/services';
 import { createFakeSocket, type FakeSocket } from './fakeSocket';
-import { BETA_CONFIG, FULL_CONFIG, flush, makeServices, makeUser, type FakeHandler } from './harness';
+import { BETA_CONFIG, flush, makeServices, makeUser, type FakeHandler } from './harness';
 
 export type GameHarness = ReturnType<typeof makeServices> & { fake: FakeSocket; gameServices: Services };
 
@@ -19,7 +19,7 @@ export async function setupGame({
   connected = true,
 }: {
   kind?: 'member' | 'guest';
-  config?: typeof BETA_CONFIG | typeof FULL_CONFIG;
+  config?: { releaseMode: string; features: Readonly<Record<string, boolean>> };
   user?: ReturnType<typeof makeUser>;
   handlers?: Record<string, FakeHandler>;
   connected?: boolean;

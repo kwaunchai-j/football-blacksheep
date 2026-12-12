@@ -53,7 +53,9 @@
     const note = 'นับจากหน่วยความจำของ server ตอนเรียก — เริ่ม server ใหม่แล้วนับจาก 0';
     if (!live) return section('ตอนนี้', note, ui.banner('ตอนนี้ยังแสดงไม่ได้ — server ยังไม่เริ่มระบบห้องเล่น', ''));
     const known = new Set(ui.MODES.map((m) => m[0]));
-    const modes = ui.MODES.map((m) => [m[1], live.rooms.byMode[m[0]] || 0])
+    // โหมดที่ server บอกว่าปิด (modes[x] === false) และไม่มีห้องค้างอยู่ → ไม่แสดงแถว "0" · มีห้องค้างอยู่ก็แสดงตัวเลขจริงพร้อมป้าย (ไม่ซ่อนตัวเลข)
+    const modes = ui.MODES.filter((m) => !(Admin.summary.modeOff(m[0]) && !live.rooms.byMode[m[0]]))
+      .map((m) => [m[1] + (Admin.summary.modeOff(m[0]) ? ' (ปิดอยู่)' : ''), live.rooms.byMode[m[0]] || 0])
       .concat(Object.keys(live.rooms.byMode).filter((k) => !known.has(k)).map((k) => [k, live.rooms.byMode[k]]));
     return section('ตอนนี้', note,
       h('div', { class: 'now' },
@@ -127,19 +129,23 @@
     const skewed = dist && total >= QUIZ_PER_GAME && top[1] / total > SKEW_SHARE;
     const distText = dist ? `เฉลยของข้อที่เปิดใช้: ${['a', 'b', 'c', 'd'].map((k) => `${k.toUpperCase()} ${ui.fmt.num(dist[k])}`).join(' · ')} จาก ${ui.fmt.num(total)} ข้อ` : '';
 
-    const row = (mode, active, easy, mid, hard, need, warn) => h('tr', null,
-      h('td', null, h('b', null, mode)), h('td', { class: 'nw', 'data-l': 'เปิดใช้' }, active),
+    // modeKey → ถ้า server บอกว่าโหมดปิด: ติดป้าย "ปิดอยู่" · แถวสีจาง · ไม่เตือนจำนวนเนื้อหา (ปิดอยู่ ไม่ต้องรอให้พอ) · ยังแสดงตัวเลขเนื้อหา (จัดการต่อได้)
+    const row = (modeKey, mode, active, easy, mid, hard, need, warn) => {
+      const off = Admin.summary.modeOff(modeKey);
+      return h('tr', { class: off ? 'off' : '' },
+      h('td', null, h('b', null, mode), off ? [' ', h('span', { class: 'flag' }, 'ปิดอยู่')] : null), h('td', { class: 'nw', 'data-l': 'เปิดใช้' }, active),
       h('td', { class: 'num-c', 'data-l': 'ง่าย' }, easy), h('td', { class: 'num-c', 'data-l': 'กลาง' }, mid), h('td', { class: 'num-c', 'data-l': 'ยาก' }, hard),
-      h('td', { 'data-l': 'เกมต้องการ' }, need, warn ? h('span', { class: 'wmsg' }, ` · ${warn}`) : null));
+      h('td', { 'data-l': 'เกมต้องการ' }, off ? 'ปิดอยู่ ผู้เล่นสร้างห้องโหมดนี้ไม่ได้' : need, warn && !off ? h('span', { class: 'wmsg' }, ` · ${warn}`) : null));
+    };
     const n = ui.fmt.num;
     return section('เนื้อหาพร้อมเล่นไหม', '',
       skewed ? ui.banner(`เฉลยกระจุกที่ข้อ ${top[0].toUpperCase()}: ${['a', 'b', 'c', 'd'].map((k) => `${k.toUpperCase()} ${dist[k]}`).join(' · ')} จาก ${total} ข้อ แอปไม่สลับตัวเลือก ผู้เล่นจะเดาได้`, '', [ui.link('ดูคำถาม', () => Admin.go('quiz'))]) : null,
       h('table', { class: 't' },
         h('thead', null, h('tr', null, ['โหมด', 'เปิดใช้', 'ง่าย', 'กลาง', 'ยาก', 'เกมต้องการ'].map((t) => h('th', { scope: 'col' }, t)))),
         h('tbody', null,
-          row('ทายคำถาม', `${n(quizActive)} ข้อ`, n(byLevel(s.quiz, 'ง่าย')), n(byLevel(s.quiz, 'กลาง')), n(byLevel(s.quiz, 'ยาก')), `${QUIZ_PER_GAME} ข้อต่อเกม`, quizActive < 1 ? 'เริ่มเกมไม่ได้' : lowQuiz ? `เริ่มได้ แต่เกมจะมีแค่ ${n(quizActive)} ข้อ (เกมเต็มใช้ ${QUIZ_PER_GAME} ข้อ)` : ''),
-          row('แกะดำ', `${n(bsPlayable)} คู่`, pairLevel('ง่าย'), '—', pairLevel('ยาก'), 'อย่างน้อย 1 คู่', bsPlayable < 1 ? 'เริ่มเกมไม่ได้' : ''),
-          row('ใครคือใคร', `${n(whoActive)} คำ`, n(byLevel(s.whoami, 'ง่าย')), n(byLevel(s.whoami, 'กลาง')), n(byLevel(s.whoami, 'ยาก')), `ไม่น้อยกว่าจำนวนคนในห้อง (สูงสุด ${MAX_PLAYERS})`, lowWho ? `ห้องที่มีมากกว่า ${n(whoActive)} คนเริ่มไม่ได้` : ''))),
+          row('quiz', 'ทายคำถาม', `${n(quizActive)} ข้อ`, n(byLevel(s.quiz, 'ง่าย')), n(byLevel(s.quiz, 'กลาง')), n(byLevel(s.quiz, 'ยาก')), `${QUIZ_PER_GAME} ข้อต่อเกม`, quizActive < 1 ? 'เริ่มเกมไม่ได้' : lowQuiz ? `เริ่มได้ แต่เกมจะมีแค่ ${n(quizActive)} ข้อ (เกมเต็มใช้ ${QUIZ_PER_GAME} ข้อ)` : ''),
+          row('blacksheep', 'แกะดำ', `${n(bsPlayable)} คู่`, pairLevel('ง่าย'), '—', pairLevel('ยาก'), 'อย่างน้อย 1 คู่', bsPlayable < 1 ? 'เริ่มเกมไม่ได้' : ''),
+          row('whoami', 'ใครคือใคร', `${n(whoActive)} คำ`, n(byLevel(s.whoami, 'ง่าย')), '—', n(byLevel(s.whoami, 'ยาก')), `ไม่น้อยกว่าจำนวนคนในห้อง (สูงสุด ${MAX_PLAYERS})`, lowWho ? `ห้องที่มีมากกว่า ${n(whoActive)} คนเริ่มไม่ได้` : ''))),
       distText ? h('div', { class: 'sub' }, distText) : null);
   }
 

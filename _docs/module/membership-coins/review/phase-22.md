@@ -1,0 +1,138 @@
+# review/phase-22.md — membership-coins
+
+รอบที่ปิดแล้วย้ายมาจาก `review.md` แบบ **verbatim** เมื่อ 2026-12-12 (วันที่จากสภาพแวดล้อมของ session — ผู้ใช้ยังไม่ได้ยืนยัน) โดย `qa-engineer` ตอนเปิดรอบ FULL redesign + Heads Up ฝั่งแอป (T-2802 · T-2803 · T-2804 · T-2723 · T-2106) · ครอบรอบ **FULL 2026-12-07 ส่วนต่างรอบแปด (T-2722 🔒 · T-2724 🔒 · T-2902 · T-2904 · T-2413 · T-2903 · T-2414 · ✅ Verified (FULL))** · `Open Issues — all phases` · `Unverified Behaviour` · `Knowledge sync` · `Change Log` ไม่ได้ย้าย (อยู่ใน `review.md` ตามนโยบาย)
+
+---
+
+### หัวไฟล์สรุปรอบ (เดิมอยู่บนสุดของ `review.md`)
+
+**รอบ QA ล่าสุด**: **2026-12-07 · verify mode: FULL · ขอบเขต: ส่วนต่างรอบแปด — T-2722 🔒 (แจ้งกรอบ beta ครั้งแรก · RM-17) · T-2724 🔒 (`/finish` ขอบบน 3600 + `newlyGranted` · RM-19) · T-2902 · T-2904 (คลังคำสองระดับ ไม่แก้ schema · §2.16 (ข)) · T-2413 · T-2414 (`content-summary` `modes` + ป้าย "ปิดอยู่" · AS-1) · T-2903 (หน้า `/admin` สองระดับ) · ผล: ✅ Verified (FULL)** — ทั้ง 7 งาน ✅ · 🔒 T-2722/T-2724 ผ่านฝั่ง `security` แล้ว (QA ไม่ถอดธง) · เปิดใหม่ #90 (Low) · #91 (Low) · ต่อท้าย #81 · ดู [Review Outcome](#review-outcome) · วันที่ 2026-12-07 มาจากสภาพแวดล้อมของ session — **ผู้ใช้ยังไม่ได้ยืนยัน**
+**รอบก่อนหน้า**: FULL 2026-12-07 เฟส 27 ส่วนเพิ่ม (T-2719 · T-2720 · T-2721 🔒 · ✅ Verified (FULL)) — ย้ายแบบ verbatim ไป [`review/phase-21.md`](review/phase-21.md) แล้ว · รอบเก่ากว่านั้นอยู่ที่ `review/phase-1.md`…`phase-20.md`
+**งาน DEV ที่ตรวจในรอบนี้** (ยังไม่ commit · working tree — ไฟล์ของรอบก่อนที่ยังไม่ commit ยังอยู่ใน tree เดียวกัน): server — `db/repositories/frameRepository.js` · `game/eventFrames.js` · `realtime/betaFrameNotifier.js` (ใหม่) · `realtime/events.js` · `realtime/index.js` · `game/headsupDeckToken.js` · `api/controllers/headsupController.js` · `db/enums.js` · `db/entityDifficulty.js` (ใหม่) · `db/repositories/entityRepository.js` · `entityPairRepository.js` · `statsRepository.js` · `api/validators/entityValidator.js` · `quizQuestionValidator.js` · `api/controllers/entityController.js` · `quizQuestionController.js` · `adminStatsController.js` · `db/seeds/seed.sql` · `headsup-seed.sql` · หน้าแอดมิน — `server/admin/ui.js` · `entities.js` · `quiz.js` · `admin.js` · `dashboard.js` · เทสต์ — `tests/beta-frame-notify.test.js` · `tests/entity-difficulty.test.js` · `tests/content-summary-modes.test.js` (ใหม่ทั้งสาม) · `tests/headsup-finish.test.js` · `tests/headsup-deck-token.test.js` · `tests/admin-content-data.test.js` · `tests/admin-content.test.js` · `tests/admin-page.test.js` · `tests/run.js`
+
+> **เกณฑ์ที่รอบนี้ใช้เทียบ** คือเอกสารใน Knowledge repo (`C:\football-blacksheep-knowledge`) ฉบับล่าสุด (อ่านอย่างเดียว):
+> `design.md` §2.16 (ทางเลือก ข · R-26) · §3.17 **RM-17** · **RM-19** (แถวล่าสุด — Change Log รอบแปด…รอบสิบเอ็ด) · §3.18 **AS-1** · Data Model ทั้งหมด (§2.1–§2.16)
+> `plan.md` แถว T-2722 · T-2724 · T-2902 · T-2903 · T-2904 · T-2413 · T-2414 · Sequencing "[2026-12-07 รอบแปด]" · PQ-43 · `test-plan.md` **TP-2722** ข้อ 1–5 · **TP-2724** ข้อ 1–3 · TP-RM19 ข้อ 6 · 9 · 11 · 11a · **TP-2413** ข้อ 1–4 · **TP-2.16** ข้อ 1–8
+> Target `security.md` รอบ 🔒 T-2721 · T-2722 · T-2724 (2026-12-07 — ผ่านฝั่ง security · เปิด #56 Low) · QA ไม่ทำแทน ไม่ปิด/ไม่ให้ระดับข้อของ security
+
+---
+
+## Verification Summary — 2026-12-07 (FULL · ส่วนต่างรอบแปด — T-2722 🔒 · T-2724 🔒 · T-2902 · T-2904 · T-2413 · T-2903 · T-2414)
+
+> วันที่ 2026-12-07 มาจากสภาพแวดล้อมของ session (หลักฐานรันวันนั้น · เขียนลงเอกสารเมื่อนาฬิกาของ session เป็น 2026-12-08 หลังพักเพราะเพดานการใช้งาน) — **ผู้ใช้ยังไม่ได้ยืนยันทั้งสองวัน** · ค่าลับ/โฮสต์จริงไม่ถูกเขียนในเอกสารนี้
+
+**Verify mode: FULL** · ขอบเขต = 7 งานตามคำสั่งของ session ผู้สั่งงาน: T-2722 🔒 (แจ้งกรอบ beta ครั้งแรก ฝั่ง server · RM-17) · T-2724 🔒 (`/finish` ขอบบน 3600 + `newlyGranted` · RM-19) · T-2902 (คลังคำสองระดับ ไม่แก้ schema · §2.16 (ข) · R-26) · T-2904 (เทสต์ของ T-2902) · T-2413 (`content-summary` คืน `releaseMode` + `modes` · AS-1) · T-2903 (หน้า `/admin` คลังคำ/คู่คำสองระดับ) · T-2414 (ป้าย "ปิดอยู่" · AS-1) — ไม่ขยายไปงานอื่น (งานที่ verified แล้วถูกครอบเฉพาะส่วนที่ชุดเทสต์ทั้งชุดรันซ้ำให้)
+**effort**: อ่านโค้ดทุกไฟล์ใน diff ของ 7 งานเทียบ `design.md` §2.16 · RM-17 · RM-19 (รวมแถวรอบแปด–สิบเอ็ดของ Change Log) · AS-1 · R-26 · Data Model (§2.1–§2.16) · `plan.md` แถว 7 งาน + Sequencing "รอบแปด" + PQ-43 · `test-plan.md` TP-2722 · TP-2724 · TP-RM19 ข้อ 6/9/11 · TP-2413 · TP-2.16 ข้อ 1–8 ทีละข้อ + รันด่านกลไกครบ + mutation ในหน่วยความจำ 13 ตัว + ขับหน้า `/admin` ใน Edge headless กับ server จริง
+**deterministic_gate**: คำสั่งของ package = รันสวีปกลไกเต็มชุดเอง → `node .claude/scripts/static-analysis-gate.js` **PASS** (lint · typecheck · build · test · `security_scan` · `dependency_scan` ok · format ข้ามเพราะไม่มีคำสั่ง) — `security_scan` ไม่ใช่การรับรองความปลอดภัย · gate ไม่ครอบชุดแอปและชุดที่ต้องมีฐาน จึงรันแยก (ตารางด้านล่าง)
+
+### ด่านกลไก (QA รันเอง)
+
+| ด่าน | ผล |
+|---|---|
+| `static-analysis-gate.js` | ✅ PASS |
+| `npm test` (ตัวรันตั้ง `full`) · `RELEASE_MODE=beta npm test` | ✅ **18/18 รอบ (17 ชุด)** · ✅ **17/17 รอบ** — รวม `content-summary-modes` 24/24 `full` + 24/24 `beta` · `admin-page` 119/119 · `headsup-deck-token` 38/38 |
+| `npm run test:db` (คลัสเตอร์ชั่วคราว `127.0.0.1:54330` ฐาน `fbs_t2721` · `MIGTEST_ADMIN_URL` = `…:54330/postgres` · ไม่แตะฐาน dev) | ✅ **ผ่านครบ 51 รอบ (43 ชุด) ไม่มี FAIL สักบรรทัด** — ชุดสองโหมดรันทั้ง `full` และ `beta` ในรอบเดียวกัน: `entity-difficulty` **48/48 ×2** · `beta-frame-notify` **11/11 `full` + 34/34 `beta`** · `headsup-finish` **42/42 `full` + 56/56 `beta`** · `content-summary-modes` 24/24 ×2 · `admin-content` 68/68 ×2 · `admin-content-data` 37/37 ×2 · `admin-stats` 26/26 `full` + 28/28 `beta` · `admin-reports` 45/45 ×2 · อื่น ๆ: `migrate` 244/244 · `matchmaking` 41/41 · `mode-rewards` 37/37 · `headsup` 34/34 · `release-mode` 61/61 · `auth-bearer` 128/128 · `profile-frames` 69/69 |
+| `npm test -w mobile` | ⚠️ **400/401** (30/31 ชุด) — ข้อเดียวที่ล้มคือ `release-mode-test.ts` "the app fallback equals the server beta table" (`headsup` server `true` · แอป `false`) = **#87 เดิม** ผูก T-2106 · แอปไม่เปลี่ยนในรอบนี้ |
+| `npm run typecheck -w mobile` · `npm run lint -w mobile` | ✅ exit 0 · exit 0 |
+| `check-schema-contract.js` · `check-status-sync.js` | ไม่มีอะไรให้ตรวจ (ไม่มี `schema.prisma` — schema เป็น SQL migration · ไม่มี `plan.md` ใน DEV) · `git status` (อ่านอย่างเดียว) ไม่มีไฟล์ใต้ `server/src/db/migrations/` เปลี่ยนหรือเพิ่ม → **ไม่มี schema change** ตรง §2.16 (ข) "ไม่มี migration" · Data Model อ่านครบ: `entities.difficulty` CHECK 3 ค่า + DEFAULT `'กลาง'` คงเดิม · `user_frames` PK `(user_id, frame_code)` ที่ `RETURNING` อาศัย คงเดิม |
+
+### Mutation (preload แก้ข้อความ source ของไฟล์เป้าตอนโหลดในหน่วยความจำ — ไม่มีไฟล์ในรีโปถูกแก้ · สคริปต์อยู่ใน scratchpad · ปฏิเสธการรันถ้า `DATABASE_URL` ไม่ใช่พอร์ต 54330)
+
+| การเจาะ | งาน | ชุดที่ใช้ | ผล |
+|---|---|---|---|
+| MA ระดับของคู่กลับเป็นแบบเดิม "ง่ายถ้าฝั่งใดฝั่งหนึ่งง่าย" | T-2902 | `entity-difficulty` `beta` | ✅ จับได้ (3 FAIL — นับคู่ · `findRandomPair(ยาก)` · `findRandomPair(ง่าย)`) |
+| MB ตัดการแปลง `กลาง → ยาก` ตอนอ่าน | T-2902 | `entity-difficulty` `beta` | ✅ จับได้ (16 FAIL) |
+| MC `ENTITY_DIFFICULTIES` รับ `กลาง` อีก | T-2902 | `entity-difficulty` `beta` | ✅ จับได้ (7 FAIL — meta · POST/PUT/bulk 400) |
+| MI `content-summary` GROUP BY ระดับดิบ | T-2902 | `entity-difficulty` `beta` | ✅ จับได้ (1 FAIL — `กลาง` หลุดออกใน `content-summary`) |
+| MD ส่ง event แม้ไม่ใช่ครั้งแรก | T-2722 | `beta-frame-notify` `beta` | ✅ จับได้ (6 FAIL) |
+| ME ส่งหาทุก socket แทน `user:<id>` | T-2722 | `beta-frame-notify` `beta` | ✅ จับได้ (19 FAIL) |
+| ML ส่ง event **ในทรานแซกชันก่อน COMMIT** (ย้ายจุดส่งเข้า `grantEventFrame`) | T-2722 | `beta-frame-notify` `beta` | ❌ **รอด 34/34** — เช็ก "ตอน event ถึง แถวอยู่ในฐานแล้ว" อ่านฐานหลังได้ event ซึ่ง COMMIT ทันเสมอ จึงแยกไม่ออก · โค้ดจริงส่งหลัง COMMIT (อ่านแล้ว — ตารางเทียบสัญญา) → **#91** (Low · ด่านเทสต์) |
+| MF ขอบบนกลับเป็น 600 | T-2724 | `headsup-deck-token` · `headsup-finish` `beta` | ✅ จับได้ทั้งสอง (3 FAIL · 3 FAIL) |
+| MG `newlyGranted` เป็น `true` เสมอ | T-2724 | `headsup-finish` `beta` | ✅ จับได้ (2 FAIL — ส่งซ้ำ · เกมที่สอง) |
+| MH `modes.whoami` ฝัง `true` | T-2413 | `content-summary-modes` `beta` · `full` | ✅ จับได้ทั้งสองโหมด (3 FAIL ต่อโหมด — `auto` ใน beta · `off` ทั้งสองโหมด) |
+| MJ ป้าย "ปิดอยู่" เมื่อไม่มีข้อมูล/ไม่มีคีย์ (เดา) | T-2414 | `admin-page` | ✅ จับได้ (1 FAIL) |
+| MK ระดับคู่ฝั่งหน้าแอดมินไม่นับ `กลาง` เป็นยาก | T-2903 | `admin-page` | ✅ จับได้ (1 FAIL) |
+
+สรุป: **12/13 mutant ถูกจับ** · รอด 1 (ML → #91) · ไม่มี mutant สมมูล
+
+### ขับหน้า `/admin` ใน Edge headless กับ server จริง (ไม่ใช่ DOM จำลอง)
+
+server จริง (`node server/src/index.js` · `NODE_ENV=development` · ฐานสำเนา `fbs_qa2722` ที่สร้างจาก `fbs_t2721` ด้วย `TEMPLATE` บนคลัสเตอร์ชั่วคราวแล้ว**ลบทิ้งหลังจบ** · `ADMIN_KEY` สุ่มชั่วคราวไม่ถูกพิมพ์) · seed ตรงลงฐานสำเนา: คำ `QA2722` 3 คำ — "คิวเอ กลางเดิม" (**ค่าดิบ `กลาง`** ยืนยันด้วย SELECT) · "ง่ายหนึ่ง" · "ง่ายสอง" + คู่ กลาง+ง่าย และ ง่าย+ง่าย · Edge headless ผ่าน CDP · 3 server: `beta` (ค่าตั้งต้น) · `beta` + `GAME_MODE_WHOAMI=on` · `full`
+
+| สิ่งที่ตรวจ | `beta` (whoami ปิด) | `beta` + `on` · `full` |
+|---|---|---|
+| `modes` ที่หน้าได้จาก `content-summary` | `{blacksheep:true, quiz:true, whoami:false, headsup:true}` · `releaseMode: beta` | `whoami:true` ทั้งคู่ · `releaseMode` ตามจริง |
+| ตาราง "เนื้อหาพร้อมเล่นไหม" | แถวใครคือใคร `class="off"` + ป้าย **`ปิดอยู่`** (ป้ายเดียวในตาราง) · เกมต้องการ = "ปิดอยู่ ผู้เล่นสร้างห้องโหมดนี้ไม่ได้" · ตัวเลขยังแสดง (166 คำ · ง่าย 42 · กลาง `—` · ยาก 124) · แกะดำ กลาง `—` · ทายคำถาม ง่าย 5 / กลาง 5 / ยาก 0 (3 ระดับ) | ไม่มีป้าย · ใครคือใครกลับเป็น "ไม่น้อยกว่าจำนวนคนในห้อง (สูงสุด 12)" |
+| "ตอนนี้" ห้องแยกโหมด | แกะดำ 0 · ทายคำถาม 0 — **ไม่มีแถว "ใครคือใคร 0"** (ช่องว่างข้อ 17 ของร่าง uxui) | มีแถวใครคือใคร |
+| หัวหน้าคลังคำ | "ใช้ในโหมดแกะดำ · Heads Up (ใครคือใคร ปิดอยู่)" | "ใช้ในโหมดแกะดำ · ใครคือใคร · Heads Up" |
+| ตัวกรองระดับ คลังคำ / คู่คำ / คำถาม | `ง่าย · ยาก` / `ง่าย · ยาก` / `ง่าย · กลาง · ยาก` | เหมือนกัน |
+| แถว "คิวเอ กลางเดิม" (ค่าดิบ `กลาง`) | แสดง **`ยาก`** · อยู่ในตัวกรอง `ยาก` ไม่อยู่ใน `ง่าย` · ฟอร์มแก้: ตัวเลือก `ง่าย · ยาก` ค่าที่เลือก `ยาก` | เหมือนกัน |
+| คู่ กลาง+ง่าย / ง่าย+ง่าย | ระดับ **`ยาก`** / **`ง่าย`** · ตัวกรอง `ง่าย` ได้เฉพาะคู่ ง่าย+ง่าย · `ยาก` ได้เฉพาะคู่ที่มีคำกลางเดิม | เหมือนกัน |
+| แก้คำกลางเดิมผ่านฟอร์มแล้วบันทึกเป็น `ง่าย` (`beta`+`on`) | — | "บันทึกการแก้ไขแล้ว" · ค่าดิบในฐานเป็น `ง่าย` (SELECT) |
+| จอ 390px | ไม่มีเลื่อนแนวนอน · ป้ายและข้อความในการ์ดแถวอ่านได้ (ภาพหน้าจอใน scratchpad) | ไม่มีเลื่อนแนวนอน |
+| ข้อผิดพลาดใน console | ไม่มี exception (มีแค่ 404 ของ `favicon.ico`) | เหมือนกัน |
+
+### เทียบสัญญา (อ่านโค้ด + หลักฐานด้านบน)
+
+| สัญญา | ตรงไหม | จุดในโค้ด / หลักฐาน |
+|---|---|---|
+| RM-17 / T-2722 `grantEventFrame` ใช้ `INSERT … ON CONFLICT DO NOTHING RETURNING frame_code` · ได้แถวกลับ = เพิ่งได้ครั้งแรก | ✅ | `frameRepository.js` `grantEventFrame` — `newlyGranted = inserted.rows.length === 1` · คืน `{ granted, newlyGranted, frameCode, equipped }` · บัญชีปิด/ไม่มีกรอบ `event` นี้/ได้แล้ว → `false` + `frameCode: null` · `beta-frame-notify` [5] |
+| RM-17 / T-2722 ส่งหลัง COMMIT · ถึง `user:<id>` เท่านั้น · payload `{ frameCode }` · ไม่อยู่ใน payload ผลเกมของห้อง | ✅ | `eventFrames.awardBetaFrames` เรียก `emitBetaFrameGranted` **หลัง** `await grantEventFrame` ซึ่งคืนค่าหลัง `COMMIT` ของ `withTransaction` (`db/pool.js:30-43`) · `betaFrameNotifier` ส่ง `io.to(sessionRevocation.userRoom(userId))` (room ที่ server join ให้จาก `user.id` ของแถวฐาน — `realtime/index.js:50`) · event ถูกอ้างแค่ 3 ไฟล์ (`events.js` · `betaFrameNotifier.js` · `eventFrames.js`) ไม่มีใน `realtime/flows` · `beta-frame-notify` [1] ทั้ง 3 โหมด: guest/สมาชิกใหม่ได้ 1 ครั้ง · คนมีกรอบแล้ว 0 · socket ที่ไม่อยู่ในเกม 0 · ผลแกะดำที่ส่งทั้งห้องไม่มี `beta`/`frame` |
+| T-2722 ได้แล้วครั้งก่อน/เกมที่สอง = ไม่มี event · ทรานแซกชันล้ม = ไม่มี event และเกมจบปกติ · `betaFrame` ปิด = ไม่แจกไม่ส่ง · กติกา T-2715 เดิมไม่เปลี่ยน | ✅ | `beta-frame-notify` [1] เกมที่สอง · [2] `grantEventFrame` โยน → `persistOutcome` ไม่โยน คนถัดไปยังได้ · [3] ทริกเกอร์ชั่วคราวให้ INSERT ล้ม**ในฐานจริง** → ROLLBACK ไม่มีแถว ไม่มี event · ถอดแล้วเกมถัดไปได้ · [4] `io.to` โยน → เกมยังจบ กรอบยังแจก · `full` 11/11 (ไม่แจก · `grantEventFrame` โยน `FeatureDisabled`) · ชุดเดิม `profile-frames` 69/69 · `mode-rewards` 37/37 |
+| RM-19 / T-2724 `/finish` ขอบบน `now ≤ issuedAt + seconds + 3600` (เดิม 600) · ขอบล่างไม่เปลี่ยน | ✅ | `headsupDeckToken.js` `WINDOW_AFTER_SEC = 3600` · `verify()` ลำดับเดิม · `headsup-deck-token` [2]: `+3600` ผ่าน · `+601` ผ่าน (ขอบเก่าไม่ใช่ขอบแล้ว) · `+3601` ไม่ผ่าน · `headsup-finish` `beta`: `seconds + 605` ได้กรอบ · `+3600` พอดีผ่าน · `+3601` → 400 ไม่มีแถว (TP-2724 ข้อ 1 · TP-RM19 ข้อ 6) |
+| RM-19 / T-2724 คืน `{ granted, newlyGranted }` · ครั้งแรก `true` · ซ้ำ/เกมต่อมา `false` · `full` ทั้งสองเป็น `false` · แจกล้ม → 500 ไม่มีสองฟิลด์ | ✅ | `headsupController.finish` — `betaFrame` ปิด → `{ granted:false, newlyGranted:false }` · ผ่าน → `{ granted:true, newlyGranted: result.newlyGranted === true }` · `headsup-finish` [3][4] (guest/สมาชิก · token เดิมซ้ำ · token ใหม่เกมที่สอง · `full` · 500 แล้วลองซ้ำได้ `newlyGranted:true` ครั้งเดียว) (TP-2724 ข้อ 2–3 · TP-RM19 ข้อ 9 · 11 · 11a) · ข้อสังเกต `granted:true` ตอน repository ไม่ได้แจก = `security.md` #56 (Low) — ดูข้อตัดสิน 5 |
+| §2.16 ค่าระดับ: `ENTITY_DIFFICULTIES = ['ง่าย','ยาก']` ตั้งต้น `'ยาก'` · `QUIZ_DIFFICULTIES` 3 ค่า ตั้งต้น `'กลาง'` · ห้ามใช้รายการร่วม | ✅ | `db/enums.js` (ไม่มี `DIFFICULTIES` เดิมเหลือ — grep ทั้ง `server/`) · `entityValidator` ใช้ของคลังคำ · `quizQuestionValidator`/`quizQuestionController` ใช้ของ quiz · `entity-difficulty` [6] |
+| §2.16 การแปลงตอนอ่าน **ที่เดียว** `CASE WHEN … = 'กลาง' THEN 'ยาก' ELSE … END` ทุกคิวรีที่ส่งระดับของคำออก · ไม่มี response ใดของคลังคำมี `'กลาง'` | ✅ | `db/entityDifficulty.js` `readDifficulty` (ข้อความ SQL ตรงตัวตามสัญญา) · ใช้ใน `entityRepository` `COLUMNS` · `RETURNING` (create/update/bulk) · `findRandomMany` · `entityPairRepository.findAll` (ระดับของคำในคู่) · `statsRepository.contentSummary` (GROUP BY นิพจน์เดียวกัน — แถว `กลาง` รวมกลุ่มกับ `ยาก`) · grep ทุก `difficulty` ใน `server/src`: ที่เหลือที่อ่านดิบเป็นของ `quiz_questions` เท่านั้น · `headsupRepository` ไม่ส่งระดับ · `entity-difficulty` [2] สแกนทุก response (รายการ · meta · คู่ · `content-summary` · ชุดคำที่ส่งให้เกม) บนฐานที่มีแถว `กลาง` ดิบจริง |
+| §2.16 กรอง/สุ่ม/นับ `'ยาก'` = `IN ('ยาก','กลาง')` · `'ง่าย'` = `'ง่าย'` เท่านั้น · ระดับของคู่ = ยากถ้าคำใดคำหนึ่งเป็น `ยาก` หรือ `กลาง` | ✅ | `readDifficulty(col) = $1` ในตัวกรองแอดมิน · `findRandomMany` · `entityRepository.countByDifficulty` · `pairDifficulty(a,b) = $1` ใน `findRandomPair` · `entityPairRepository.countByDifficulty` · `entity-difficulty` [3] (ห้อง Hard สุ่มได้คำที่เก็บเป็น `กลาง`) — **ข้อตัดสิน 1** |
+| §2.16 การเขียน: `'กลาง'` จากผู้เรียก → 400 · ไม่ส่ง = เขียน `'ยาก'` ตรง ๆ (ไม่พึ่ง DEFAULT) · แก้แถวกลางเดิม = เก็บค่าที่เลือก | ✅ | `parseEntityBody` (ใช้ทั้ง POST · PUT · bulk) · `entity-difficulty` [4]: POST/PUT/bulk/`?difficulty=กลาง` → 400 ไม่มีแถว/ไม่เปลี่ยน · ไม่ส่ง → ค่าดิบ `ยาก` · แก้ E1/E4/E6 → `ง่าย`/`ยาก`/`ยาก` |
+| §2.16 seed สองไฟล์เปลี่ยน `กลาง` → `ยาก` · ไม่แตะ CHECK/DEFAULT | ✅ | `seeds/seed.sql` (entities ทุกชุด) · `seeds/headsup-seed.sql` — `กลาง` ที่เหลือใน `seed.sql` เป็นของ `quiz_questions` (:158-165) และคำว่า "ตาราง entities กลาง" ในคอมเมนต์ · `entity-difficulty` [1]: `db:seed` รันสองรอบผ่าน · ไม่มีแถว `กลาง` ใหม่ · CHECK 3 ค่า + DEFAULT `กลาง` ยังอยู่ |
+| §2.16 quiz คง 3 ระดับ ไม่แปลง | ✅ | `quizQuestionRepository` อ่านดิบ (ถูกตามสัญญา) · `entity-difficulty` [5]: POST `กลาง` → 201 คืน `กลาง` · meta 3 ค่า · Hard quiz ไม่รวม `กลาง` · `content-summary.quiz` แยก 3 ระดับ |
+| AS-1 / T-2413 `content-summary` คืนเพิ่ม `releaseMode` + `modes { blacksheep: true, quiz: true, whoami: features.whoami, headsup: features.headsup }` · ด่านเดิม · อ่านอย่างเดียว · ไม่มีค่าลับ · ฟิลด์เดิมไม่เปลี่ยน | ✅ | `adminStatsController.contentSummary` อ่าน `features`/`releaseMode` ตัวเดียวกับที่ server ใช้ตัดสิน (ไม่ใช่ env ดิบ) · `content-summary-modes` (process ลูกตั้งโหมดเอง): 3 ค่า `GAME_MODE_WHOAMI` × `beta`/`full` · ค่า boolean จริง · ฟิลด์เดิมตรงที่ repository คืนทุกตัวอักษร · ไม่มีคีย์/Bearer → 401 · POST ไม่ใช่ 2xx · ไม่มี `ADMIN_KEY`/`JWT_SECRET`/`DATABASE_URL` · `admin-content` ทั้งสองโหมด |
+| T-2903 หน้าคลังคำ/คู่คำ: ตัวกรอง ป้าย ระดับของคู่ เหลือสองค่า · quiz ยัง 3 ระดับ · แก้คำเดิมที่เป็นกลางแล้วบันทึกค่าที่เลือก | ✅ | `entities.js` ระดับมาจาก `GET /api/entities/meta` (`difficulties` 2 ค่า · ค่าสำรอง 2 ค่า) · ฟอร์มตั้งต้น `ยาก` · bulk ตรวจตามรายการเดียวกัน · `pairs.js` `PAIR_LEVELS` 2 ค่า + `ui.pairDifficulty` (นับ `กลาง` เป็นยาก — ตรง `pairDifficulty` ฝั่ง server) · `quiz.js` ใช้ `QUIZ_DIFFICULTIES` · dashboard คอลัมน์ "กลาง" ของใครคือใครเป็น `—` (quiz ยังมีตัวเลข) · server ส่งแถวกลางเป็น `ยาก` อยู่แล้ว ฟอร์มจึงเปิดเป็น `ยาก` และบันทึกค่าที่เลือก (ไม่ได้ 400 ตอนแค่สลับเปิด/ปิด) · ขับในเบราว์เซอร์ |
+| AS-1 / T-2414 ป้าย "ปิดอยู่" จาก `modes` **ไม่เดาเอง** · โหมดที่ปิดยังจัดการเนื้อหาได้ | ✅ | `ui.modeClosed(modes,key)` = `Boolean(modes) && modes[key] === false` (ไม่มีข้อมูล/ไม่มีคีย์ = ไม่ติดป้าย) · `Admin.summary.modeOff` · dashboard แถวเนื้อหาติด `ปิดอยู่` + แถวจาง + ไม่เตือนจำนวน · "ตอนนี้" ไม่แสดงแถว 0 ของโหมดที่ปิด (แสดงพร้อม "(ปิดอยู่)" ถ้ามีห้องค้าง) · คลังคำบอก "(ใครคือใคร ปิดอยู่)" · ไม่มีปุ่ม/หน้าใดถูกซ่อน (จัดการเนื้อหาได้ตามเดิม) · `admin-page` 119/119 · ขับในเบราว์เซอร์ทั้ง `beta` (ปิด) · `GAME_MODE_WHOAMI=on` · `full` |
+
+### ข้อที่ผู้สั่งงานขอให้ตัดสิน (ตรวจเอง ไม่ได้รับตามคำบอก)
+
+1. **`findRandomPair('ง่าย')` / `countByDifficulty('ง่าย')` ของคู่ = ทั้งสองคำง่าย** → **ตรงสัญญาและสอดคล้องทุกจุด**: §2.16 "ระดับของคู่ = ยากถ้าคำใดคำหนึ่งเป็น `ยาก` หรือ `กลาง` · นอกนั้นง่าย" และ "`'ง่าย'` = `'ง่าย'` เท่านั้น" — คู่ระดับง่ายจึงเป็นคู่ที่สองฝั่งง่ายเท่านั้น (พฤติกรรมเดิม "ฝั่งใดฝั่งหนึ่งง่าย" นับคู่ยากเป็นง่ายด้วย ขัดกับกติกาของคู่) · จุดที่ใช้กติกานี้ทั้งหมด: server `entityDifficulty.pairDifficulty` → `findRandomPair` + `countByDifficulty` ของคู่ · หน้าแอดมิน `ui.pairDifficulty` → ตัวกรองระดับและคอลัมน์ระดับของ `pairs.js` · ป้าย "ระดับของคู่นี้" ตอนจับคู่ · ตัวเลข "ง่าย/ยาก" ของแกะดำในภาพรวม (`Admin.pairLevel`) — นิยามเดียวกันทั้งสองฝั่ง (`entity-difficulty` [3] · `admin-page` · mutation MA/MK ถูกจับ · เบราว์เซอร์: คู่ กลาง+ง่าย แสดง `ยาก` และไม่อยู่ในตัวกรองง่าย) · **ไม่มีผู้เรียก `'ง่าย'` ในเกมวันนี้** — เกมเรียกแค่ `null` (มาตรฐาน) หรือ `'ยาก'` (ห้อง Hard · `Room.contentDifficulty`) ผลต่อผู้เล่นจึงมีเฉพาะ Hard ที่ตอนนี้รวมคำที่เคยเป็นกลาง (ตามคำตัดสินใน §2.16) · ข้อสังเกตเล็ก: คอมเมนต์ `hardMode.js:14` ยังเขียน "hard = เนื้อหาชั้น `'ยาก'` เท่านั้น" → **#90** (Low)
+2. **`test:db` ที่เคยสั่นสองครั้ง** → **รอบนี้สะอาดทั้งรอบ**: 51/51 รอบ (43 ชุด) ไม่มี `FAIL` แม้บรรทัดเดียว (grep ทั้งไฟล์ผลลัพธ์) · รันเดี่ยวโดยไม่มีงานอื่นแตะคลัสเตอร์ระหว่างรัน (mobile/mutation/เบราว์เซอร์รันหลังจากจบ) · หลักฐานนี้สอดคล้องกับคำอธิบาย "ไฟล์ถูกแก้ระหว่างรัน" แต่ QA ไม่มีผลลัพธ์ของสองรอบนั้นจึงยืนยันสาเหตุเดิมไม่ได้ — ยืนยันได้แค่ว่าโค้ดชุดปัจจุบันผ่านครบ
+3. **ถ้อยคำ "ปิดอยู่ ผู้เล่นสร้างห้องโหมดนี้ไม่ได้" (frontend) vs "ปิดช่วง POC ผู้เล่นสร้างห้องไม่ได้" (ร่าง uxui)** → **ยึดของ frontend**: สัญญาที่ผูกคือ AS-1 + `plan.md` T-2414 ("แสดงป้าย **'ปิดอยู่'** … อ่านจากคำตอบของ API **ไม่เดาเอง**") — ป้ายในหน้าเป็นคำว่า `ปิดอยู่` ตรงตัว · ข้อความประกอบของ frontend บอกผลที่จริงทุกกรณี (RM-18: ปิดแล้วสร้าง/เข้า/กลับเข้าห้องโหมดนั้นไม่ได้ · ใช้เฉพาะแถวที่เป็นโหมดห้อง) · ส่วน "ช่วง POC" ของร่างเป็นการเดาสาเหตุที่หน้าไม่รู้จาก `modes` และจะผิดเมื่อ `full` + `GAME_MODE_WHOAMI=off` (RM-18 ให้ปิดใน `full` ได้) · และร่างส่วนนั้นอยู่ในบล็อก "การอนุมัติหลังบ้านแอดมิน รอบ 2026-12-07" ที่ช่องผู้อนุมัติ/วันที่ยังว่าง (ไม่ใช่ฉบับที่ลงชื่อ) · ไม่เปิด issue ใหม่ — ต่อท้าย **#81** ให้ `uxui-designer` ปรับร่างตามถ้อยคำที่ตรงสัญญา
+4. **พฤติกรรม `/admin` ในเบราว์เซอร์** → ขับจริงใน Edge headless กับ server จริง 3 แบบ (ตารางด้านบน) · ที่ยังไม่ได้ทำอยู่ใน Unverified ข้อ 76
+5. **`/finish` ตอบ `granted: true` เมื่อ repository ไม่ได้แจก** (บัญชีถูกปิดระหว่าง `requireAuth` กับการแจก · หรือฐานไม่มีแถว `frames` `beta_tester`) → **มีอยู่แล้วเป็น `security.md` #56 (Low · Open → `backend-engineer`)** — `security` พิสูจน์ด้วย stub แล้ว · QA ตัดสิน: **ไม่บล็อก** — ผู้เล่นไม่ได้กรอบ/สิทธิ์/ข้อมูลเพิ่ม · `newlyGranted` ยังถูก (`false`) แอปจึงไม่แสดงแถบ "ได้กรอบ" (RM-19 · TP-RM19 ข้อ 25 ผูกแถบกับ `newlyGranted` ไม่ใช่ `granted`) · บัญชีที่ปิดได้ 401 ทุกคำขอถัดไป · กรณี (ข) ฐานไม่มีแถวกรอบ เป็นความผิดของการ deploy ที่ `0003` ไม่ถูกรัน ซึ่ง server ไม่บูตบน production อยู่แล้ว (ด่าน migration ของ T-2508) · ตรงตัวอักษรกับ RM-19 ("`false` = `betaFrame` ปิด") แต่ความหมาย "ได้กรอบ" คลาดได้ → ควรแก้ตาม sec #56 เมื่อมีรอบ backend ถัดไป · QA ไม่เปิดซ้ำ (เจ้าของ finding คือ `security`)
+
+## Verified File Manifest
+
+อ่านจริงทุกไฟล์ · ไม่มีไฟล์แอป/เทสต์ถูกแก้โดย QA (preload ของ mutation · สคริปต์ seed/ขับเบราว์เซอร์อยู่ใน scratchpad นอกรีโป · ฐานที่ใช้คือคลัสเตอร์ชั่วคราว `127.0.0.1:54330` เท่านั้น):
+- **T-2722 🔒**: `server/src/db/repositories/frameRepository.js` (`grantEventFrame`) · `server/src/game/eventFrames.js` · `server/src/realtime/betaFrameNotifier.js` (ใหม่) · `server/src/realtime/events.js` · `server/src/realtime/index.js` · `tests/beta-frame-notify.test.js` (ใหม่) · `tests/run.js` — อ่านประกอบ: `server/src/db/pool.js` (`withTransaction`) · `server/src/auth/sessionRevocation.js` (`userRoom`) · `server/src/game/modes/{blacksheep,quiz,whoami}Mode.js` (จุดเรียก `awardBetaFrames`) · `server/src/ads/walletNotifier.js` (แบบเดียวกัน)
+- **T-2724 🔒**: `server/src/game/headsupDeckToken.js` · `server/src/api/controllers/headsupController.js` · `tests/headsup-finish.test.js` · `tests/headsup-deck-token.test.js` — อ่านประกอบ: `server/src/api/middlewares/requireAuth.js` · `server/src/auth/authService.js` (`resolveUserFromClaims`)
+- **T-2902 / T-2904**: `server/src/db/enums.js` · `server/src/db/entityDifficulty.js` (ใหม่) · `server/src/db/repositories/entityRepository.js` · `server/src/db/repositories/entityPairRepository.js` · `server/src/db/repositories/statsRepository.js` · `server/src/api/validators/entityValidator.js` · `server/src/api/validators/quizQuestionValidator.js` · `server/src/api/controllers/entityController.js` · `server/src/api/controllers/quizQuestionController.js` · `server/src/db/seeds/seed.sql` · `server/src/db/seeds/headsup-seed.sql` · `tests/entity-difficulty.test.js` (ใหม่) · `tests/admin-content-data.test.js` · `tests/admin-content.test.js` — อ่านประกอบ: `server/src/db/repositories/quizQuestionRepository.js` · `headsupRepository.js` · `server/src/game/hardMode.js` · `server/src/game/Room.js` (`contentDifficulty`)
+- **T-2413**: `server/src/api/controllers/adminStatsController.js` · `tests/content-summary-modes.test.js` (ใหม่) · `tests/admin-content.test.js` — อ่านประกอบ: `server/src/config/features.js`
+- **T-2903 / T-2414**: `server/admin/ui.js` · `server/admin/entities.js` · `server/admin/quiz.js` · `server/admin/admin.js` · `server/admin/dashboard.js` · `tests/admin-page.test.js` — อ่านประกอบ: `server/admin/pairs.js` (ไม่เปลี่ยน · ใช้ `ui.pairDifficulty` ที่เปลี่ยน) · `server/admin/admin.css` (`tr.off` · `.flag`) · `server/admin/list.js`
+- **เอกสาร (อ่านอย่างเดียว)**: Knowledge `design.md` §2 Data Model ทั้งหมด (§2.15 · §2.16) · §3.17 RM-17 · RM-19 · §3.18 AS-1 · §7 R-26 · §8 แถวรอบแปด–สิบเอ็ด · `plan.md` Plan Summary · เฟส 24/27/29 · Sequencing "รอบแปด" · PQ-43 · `test-plan.md` TP-2722 · TP-2724 · TP-RM19 · TP-2413 · TP-2.16 · `uxui/design.md` บล็อกการอนุมัติหลังบ้านแอดมิน · `uxui/admin-dashboard.html` (ข้อความร่าง) · Target `security.md` รอบ 🔒 T-2721 · T-2722 · T-2724
+
+## Per-Task Results
+
+| Task | ผล | หลักฐาน |
+|---|---|---|
+| **T-2722** 🔒 | ✅ Verified · **🔒 ฝั่ง `security` ผ่านแล้ว** (`security.md` รอบ 2026-12-07 — QA ไม่ถอดธงเอง) | RM-17 ส่วน "แจ้งครั้งแรก" ครบ · TP-2722 ข้อ 1–5 มีเคสและผ่าน (`beta-frame-notify` 34/34 `beta` · 11/11 `full`) · ชุด T-2715 เดิมผ่าน · mutation MD · ME ถูกจับ · ML (ส่งก่อน COMMIT) **รอด** → #91 (Low · เทสต์ไม่แยก "ส่งก่อน/หลัง COMMIT" — โค้ดถูก อ่านแล้ว) |
+| **T-2724** 🔒 | ✅ Verified · **🔒 ฝั่ง `security` ผ่านแล้ว** (QA ไม่ถอดธงเอง) | ขอบบน 3600 + `newlyGranted` ตามสัญญา · TP-2724 ข้อ 1–3 (มีเคสรันจริงทุกข้อ) · TP-RM19 ข้อ 6 · 9 · 11 · 11a · mutation MF · MG ถูกจับ · ข้อสังเกต sec #56 (Low · ไม่บล็อก) |
+| **T-2902** | ✅ Verified | §2.16 ทุกแถวของตารางสัญญาโค้ด + R-26 · ไม่มี migration · ไม่แตะ CHECK/DEFAULT · `กลาง` ไม่หลุดออกทาง response ใด (เทสต์ + grep + เบราว์เซอร์) · mutation MA · MB · MC · MI ถูกจับ |
+| **T-2904** | ✅ Verified | `entity-difficulty` 48/48 ×2 บนฐานชั่วคราวที่ seed แถว `กลาง` ดิบจริง (ตรวจค่าดิบก่อนเริ่ม) · ครอบ TP-2.16 ข้อ 1–7 ทุกข้อ (ข้อ 8 = T-2903) · เทสต์เดิมที่ส่ง `กลาง` ถูกแก้ตาม U-48 · ฆ่า mutant ได้ทุกตัวที่ยิงใส่ T-2902 |
+| **T-2413** | ✅ Verified | AS-1 · TP-2413 ข้อ 1–3 (`content-summary-modes` 24/24 ×2 · `admin-content` ×2) · mutation MH ถูกจับ (`beta`) |
+| **T-2903** | ✅ Verified | TP-2.16 ข้อ 8 · ตัวกรอง/ป้าย/ระดับของคู่สองค่า · quiz 3 ค่า · `admin-page` 119/119 · mutation MK ถูกจับ · เบราว์เซอร์จริง |
+| **T-2414** | ✅ Verified | TP-2413 ข้อ 4 · ป้ายจาก `modes` ไม่เดา · โหมดที่ปิดยังจัดการเนื้อหาได้ · mutation MJ ถูกจับ · เบราว์เซอร์จริง 3 แบบ |
+
+## Issues Found
+
+**รอบ FULL 2026-12-07 (ส่วนต่างรอบแปด)**: ไม่มี Critical/Important · ไม่มีข้อบกพร่องที่ต้องส่งกลับก่อน verify · เปิดใหม่ **#90** Low (คอมเมนต์ `hardMode.js:14` ล้าหลัง §2.16 → `backend-engineer` · พัก) · **#91** Low (ด่านเทสต์: `beta-frame-notify` แยก "ส่ง event ก่อน/หลัง COMMIT" ไม่ออก — mutant ML รอด → `backend-engineer` · พัก · ไม่บล็อกเพราะโค้ดส่งหลัง COMMIT จริง) · ต่อท้าย **#81** (ถ้อยคำร่าง "ปิดช่วง POC" → `uxui-designer`) · อ้าง **`security.md` #56** (Low · `granted:true` ตอนไม่ได้แจก — เจ้าของคือ `security` · QA ไม่เปิดซ้ำ) · **#87** ยังเปิด (ชุดแอปแดง 1 ข้อ · T-2106) · ข้อของ `security` ไม่ได้แตะ
+
+## Review Outcome
+
+**Status:** ✅ Verified (FULL)
+
+- **ขอบเขต**: T-2722 🔒 · T-2724 🔒 · T-2902 · T-2904 · T-2413 · T-2903 · T-2414 (ส่วนต่างรอบแปด · RM-17 · RM-19 · §2.16 (ข) · AS-1) — ไม่ขยาย
+- ✅ **T-2722** · ✅ **T-2724** · ✅ **T-2902** · ✅ **T-2904** · ✅ **T-2413** · ✅ **T-2903** · ✅ **T-2414**
+- ด่านกลไก: gate **PASS** · `npm test` 18/18 + 17/17 (`full`/`beta`) · `test:db` **51/51 รอบ (43 ชุด) ไม่มี FAIL** (ชุดสองโหมดรันทั้ง `full` และ `beta` · `migrate` 244/244) · mobile **400/401** (ข้อเดียว = #87 เดิม ผูก T-2106) · mobile typecheck/lint 0 · mutation **12/13** ถูกจับ (รอด 1 → #91) · Edge headless กับ server จริง 3 แบบ · `security_scan` ไม่ใช่การรับรองความปลอดภัย
+- 🔒 **Security gate**: T-2722 · T-2724 (และ T-2721 ที่ verified ไปก่อน) — `security` ตรวจแล้วและ**ผ่านฝั่ง security** (`security.md` รอบ 2026-12-07 · ไม่มี Critical/Important · เปิด #56 Low) · QA **ไม่ถอดธงเอง** (add-only) — การปรับธงในแผนเป็นของ PM ตามผลของ `security` · ไม่มีงานใหม่ในรอบนี้ที่ต้องเพิ่ม 🔒 (T-2902/T-2903/T-2413/T-2414 เป็นเส้นแอดมินเดิมใต้ `ADMIN_KEY` · ไม่มีข้อมูลส่วนบุคคล/ค่าลับใน `modes`) · เฟส 24/27 🔒 คงตามเดิม
+- **ต้องให้คนตัดสิน**: (1) **วันที่** 2026-12-07 ของรอบนี้ (มาจากสภาพแวดล้อมของ session) (2) **PQ-43** ยังเปิด — เฟส 29 และ T-2413/T-2414 เป็นด่านของ POC หรือไม่ (ผู้ใช้) (3) **#81** ลงชื่อ/วันที่อนุมัติบล็อก "หลังบ้านแอดมิน รอบ 2026-12-07" หลัง `uxui-designer` ปรับถ้อยคำ "ปิดช่วง POC" (4) **#87** ยังยอมให้ชุดแอปแดง 1 ข้อจนถึง T-2106 ตามที่ตัดสินไว้หรือไม่
+- **ผู้รับงานต่อ**: BA workspace (relay ตาราง Knowledge sync ลำดับ 102–107) · `project-manager` (ธง 🔒 ตามผล `security`) · `frontend-engineer` (T-2723 · T-2106 + #87 · ใช้ `newlyGranted` ไม่ใช่ `granted`) · `backend-engineer` (sec #56 · #90 · #91 — พักได้ ไม่บล็อก) · `uxui-designer` (#81) · `devops` (Unverified ข้อ 76–77)
+

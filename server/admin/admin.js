@@ -33,6 +33,10 @@
       updateNavCounts();
       return data;
     },
+    // โหมดนี้ปิดอยู่ไหม — จริงเมื่อ server ส่ง modes[key] === false เท่านั้น (AS-1 · T-2414 · ui.modeClosed)
+    modeOff(key) {
+      return ui.modeClosed(Admin.summary.data && Admin.summary.data.modes, key);
+    },
     counts() {
       const s = Admin.summary.data;
       if (!s) return null;

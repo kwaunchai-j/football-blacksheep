@@ -21,13 +21,14 @@ const fire = (h: GameHarness, event: string, payload?: unknown) => act(async () 
 describe('<LobbyScreen> (T-2101)', () => {
   it('shows the room code, mode, clue rounds and who is in the room — names exactly as the server sent them', async () => {
     await lobby({}, { players: [PLAYERS.me, PLAYERS.a, PLAYERS.b], clueRoundsRequired: 5 });
-    expect(screen.getByTestId('room-code').props.children).toBe('AB12C');
+    expect(screen.getByTestId('room-code')).toHaveTextContent('AB12C');
+    expect(screen.getByTestId('room-code').props.accessibilityLabel).toBe('รหัสห้อง A B 1 2 C');
     expect(screen.getByText('ห้องรอ · แกะดำ')).toBeTruthy();
     expect(screen.getByTestId('lobby-subtitle').props.children).toBe('5 รอบใบ้ · ระดับมาตรฐาน');
     expect(screen.getByText('สมชาย')).toBeTruthy();
     expect(screen.getByText('guest101')).toBeTruthy();
     expect(screen.getByText('มานี')).toBeTruthy();
-    expect(screen.getByTestId('player-count').props.children.join('')).toBe('3 / 12 คน');
+    expect(screen.getByTestId('player-count')).toHaveTextContent('3 / 12 คน');
     expect(screen.getByTestId('host-badge-ME')).toBeTruthy();
     expect(screen.queryByTestId('host-badge-P2')).toBeNull();
   });
@@ -111,6 +112,7 @@ describe('<LobbyScreen> (T-2101)', () => {
       const dialog = screen.getByTestId('report-dialog');
       expect(within(dialog).getByText('รายงาน guest101?')).toBeTruthy();
       expect(within(dialog).getByText(/ไม่มีผลอัตโนมัติ/)).toBeTruthy();
+      expect(within(dialog).getByText(/ชื่อของผู้เล่นคนนี้และรหัสห้องจะถูกส่งให้ทีมงานดู รวมคำใบ้ที่เขาพิมพ์ไว้ในห้องนี้ \(ถ้ามี\)/)).toBeTruthy();
       expect(JSON.stringify(screen.toJSON())).not.toMatch(/ลงโทษ|แบน|ระงับบัญชี/);
       expect(JSON.stringify(screen.toJSON())).not.toMatch(/ครั้งต่อห้อง|3 ครั้ง/); // ตัวเลขเพดานเป็นของ server (UQ-27)
       expect(h.fake.count('reportPlayer')).toBe(0);

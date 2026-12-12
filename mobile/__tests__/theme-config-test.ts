@@ -1,11 +1,10 @@
 import { TIME_OPTIONS, DECK_SIZE, createTiltDetector, headsItemCode, screenUpness, fetchHeadsDeck } from '../src/game/headsup';
-import { AVATAR_PALETTE, ACCENT, colorForName } from '../src/theme';
+import { AVATAR_PALETTE, colorForName } from '../src/theme';
 
 describe('theme (T-1205)', () => {
   it('colorForName is stable per name and always picks from the palette', () => {
     expect(colorForName('Alice')).toBe(colorForName('Alice'));
     for (const n of ['', 'a', 'สมชาย', 'ผู้เล่น12']) expect(AVATAR_PALETTE).toContain(colorForName(n));
-    expect(AVATAR_PALETTE[0]).toBe(ACCENT);
   });
 
   it('matches the web palette hash (same colour as client/src/theme.js)', () => {
@@ -47,7 +46,8 @@ describe('headsup helpers (T-1205)', () => {
 
   it('headsup deck request goes through the Bearer client', async () => {
     const post = jest.fn(async () => ({ players: [] }));
-    await fetchHeadsDeck({ post } as never, ['a'], 60);
-    expect(post).toHaveBeenCalledWith('/api/headsup/deck', { categories: ['a'], count: 60 });
+    await fetchHeadsDeck({ post } as never, ['a'], 60, 90);
+    // RM-19: `seconds` บังคับ (30/60/90) — ไม่ส่ง = 400
+    expect(post).toHaveBeenCalledWith('/api/headsup/deck', { categories: ['a'], count: 60, seconds: 90 });
   });
 });

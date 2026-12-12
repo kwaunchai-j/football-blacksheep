@@ -1,9 +1,11 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { BORDER, DANGER, INK, INK_MUTED, SURFACE } from '../theme';
+import { SHAPE, type Theme } from '../theme';
+import { useThemedStyles } from '../useTheme';
 import Button from './Button';
 
-// กล่องยืนยัน (ออกจากห้อง · ส่งรายงาน) — Modal ของ RN ในธีมมืดของแอป · ปุ่มยืนยันสีแดงเมื่อเป็นการกระทำที่ย้อนไม่ได้
+// กล่องยืนยัน (ออกจากห้อง · ส่งรายงาน · จบเกม) ตามฉบับอนุมัติ (`.dlg` ใน `uxui/redesign-v2.html`): แผงเต็มความกว้างมีแถบหัวหนา 6 (ฟ้า · แดงเมื่อเป็นการกระทำที่ย้อนไม่ได้) ปุ่มซ้อนกัน ยกเลิกก่อนยืนยัน
+// Modal ของ RN · ฉากมัวใช้ token scrim · ปุ่มยืนยันสีแดงเมื่อ destructive (ไม่สื่อด้วยสีอย่างเดียว — ชื่อปุ่มบอกการกระทำ)
 export type ConfirmDialogProps = {
   visible: boolean;
   title: string;
@@ -17,11 +19,12 @@ export type ConfirmDialogProps = {
 };
 
 export default function ConfirmDialog({ visible, title, message, confirmLabel, cancelLabel = 'ยกเลิก', destructive = false, onConfirm, onCancel, testID }: ConfirmDialogProps) {
+  const styles = useThemedStyles(makeStyles);
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel} statusBarTranslucent>
       <Pressable style={styles.backdrop} onPress={onCancel} accessibilityLabel={cancelLabel} testID={testID ? `${testID}-backdrop` : undefined}>
         {/* กดในกล่องไม่ปิด */}
-        <Pressable style={styles.card} accessible={false} onPress={() => undefined} testID={testID}>
+        <Pressable style={[styles.card, destructive && styles.cardDanger]} accessible={false} onPress={() => undefined} testID={testID}>
           <View accessibilityRole="alert" style={styles.body}>
             <Text accessibilityRole="header" style={styles.title}>
               {title}
@@ -29,11 +32,12 @@ export default function ConfirmDialog({ visible, title, message, confirmLabel, c
             {message ? <Text style={styles.message}>{message}</Text> : null}
           </View>
           <View style={styles.actions}>
-            <Button label={cancelLabel} variant="secondary" onPress={onCancel} testID={testID ? `${testID}-cancel` : undefined} />
+            <Button compact label={cancelLabel} variant="secondary" onPress={onCancel} testID={testID ? `${testID}-cancel` : undefined} />
             <Button
+              compact
               label={confirmLabel}
               onPress={onConfirm}
-              style={destructive ? styles.destructive : undefined}
+              tone={destructive ? 'danger' : 'default'}
               testID={testID ? `${testID}-confirm` : undefined}
             />
           </View>
@@ -43,12 +47,13 @@ export default function ConfirmDialog({ visible, title, message, confirmLabel, c
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center', padding: 24 },
-  card: { width: '100%', maxWidth: 420, backgroundColor: SURFACE, borderRadius: 18, borderWidth: 1, borderColor: BORDER, padding: 20, gap: 18 },
-  body: { gap: 8 },
-  title: { color: INK, fontSize: 18, fontWeight: '600' },
-  message: { color: INK_MUTED, fontSize: 14, lineHeight: 20 },
-  actions: { gap: 10 },
-  destructive: { backgroundColor: DANGER },
-});
+const makeStyles = ({ colors: c, fonts: f }: Theme) =>
+  StyleSheet.create({
+    backdrop: { flex: 1, backgroundColor: c.scrim, alignItems: 'center', justifyContent: 'center', padding: 24 },
+    card: { width: '100%', maxWidth: 420, backgroundColor: c.surface, borderTopWidth: 6, borderTopColor: c.primary, borderRadius: SHAPE.radius, paddingVertical: 18, paddingHorizontal: 16, gap: 14 },
+    cardDanger: { borderTopColor: c.danger },
+    body: { gap: 8 },
+    title: { color: c.ink, fontFamily: f.displayBold, fontSize: 21, lineHeight: 28 },
+    message: { color: c.muted, fontFamily: f.body, fontSize: 13.5, lineHeight: 20 },
+    actions: { gap: 8 },
+  });

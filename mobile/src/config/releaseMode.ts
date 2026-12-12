@@ -13,10 +13,11 @@ export const BETA_FEATURES: Features = Object.freeze({
   queueFee: false,
   guestUpgrade: false,
   seasonFrames: false,
-  headsup: false,
+  headsup: true, // RM-19: เปิดใน beta (เฉพาะหมวดฟรี) — T-2106 มีจอจริงแล้ว · #87
   betaFrame: true,
   leaderboard: false,
   seasonStats: false,
+  whoami: false, // RM-18 — ยังไม่มีคำตอบจาก server = ซ่อนโหมด "ใครคือใคร"
 });
 
 export const FALLBACK_APP_CONFIG: AppConfig = Object.freeze({ releaseMode: 'beta', features: BETA_FEATURES });

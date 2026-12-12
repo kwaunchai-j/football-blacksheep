@@ -57,20 +57,24 @@ describe('app.config.ts', () => {
     jest.restoreAllMocks();
   });
 
-  it('embeds appEnv and apiBaseUrl in extra and uses the dark style', () => {
+  it('embeds appEnv and apiBaseUrl in extra and follows the device theme (userInterfaceStyle automatic)', () => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     process.env.APP_ENV = 'preview';
     process.env.API_BASE_URL = 'https://preview.example.test';
     const cfg = makeConfig(ctx);
     expect(cfg.extra).toMatchObject({ appEnv: 'preview', apiBaseUrl: 'https://preview.example.test' });
-    expect(cfg.userInterfaceStyle).toBe('dark');
+    expect(cfg.userInterfaceStyle).toBe('automatic'); // MA-17: ธีมตามเครื่อง
   });
 
-  it('refuses to build production while bundle id / package are still placeholders', () => {
+  it('uses com.futdiva.app as iOS bundle identifier and Android package (user decision 2026-12-12)', () => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
-    process.env.APP_ENV = 'production';
-    process.env.API_BASE_URL = 'https://api.example.test';
-    expect(() => makeConfig(ctx)).toThrow(/bundleIdentifier/);
+    process.env.APP_ENV = 'preview';
+    process.env.API_BASE_URL = 'https://preview.example.test';
+    const cfg = makeConfig(ctx);
+    expect(cfg.ios?.bundleIdentifier).toBe('com.futdiva.app');
+    expect(cfg.android?.package).toBe('com.futdiva.app');
+    expect(cfg.slug).toBe('futdiva');
+    expect(cfg.scheme).toBe('futdiva');
   });
 });
 

@@ -28,15 +28,18 @@ describe('<QuestionScreen> (T-2101 · B-809)', () => {
 
   it('shows "ข้อ n/N · หมวด", the question, four choices A–D, the countdown and the answer count', async () => {
     await mount(ui, [question]);
-    expect(screen.getByTestId('question-header')).toHaveTextContent('ข้อ 1 / 2 · ฟุตบอลโลก', { exact: false });
+    expect(screen.getByTestId('question-header')).toHaveTextContent('ข้อ 1 / 2');
+    expect(screen.getByText('ฟุตบอลโลก')).toBeTruthy(); // หมวดอยู่ใต้ชื่อจอ
     expect(screen.getByTestId('question-text').props.children).toBe('ใครยิงประตูมากที่สุดในโลกคัพ?');
     for (const k of ['a', 'b', 'c', 'd']) expect(screen.getByTestId(`choice-${k}`)).toBeTruthy();
     expect(screen.getByText('คลอเซ่')).toBeTruthy();
     expect(screen.getByTestId('answers-in')).toHaveTextContent('ตอบแล้ว 0 จาก 3 คน', { exact: false });
     expect(screen.getByText('ยิ่งตอบเร็วยิ่งได้แต้มเยอะ')).toBeTruthy();
-    const seconds = Number(screen.getByTestId('countdown-ring-seconds').props.children);
+    const seconds = Number(screen.getByTestId('countdown-timer-seconds').props.children);
     expect(seconds).toBeGreaterThanOrEqual(14);
     expect(seconds).toBeLessThanOrEqual(15);
+    // แถบเป็นของแถวใต้แถบบน (เต็มความกว้าง ตามร่าง UX-31) ส่วนกล่องตัวเลขอยู่ในแถบบน — ไม่ได้ซ้อนอยู่ในกล่องตัวเลข
+    expect(screen.getByTestId('countdown-timer-bar', { includeHiddenElements: true })).toBeTruthy();
   });
 
   it('answering sends the key once, locks the choices, highlights the pick and dims the rest', async () => {
@@ -80,11 +83,11 @@ describe('<QuizRevealScreen> (T-2101 · B-810)', () => {
   it('shows the correct answer (A–D + text), your own result, everyone’s points and the running scores', async () => {
     await mount(ui, [['quizQuestion', quizQuestionPayload()], reveal]);
     expect(screen.getByTestId('reveal-header')).toHaveTextContent('ข้อ 1 / 2 · เฉลย', { exact: false });
-    expect(screen.getByTestId('correct-answer')).toHaveTextContent('C · คลอเซ่', { exact: false });
+    expect(screen.getByTestId('correct-answer')).toHaveTextContent('คลอเซ่', { exact: false });
     expect(screen.getByTestId('my-result').props.children).toBe('คุณตอบผิดหรือไม่ได้ตอบ');
     expect(screen.getByTestId('my-points').props.children).toBe('0');
-    expect(screen.getByTestId('result-P3')).toHaveTextContent('+910 แต้ม', { exact: false });
-    expect(screen.getByTestId('result-ME')).toHaveTextContent('0 แต้ม', { exact: false });
+    expect(screen.getByTestId('result-P3')).toHaveTextContent('+910', { exact: false });
+    expect(screen.getByTestId('result-ME')).toHaveTextContent('0', { exact: false });
     expect(screen.getByTestId('rank-row-0').props.accessibilityLabel).toBe('อันดับ 1 มานี 910 แต้ม');
     expect(screen.getByTestId('rank-row-2').props.accessibilityLabel).toBe('อันดับ 3 สมชาย 0 แต้ม (คุณ)');
   });
@@ -111,7 +114,8 @@ describe('<QuizFinishedScreen> (T-2101 · B-811)', () => {
 
   it('names the winner and shows the final in-room scoreboard (no season leaderboard, no coins)', async () => {
     await mount(ui, [['quizQuestion', quizQuestionPayload()], finished]);
-    expect(screen.getByTestId('winner')).toHaveTextContent('ผู้ชนะคือ มานี ด้วย 910 แต้ม', { exact: false });
+    expect(screen.getByTestId('winner').props.accessibilityLabel).toBe('ผู้ชนะคือ มานี ด้วย 910 แต้ม');
+    expect(screen.getByTestId('winner')).toHaveTextContent('มานี', { exact: false });
     expect(screen.getByText('ตารางคะแนนสุดท้าย')).toBeTruthy();
     expect(screen.getByTestId('rank-row-1').props.accessibilityLabel).toBe('อันดับ 2 guest101 720 แต้ม');
     expect(screen.queryByText(/เหรียญ/)).toBeNull();

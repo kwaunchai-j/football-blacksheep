@@ -1,7 +1,8 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import type { AvatarInfo } from '../api/auth';
-import { BG_BASE, INK_SUBTLE, ON_SOLID, colorForName } from '../theme';
+import { AVATAR_INK, colorForName } from '../theme';
+import { useTheme } from '../useTheme';
 import { frameRing } from '../config/frames';
 import ProfileFrame from './ProfileFrame';
 
@@ -18,12 +19,15 @@ export type PlayerAvatarProps = {
 };
 
 export default function PlayerAvatar({ name = '', avatar = null, size = 40, dimmed = false, frameAssetUrl = null }: PlayerAvatarProps) {
+  const { colors, fonts } = useTheme();
   const initial = String(name).trim().charAt(0).toUpperCase() || '?';
-  const tint = dimmed ? INK_SUBTLE : colorForName(String(name));
+  const tint = dimmed ? colors.muted : colorForName(String(name));
+  // ตัวหนังสือบนพื้นสุ่มสีใช้ AVATAR_INK ตายตัว · บนพื้น muted (คนที่หลุดไปแล้ว) กลับด้านเป็นสีพื้นหน้าจอ
+  const inkOnTint = dimmed ? colors.bg : AVATAR_INK;
   const frameCode = avatar?.frameCode || null;
   // สองทางที่แยกกันเด็ดขาด — อีโมจิของ preset ห้ามมีตัวอักษรแรกโผล่ข้าง
   const showPreset = !dimmed && avatar?.kind === 'preset' && Boolean(avatar.ref);
-  // ช่องว่างสีเข้มคั่นวงแหวนกับหน้าอวาตาร์ — จำเป็น: สีพื้นอวาตาร์สุ่มจากชื่อ อาจใกล้สีกรอบจนกลืน
+  // ช่องว่างสีพื้นหน้าจอคั่นวงแหวนกับหน้าอวาตาร์ — จำเป็น: สีพื้นอวาตาร์สุ่มจากชื่อ อาจใกล้สีกรอบจนกลืน
   const hasRing = Boolean(frameAssetUrl) || frameRing(frameCode, size) !== null;
 
   return (
@@ -36,14 +40,14 @@ export default function PlayerAvatar({ name = '', avatar = null, size = 40, dimm
             width: size,
             height: size,
             borderRadius: size / 2,
-            backgroundColor: showPreset ? 'rgba(255,255,255,0.08)' : tint,
+            backgroundColor: showPreset ? colors.pitch : tint,
           },
-          hasRing && { borderWidth: 2, borderColor: BG_BASE },
+          hasRing && { borderWidth: 2, borderColor: colors.bg },
         ]}
       >
         <Text
           allowFontScaling={false}
-          style={{ color: ON_SOLID, fontWeight: '700', fontSize: Math.round(size * (showPreset ? 0.58 : 0.42)) }}
+          style={{ color: showPreset ? colors.ink : inkOnTint, fontFamily: showPreset ? undefined : fonts.displayBold, fontSize: Math.round(size * (showPreset ? 0.58 : 0.42)) }}
         >
           {showPreset ? avatar?.ref : initial}
         </Text>

@@ -242,6 +242,33 @@ describe('game store — reconnect grace and rejoin (MA-6 · B-1301…B-1303)', 
     expect(await roomSession.load()).toBeNull();
   });
 
+  // T-2720 · RM-18 · TP-RM18 ข้อ 8 — โหมด "ใครคือใคร" ปิดที่ server: แสดงข้อความของ server แล้วอยู่/กลับหน้าแรก ไม่ค้างตัวหมุน
+  it('createRoom / joinRoom answered with "โหมดนี้ยังไม่เปิด" → shows that text and stays home, nothing left spinning', async () => {
+    const { fake, store } = await boot();
+    store.actions.createRoom('whoami');
+    await flush();
+    fake.fire('gameError', { message: 'โหมดนี้ยังไม่เปิด' });
+    expect(store.get()).toMatchObject({ screen: 'home', pending: null, code: null });
+    expect(store.get().notice).toMatchObject({ kind: 'error', text: 'โหมดนี้ยังไม่เปิด' });
+
+    store.actions.joinRoom('AB12C');
+    await flush();
+    fake.fire('gameError', { message: 'โหมดนี้ยังไม่เปิด' });
+    expect(store.get()).toMatchObject({ screen: 'home', pending: null });
+  });
+
+  it('rejoinFailed with "โหมดนี้ยังไม่เปิด" (a saved whoami room after the mode was closed) → forgets the room, shows the text, goes home', async () => {
+    const { fake, store, roomSession } = await boot();
+    fake.fire('roomCreated', roomPayload({ mode: 'whoami' }));
+    await flush();
+    expect(store.get().screen).toBe('lobby');
+    fake.fire('rejoinFailed', { message: 'โหมดนี้ยังไม่เปิด' });
+    await flush();
+    expect(store.get()).toMatchObject({ screen: 'home', code: null, mode: null });
+    expect(store.get().notice).toMatchObject({ kind: 'error', text: 'โหมดนี้ยังไม่เปิด' });
+    expect(await roomSession.load()).toBeNull();
+  });
+
   it('a dropped connection is shown as not connected; playerDisconnected warns', async () => {
     const { fake, store } = await boot();
     fake.drop();

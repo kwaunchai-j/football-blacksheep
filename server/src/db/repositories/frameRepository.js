@@ -77,15 +77,19 @@ async function purchase(userId, frameCode) {
 // แจกกรอบกิจกรรม (source='event' · design.md RM-17 · plan.md T-2715) — idempotent ด้วย PK (user_id, frame_code) · ไม่แตะเหรียญ
 // SELECT จาก frames ที่ source='event' เท่านั้น: เส้นนี้แจกกรอบร้าน/อันดับไม่ได้ · บัญชีที่ปิด (is_active=false) ไม่ได้
 // guest: ใส่กรอบให้ในทรานแซกชันเดียวกันถ้ายังไม่มีกรอบใส่อยู่ (guest เลือกเองไม่ได้ GA-4) · สมาชิกไม่ใส่ให้ (เลือกเอง)
+// คืน { granted, newlyGranted, frameCode, equipped } — INSERT ... RETURNING frame_code: ได้แถวกลับ = เพิ่งได้ครั้งแรกในการเรียกนี้ (T-2722 · RM-17)
+// (granted = newlyGranted เสมอ — คงชื่อเดิมให้ผู้เรียกเก่า) · ได้แล้วครั้งก่อน/ไม่มีกรอบนี้/บัญชีปิด = false และ frameCode = null
+// ผู้เรียกที่จะแจ้งผู้เล่นต้องส่งหลังฟังก์ชันนี้คืนค่า (= หลัง COMMIT ของ withTransaction) เท่านั้น
 async function grantEventFrame(userId, frameCode) {
   if (!features.betaFrame) throw new FeatureDisabledError(); // user_frames source='event' ต้องมี betaFrame (RM-4 ค)
   return withTransaction(async (client) => {
     const user = (await client.query('SELECT is_active FROM users WHERE id = $1 FOR UPDATE', [userId])).rows[0];
-    if (!user?.is_active) return { granted: false, equipped: false };
+    if (!user?.is_active) return { granted: false, newlyGranted: false, frameCode: null, equipped: false };
     const inserted = await client.query(
       `INSERT INTO user_frames (user_id, frame_code, source)
        SELECT $1, f.code, 'event' FROM frames f WHERE f.code = $2 AND f.source = 'event'
-       ON CONFLICT (user_id, frame_code) DO NOTHING`,
+       ON CONFLICT (user_id, frame_code) DO NOTHING
+       RETURNING frame_code`,
       [userId, frameCode]
     );
     const equipped = await client.query(
@@ -94,7 +98,8 @@ async function grantEventFrame(userId, frameCode) {
           AND EXISTS (SELECT 1 FROM user_frames WHERE user_id = $1 AND frame_code = $2)`,
       [userId, frameCode]
     );
-    return { granted: inserted.rowCount === 1, equipped: equipped.rowCount === 1 };
+    const newlyGranted = inserted.rows.length === 1;
+    return { granted: newlyGranted, newlyGranted, frameCode: newlyGranted ? inserted.rows[0].frame_code : null, equipped: equipped.rowCount === 1 };
   });
 }
 

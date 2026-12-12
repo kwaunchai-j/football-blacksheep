@@ -1,5 +1,5 @@
 const { ValidationError } = require('../../shared/errors');
-const { ENTITY_TYPES, DIFFICULTIES, DEFAULT_DIFFICULTY } = require('../../db/enums');
+const { ENTITY_TYPES, ENTITY_DIFFICULTIES, DEFAULT_ENTITY_DIFFICULTY } = require('../../db/enums');
 const {
   asTrimmedString, assertMaxLength, parsePositiveId, parsePaging, parseSearch, parseBooleanParam, parseOptionalBoolean,
 } = require('./common');
@@ -15,14 +15,14 @@ function parseEntityBody(body = {}) {
   const nameEn = asTrimmedString(body.nameEn);
   const nameTh = asTrimmedString(body.nameTh);
   const category = asTrimmedString(body.category);
-  const difficulty = asTrimmedString(body.difficulty) || DEFAULT_DIFFICULTY;
+  const difficulty = asTrimmedString(body.difficulty) || DEFAULT_ENTITY_DIFFICULTY; // ไม่ส่ง = 'ยาก' เขียนค่าตรง ๆ ไม่พึ่ง DEFAULT ของฐาน (§2.16)
 
   if (!ENTITY_TYPES.includes(entityType)) throw new ValidationError('entityType ไม่ถูกต้อง');
   if (!nameEn || !nameTh) throw new ValidationError('กรุณากรอกชื่อ EN และ TH ให้ครบ');
   assertMaxLength(nameEn, MAX_NAME, 'ชื่อ EN ');
   assertMaxLength(nameTh, MAX_NAME, 'ชื่อ TH ');
   assertMaxLength(category, MAX_CATEGORY, 'หมวดย่อย ');
-  if (!DIFFICULTIES.includes(difficulty)) throw new ValidationError('difficulty ไม่ถูกต้อง');
+  if (!ENTITY_DIFFICULTIES.includes(difficulty)) throw new ValidationError('difficulty ไม่ถูกต้อง'); // 'กลาง' จากผู้เรียก → 400 (§2.16)
 
   return { entityType, nameEn, nameTh, category: category || null, difficulty };
 }
@@ -79,7 +79,7 @@ function parseEntityListQuery(query = {}) {
   const difficulty = asTrimmedString(query.difficulty);
   const category = asTrimmedString(query.category);
   if (entityType && !ENTITY_TYPES.includes(entityType)) throw new ValidationError('entityType ไม่ถูกต้อง');
-  if (difficulty && !DIFFICULTIES.includes(difficulty)) throw new ValidationError('difficulty ไม่ถูกต้อง');
+  if (difficulty && !ENTITY_DIFFICULTIES.includes(difficulty)) throw new ValidationError('difficulty ไม่ถูกต้อง');
   assertMaxLength(category, MAX_CATEGORY, 'category ');
   return {
     q: parseSearch(query.q),

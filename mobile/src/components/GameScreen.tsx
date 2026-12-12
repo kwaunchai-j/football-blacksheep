@@ -4,7 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import LeaveRoomButton from './LeaveRoomButton';
 import Screen from './Screen';
 
-// กรอบจอเล่นเกมทุกจอ (B-816): ลูกศรออกจากห้องมุมบนซ้าย + ส่วนขวาของแถบบน (เช่น วงนับถอยหลัง) แล้วจึงเป็นเนื้อหา
+// กรอบจอเล่นเกมทุกจอ (B-816): ลูกศรออกจากห้องมุมบนซ้าย + ส่วนขวาของแถบบน (เช่น ตัวจับเวลา) แล้วจึงเป็นเนื้อหา
 export default function GameScreen({ right, children }: { right?: ReactNode; children: ReactNode }) {
   return (
     <Screen>

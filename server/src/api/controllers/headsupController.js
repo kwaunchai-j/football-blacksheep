@@ -1,5 +1,11 @@
 const headsupRepository = require('../../db/repositories/headsupRepository');
+const frameRepository = require('../../db/repositories/frameRepository');
 const asyncHandler = require('../middlewares/asyncHandler');
+const headsupDeckToken = require('../../game/headsupDeckToken');
+const { BETA_FRAME_CODE } = require('../../game/eventFrames');
+const { features } = require('../../config/features');
+const { AppError, ValidationError } = require('../../shared/errors');
+const logger = require('../../shared/logger');
 const { parseCategoryBody, parseDeckBody } = require('../validators/headsupValidator');
 const { parseIdParam } = require('../validators/common');
 
@@ -10,11 +16,33 @@ const categories = asyncHandler(async (req, res) => {
   res.json({ categories: await headsupRepository.listForPlayer(req.user.id) });
 }, 'โหลดหมวดนักเตะไม่สำเร็จ');
 
+// คืนชุดการ์ด + deckToken แบบไม่เก็บสถานะ (RM-19 ข้อ 3) — minSec คำนวณที่ server จากชุดที่แจกจริง ไม่รับจาก client
+// (ขอ count: 1 แล้วเรียก /finish ทันทีต้องไม่ได้กรอบ — U-46)
 const deck = asyncHandler(async (req, res) => {
-  const { codes, count } = parseDeckBody(req.body);
+  const { codes, count, seconds } = parseDeckBody(req.body);
   const players = await headsupRepository.drawDeck(req.user.id, codes, count);
-  res.json({ players });
+  const minSec = headsupDeckToken.minSecFor({ seconds, requested: count, dealt: players.length });
+  const deckToken = headsupDeckToken.issue({ userId: req.user.id, seconds, minSec });
+  res.json({ players, deckToken });
 }, 'เตรียมชุดนักเตะไม่สำเร็จ');
+
+// "เล่นจบ 1 เกม" จากเกมที่ไม่มีห้อง (RM-19): ตรวจ deckToken แล้วแจกกรอบ beta ผ่านทางแจกกรอบกิจกรรมเดิม (idempotent ด้วย PK ของ user_frames)
+// · ไม่ผ่านข้อใด → 400 ข้อความเดียวกันหมด (ไม่รั่วว่าตกข้อไหน) · ไม่บันทึกคะแนน/ผลเกม ไม่มีแถว games
+// · ตรวจผ่านแต่แจกล้ม → 500 (token ยังดี แอปลองซ้ำได้ภายในหน้าต่างของ token ถึง issuedAt + seconds + 3600)
+// · คืน { granted, newlyGranted } — newlyGranted = เพิ่งได้ครั้งแรกในคำขอนี้ (แอปแสดงแถบแจ้งเดียวกับ RM-17) · betaFrame ปิด (full) → ทั้งสองเป็น false
+const finish = asyncHandler(async (req, res) => {
+  const verdict = headsupDeckToken.verify(req.body?.deckToken, req.user.id);
+  if (!verdict.ok) throw new ValidationError('ไม่นับเป็นเกมที่เล่นจบ');
+  if (!features.betaFrame) return res.json({ granted: false, newlyGranted: false });
+  let result;
+  try {
+    result = await frameRepository.grantEventFrame(req.user.id, BETA_FRAME_CODE);
+  } catch (err) {
+    logger.error(`แจกกรอบ beta จาก Heads Up ให้ user ${req.user.id} ไม่สำเร็จ:`, err.message);
+    throw new AppError('บันทึกกรอบไม่สำเร็จ ลองใหม่', 500);
+  }
+  return res.json({ granted: true, newlyGranted: result.newlyGranted === true });
+}, 'บันทึกกรอบไม่สำเร็จ ลองใหม่');
 
 // ----- แอดมิน (ด่าน requireAdmin อยู่ที่ route) -----
 
@@ -38,4 +66,4 @@ const adminRemove = asyncHandler(async (req, res) => {
   res.status(204).end();
 }, 'ลบหมวดไม่สำเร็จ');
 
-module.exports = { categories, deck, adminList, adminCreate, adminUpdate, adminRemove };
+module.exports = { categories, deck, finish, adminList, adminCreate, adminUpdate, adminRemove };

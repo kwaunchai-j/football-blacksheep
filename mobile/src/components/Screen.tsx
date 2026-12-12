@@ -2,16 +2,19 @@ import type { ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BG_BASE } from '../theme';
+import type { Theme } from '../theme';
+import { useThemedStyles } from '../useTheme';
 
-// กรอบจอทั่วไป: พื้นมืด · เว้นขอบ safe area · เลื่อนได้ (จอเล็ก/ฟอนต์ใหญ่) · แป้นพิมพ์ไม่บังช่องกรอก
-export default function Screen({ children }: { children: ReactNode }) {
+// กรอบจอทั่วไป: พื้นตามธีม · เว้นขอบ safe area · เลื่อนได้ (จอเล็ก/ฟอนต์ใหญ่) · แป้นพิมพ์ไม่บังช่องกรอก
+// `bare` (T-2803): ไม่เว้นข้างและไม่ใส่ช่องว่างระหว่างลูก — จอที่วางส่วนต่าง ๆ เต็มความกว้างเอง (หน้าแรก · Login) · ยังเว้น safe area บน/ล่าง และดันเนื้อหาให้เต็มความสูง (flexGrow)
+export default function Screen({ children, bare = false }: { children: ReactNode; bare?: boolean }) {
   const insets = useSafeAreaInsets();
+  const styles = useThemedStyles(makeStyles);
   return (
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[styles.content, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}
+        contentContainerStyle={[bare ? styles.contentBare : styles.content, bare ? { paddingTop: insets.top + 8, paddingBottom: insets.bottom } : { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}
       >
         {children}
       </ScrollView>
@@ -19,7 +22,9 @@ export default function Screen({ children }: { children: ReactNode }) {
   );
 }
 
-const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: BG_BASE },
-  content: { paddingHorizontal: 20, gap: 16, flexGrow: 1 },
-});
+const makeStyles = ({ colors: c }: Theme) =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: c.bg },
+    content: { paddingHorizontal: 20, gap: 16, flexGrow: 1 },
+    contentBare: { flexGrow: 1 },
+  });

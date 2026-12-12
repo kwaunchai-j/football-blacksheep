@@ -2,13 +2,13 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import type { AvatarInfo } from '../api/auth';
 import { frameAssetFor } from '../game/avatars';
-import { BORDER, HIGHLIGHT, INK, INK_MUTED, ON_SOLID, SUCCESS, SURFACE, SURFACE_ALT } from '../theme';
+import { AVATAR_INK, MEDAL_COLORS, SHAPE, type Theme } from '../theme';
+import { useTheme, useThemedStyles } from '../useTheme';
 import PlayerAvatar from './PlayerAvatar';
 
-// ตารางคะแนนในห้อง (ไม่ใช่ตารางคะแนนฤดูกาล — ช่วง beta ไม่มี §3.17) · แถวเรียงตามที่ server ส่งมา · เน้นแถวของตัวเอง
+// ตารางคะแนนในห้อง (ไม่ใช่ตารางคะแนนฤดูกาล — ช่วง beta ไม่มี §3.17) · แถวเรียงตามที่ server ส่งมา
+// ฉบับอนุมัติ (`.rows` ใน `uxui/redesign-v2.html`): แถวเป็นเส้นคั่นไม่ใช่การ์ด · เลขอันดับเป็นแผ่นเอียง (1–3 ทอง/เงิน/ทองแดง) · แถวของตัวเองมีพื้นแผง + แถบฟ้าด้านซ้าย + ป้าย "(คุณ)" ใน label
 export type RankRow = { nickname: string; points: number; delta?: string; avatar?: AvatarInfo };
-
-const MEDAL = [HIGHLIGHT, INK_MUTED, '#b07a52'];
 
 export default function RankList({
   rows,
@@ -23,10 +23,13 @@ export default function RankList({
   assetUrls?: ReadonlyMap<string, string | null>;
   testID?: string;
 }) {
+  const { colors } = useTheme();
+  const styles = useThemedStyles(makeStyles);
   return (
-    <View testID={testID} style={styles.list}>
+    <View testID={testID}>
       {rows.map((row, i) => {
         const me = row.nickname === highlightName;
+        const medal = MEDAL_COLORS[i];
         return (
           <View
             key={`${row.nickname}-${i}`}
@@ -35,8 +38,9 @@ export default function RankList({
             accessibilityLabel={`อันดับ ${i + 1} ${row.nickname} ${row.points}${unit ? ` ${unit}` : ''}${row.delta ? ` ${row.delta}` : ''}${me ? ' (คุณ)' : ''}`}
             style={[styles.row, me && styles.me]}
           >
-            <View style={[styles.place, { backgroundColor: MEDAL[i] ?? SURFACE_ALT }]}>
-              <Text style={{ color: i < 3 ? ON_SOLID : INK, fontWeight: '700', fontSize: 13 }}>{i + 1}</Text>
+            <View style={styles.placeBox}>
+              <View style={[styles.place, { backgroundColor: medal ?? colors.surface }]} />
+              <Text style={[styles.placeText, { color: medal ? AVATAR_INK : colors.ink }]}>{i + 1}</Text>
             </View>
             <PlayerAvatar name={row.nickname} avatar={row.avatar ?? undefined} size={30} frameAssetUrl={assetUrls ? frameAssetFor(assetUrls, row.avatar) : null} />
             <Text numberOfLines={1} style={styles.name}>
@@ -54,13 +58,15 @@ export default function RankList({
   );
 }
 
-const styles = StyleSheet.create({
-  list: { gap: 6 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48, paddingHorizontal: 12, borderRadius: 14, backgroundColor: SURFACE, borderWidth: 1, borderColor: 'transparent' },
-  me: { backgroundColor: SURFACE_ALT, borderColor: BORDER },
-  place: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  name: { flex: 1, color: INK, fontSize: 15, fontWeight: '500' },
-  delta: { color: SUCCESS, fontSize: 13, fontWeight: '500' },
-  points: { color: INK, fontSize: 16, fontWeight: '600', minWidth: 40, textAlign: 'right' },
-  unit: { color: INK_MUTED, fontSize: 12, fontWeight: '400' },
-});
+const makeStyles = ({ colors: c, fonts: f }: Theme) =>
+  StyleSheet.create({
+    row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52, paddingVertical: 6, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: c.line },
+    me: { backgroundColor: c.surface, borderLeftWidth: 4, borderLeftColor: c.primary },
+    placeBox: { width: 34, height: 28, alignItems: 'center', justifyContent: 'center' },
+    place: { position: 'absolute', top: 0, bottom: 0, left: 2, right: 2, borderRadius: SHAPE.radius, transform: [{ skewX: SHAPE.skew }] },
+    placeText: { fontFamily: f.displayBold, fontSize: 14, lineHeight: 20 },
+    name: { flex: 1, minWidth: 0, color: c.ink, fontFamily: f.bodySemiBold, fontSize: 15, lineHeight: 22 },
+    delta: { color: c.success, fontFamily: f.displayBold, fontSize: 13, lineHeight: 18 },
+    points: { color: c.ink, fontFamily: f.displayBold, fontSize: 18, lineHeight: 24, minWidth: 40, textAlign: 'right' },
+    unit: { color: c.muted, fontFamily: f.body, fontSize: 11.5 },
+  });
