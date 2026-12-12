@@ -12,6 +12,9 @@ export const APP_ENVS: readonly AppEnv[] = ['development', 'preview', 'productio
 // ต้องตรงกับที่ลงทะเบียนกับ App Store Connect / Google Play และ APPLE_BUNDLE_ID ฝั่ง server (MA-7 · MA-8)
 export const IOS_BUNDLE_IDENTIFIER = 'com.futdiva.app';
 export const ANDROID_PACKAGE = 'com.futdiva.app';
+// โปรเจกต์ EAS (@futdiva-team/futdiva) จาก `eas init` — ผู้ใช้ลิงก์ 2026-12-13
+export const EAS_OWNER = 'futdiva-team';
+export const EAS_PROJECT_ID = '1b73fe9f-4d45-442d-a006-19a0a693549e';
 
 // URL ตัวอย่างต่อ profile (ใช้เมื่อไม่มี API_BASE_URL ใน environment) — host ของ production ยังไม่ได้เลือก (UQ-13 · T-2302)
 // development: เครื่องจริงต้องใช้ IP ใน LAN ของเครื่อง dev หรือ tunnel — ห้าม localhost (MA-3)
@@ -156,6 +159,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ...config,
     name: APP_NAME[appEnv],
     slug: 'futdiva',
+    // โปรเจกต์ EAS ที่ผู้ใช้สร้าง/ลิงก์ด้วย `eas init` (2026-12-13) — config แบบ dynamic ทำให้ eas เขียนเองไม่ได้ · ไม่ใช่ความลับ
+    owner: EAS_OWNER,
     version: '1.0.0',
     // RM-19 3.6: จอเล่น Heads Up เป็นแนวนอน — config ต้องไม่ล็อกแนวตั้งทั้งแอป (ล็อกแล้ว iOS/Android หมุนไม่ได้เลย) · ทั้งแอปล็อกแนวตั้งตอนเปิดแทน
     // (iOS: ปลั๊กอิน expo-screen-orientation `initialOrientation` · ทุกแพลตฟอร์ม: `lockAsync` ใน app/_layout.tsx) แล้วปลดแนวนอนเฉพาะจอ Heads Up · ต้อง build dev client ใหม่
@@ -209,6 +214,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     ],
     extra: {
       ...config.extra,
+      eas: { ...config.extra?.eas, projectId: EAS_PROJECT_ID },
       // อ่านฝั่งแอปผ่าน src/config/env.ts (Constants.expoConfig.extra) — ฝังตอน build ต่อ profile
       appEnv,
       apiBaseUrl,
