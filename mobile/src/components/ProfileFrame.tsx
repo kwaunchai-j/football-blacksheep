@@ -2,7 +2,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useState, type ReactNode } from 'react';
 import { Image, Platform, StyleSheet, Text, View } from 'react-native';
 
+import { ART_BOX, ART_HOLE, ART_MOTION_MIN_SIZE } from '../config/frameArt';
 import { FRAME_BADGE_BG, FRAME_BADGE_TEXT, FRAME_BASE, frameRing, frameRingWidth } from '../config/frames';
+import FrameArt from './FrameArt';
 
 // กรอบรูปโปรไฟล์บน RN (T-1205 · MA-12) — วาดจาก `frames.code` ชุดเดียวกับฐานข้อมูล (สูตรใน config/frames.ts)
 // ครอบ children (วงกลมอวาตาร์ขนาด `size`) · ลำดับ: มี assetUrl → วาดรูปทับ · ไม่งั้นมีสูตรของ code → วงแหวน · ไม่งั้นไม่วาดกรอบ (ไม่พัง ไม่เว้นช่องว่าง)
@@ -41,6 +43,25 @@ export default function ProfileFrame({ frameCode, size, assetUrl, children }: Pr
   if (!ring) return <>{children}</>;
 
   const outer = size + ring.width * 2 + 2; // +2 = เส้นขอบนอก 1px สองข้าง
+
+  if (ring.art) {
+    // กรอบแบบภาพ · ขนาดเล็ก (แถว/ห้อง): กินที่เท่ากรอบธรรมดา ชื่อและแถวไม่ขยับ ของประดับล้นออกนอกช่องได้
+    // ขนาดใหญ่ (โปรไฟล์/ผู้ชนะ): จองที่เกือบเต็มของประดับ ไม่ให้ปากถ้วยโดนขอบจอตัดหรือริบบิ้นทับชื่อ
+    const large = size >= ART_MOTION_MIN_SIZE;
+    const faceScale = large ? 0.88 : 0.82;
+    const artSize = (size * faceScale * ART_BOX) / ART_HOLE;
+    const room = large ? Math.round(artSize * 0.91) : outer;
+    const offset = (room - artSize) / 2;
+    return (
+      <View testID="profile-frame-ring" style={[styles.artBox, { width: room, height: room }]}>
+        <View style={{ position: 'absolute', left: offset, top: offset }}>
+          <FrameArt code={ring.art} size={artSize} animated={large} />
+        </View>
+        <View style={{ transform: [{ scale: faceScale }] }}>{children}</View>
+      </View>
+    );
+  }
+
   return (
     <View
       testID="profile-frame-ring"
@@ -96,6 +117,7 @@ export default function ProfileFrame({ frameCode, size, assetUrl, children }: Pr
 }
 
 const styles = StyleSheet.create({
+  artBox: { alignItems: 'center', justifyContent: 'center' },
   badgeRow: { position: 'absolute', left: 0, right: 0, bottom: -5, alignItems: 'center' },
   badge: {
     backgroundColor: FRAME_BADGE_BG,

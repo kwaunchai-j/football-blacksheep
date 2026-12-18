@@ -5,6 +5,8 @@
 //
 // ที่นี่เป็น "หน้าตา" เท่านั้น — กรอบไหนใส่ได้/ซื้อได้/ราคาเท่าไรตัดสินที่ server (MA-13)
 
+import type { FrameArtCode } from './frameArt';
+
 // สีของกรอบรูป **ไม่ขึ้นกับธีม** (MA-17 · brief: "สีเดิมดีแล้ว") — ค่าเหมือนกันทั้ง dark และ light จึงเป็นค่าคงที่ของไฟล์นี้ ไม่ผ่าน useTheme()
 // ไฟล์นี้ (กับ theme.ts) เป็นที่เดียวนอก token ที่ยกเว้นเทสต์ห้ามสีตรง — ค่าเดียวกับที่ใช้ก่อน redesign
 const ACCENT = '#d9714a'; // ส้มดินเผา
@@ -24,9 +26,12 @@ export type FrameSpec =
   | { kind: 'ring'; color: string; glowColor: null }
   | { kind: 'gradient'; from: string; to: string; glowColor: string }
   // ลายทางเฉียงขอบคม + ป้ายตัวหนังสือ (กรอบ beta · UX-1/UX-2 แบบ B) — ไม่มีแสงเรือง
-  | { kind: 'stripes'; colors: readonly [string, string]; count: number; label: string; a11yLabel: string; glowColor: null };
+  | { kind: 'stripes'; colors: readonly [string, string]; count: number; label: string; a11yLabel: string; glowColor: null }
+  // กรอบแบบภาพมีเอฟเฟกต์ (ผู้ใช้เลือกแบบ 2026-12-19) — ชิ้นภาพและการขยับอยู่ที่ config/frameArt.ts
+  | { kind: 'art'; art: FrameArtCode; glowColor: null };
 
 const ring = (color: string): FrameSpec => ({ kind: 'ring', color, glowColor: null });
+const art = (code: FrameArtCode): FrameSpec => ({ kind: 'art', art: code, glowColor: null });
 const glow = (from: string, to: string, glowColor: string): FrameSpec => ({ kind: 'gradient', from, to, glowColor });
 
 export const FRAME_STYLES: Readonly<Record<string, FrameSpec>> = {
@@ -36,6 +41,9 @@ export const FRAME_STYLES: Readonly<Record<string, FrameSpec>> = {
   glow_sunset: glow(ACCENT, '#d9a14a', ACCENT),
   glow_ocean: glow(INFO, '#6fbdae', INFO),
   aura_gold: glow(HIGHLIGHT, '#f0d391', HIGHLIGHT),
+  aura_storm: art('aura_storm'), // พายุสายฟ้าคลั่ง
+  trophy_golden_ball: art('trophy_golden_ball'), // ลูกหนังทองคำ
+  trophy_silver_cup: art('trophy_silver_cup'), // ถ้วยเงินสามสี
   // กรอบรางวัลฤดูกาลชุดเก่า (top 10) — ปิดแจกแล้ว แต่คนที่เคยได้ยังใส่ได้ จึงต้องวาดต่อ
   champion_s: glow(HIGHLIGHT, ACCENT, HIGHLIGHT),
   top_ten_s: glow(PLUM, INFO, PLUM),
@@ -80,6 +88,8 @@ export function frameBadge(spec: Extract<FrameSpec, { kind: 'stripes' }>, size: 
 // ค่าที่ใช้วาด "วงแหวน" ที่ครอบอวาตาร์ — null เมื่อไม่ต้องวาด (ไม่มี code หรือไม่รู้จัก)
 export type FrameRing = {
   width: number;
+  /** มีค่า = วาดด้วย <FrameArt> แทนวงแหวน (colors ว่าง) */
+  art: FrameArtCode | null;
   /** ≥ 2 สี · ถ้ามี `locations` ต้องยาวเท่ากัน */
   colors: string[];
   locations: number[] | null;
@@ -91,7 +101,7 @@ export type FrameRing = {
   borderColor: string;
 };
 
-function ringColors(spec: FrameSpec, size: number): Pick<FrameRing, 'colors' | 'locations' | 'badge'> {
+function ringColors(spec: Exclude<FrameSpec, { kind: 'art' }>, size: number): Pick<FrameRing, 'colors' | 'locations' | 'badge'> {
   if (spec.kind === 'ring') return { colors: [spec.color, spec.color], locations: null, badge: null };
   if (spec.kind === 'gradient') return { colors: [spec.from, spec.to], locations: null, badge: null };
   return { ...stripeStops(spec.colors, spec.count), badge: frameBadge(spec, size) };
@@ -103,7 +113,7 @@ export function frameRing(code: string | null | undefined, size: number): FrameR
   const width = frameRingWidth(size);
   return {
     width,
-    ...ringColors(spec, size),
+    ...(spec.kind === 'art' ? { art: spec.art, colors: [], locations: null, badge: null } : { art: null, ...ringColors(spec, size) }),
     glowColor: spec.glowColor,
     glowRadius: width * 3,
     glowOpacity: 0x55 / 0xff, // เทียบเท่า `${glowColor}55` ของ CSS เดิม

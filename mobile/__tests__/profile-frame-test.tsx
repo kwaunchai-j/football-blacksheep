@@ -1,8 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { AccessibilityInfo, StyleSheet, Text } from 'react-native';
 
 import PlayerAvatar from '../src/components/PlayerAvatar';
 import ProfileFrame from '../src/components/ProfileFrame';
+import { FRAME_ART, MOTIONS, type FrameArtCode, type Motion } from '../src/config/frameArt';
 import { FRAME_STYLES, frameBadge, frameRing, frameRingWidth, stripeStops } from '../src/config/frames';
 
 // รายการ code ที่ seed ไว้ในฐานข้อมูลจริง — รวมทุก migration ปัจจุบัน (server/src/db/migrations/*.sql ตามลำดับชื่อไฟล์ ไม่รวม legacy/)
@@ -103,6 +104,83 @@ describe('<ProfileFrame>', () => {
     expect(screen.queryByTestId('profile-frame-asset')).toBeNull();
     expect(screen.getByTestId('profile-frame-ring')).toBeTruthy();
     expect(screen.getByText('face')).toBeTruthy();
+  });
+});
+
+// กรอบแบบภาพมีเอฟเฟกต์ (ผู้ใช้เลือกแบบ 2026-12-19)
+describe('art frames', () => {
+  const CODES = Object.keys(FRAME_ART) as FrameArtCode[];
+  const hidden = { includeHiddenElements: true };
+  const settle = () =>
+    act(async () => {
+      for (let i = 0; i < 5; i++) await Promise.resolve();
+    });
+  const draw = async (code: string, size: number, reduceMotion = false) => {
+    jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockResolvedValue(reduceMotion);
+    await render(
+      <ProfileFrame frameCode={code} size={size}>
+        <Text>face</Text>
+      </ProfileFrame>,
+    );
+    await settle();
+  };
+  afterEach(() => jest.restoreAllMocks());
+
+  it('covers the three approved frames', () => {
+    expect(CODES.sort()).toEqual(['aura_storm', 'trophy_golden_ball', 'trophy_silver_cup']);
+  });
+
+  it.each(CODES)('%s moves on the profile (88) and stays a still picture in rooms and lists (30–48)', async (code) => {
+    await draw(code, 88);
+    expect(screen.getByTestId('frame-art-moving', hidden)).toBeTruthy();
+    expect(screen.getByText('face')).toBeTruthy();
+    for (const size of [30, 36, 40, 44, 48]) {
+      await screen.unmount();
+      await draw(code, size);
+      expect(screen.getByTestId('frame-art-still', hidden)).toBeTruthy();
+      expect(screen.queryByTestId('frame-art-moving', hidden)).toBeNull();
+    }
+  });
+
+  it.each(CODES)('%s is still at any size when the device asks to reduce motion', async (code) => {
+    await draw(code, 88, true);
+    expect(screen.getByTestId('frame-art-still', hidden)).toBeTruthy();
+    expect(screen.queryByTestId('frame-art-moving', hidden)).toBeNull();
+  });
+
+  it('takes the same room in a row as a plain ring, so names and rows do not shift', async () => {
+    const width = () => StyleSheet.flatten(screen.getByTestId('profile-frame-ring').props.style).width;
+    for (const size of [30, 40, 48]) {
+      await draw('aura_storm', size);
+      expect(width()).toBe(size + frameRingWidth(size) * 2 + 2);
+      await screen.unmount();
+    }
+    // ขนาดใหญ่ไม่ได้อยู่ในแถว — จองที่ให้ของประดับ ไม่ถูกขอบจอตัด
+    await draw('aura_storm', 88);
+    expect(width()).toBeGreaterThan(88 * 1.4);
+  });
+
+  it('motion tracks are valid: same length, in order, covering the whole loop', () => {
+    for (const [name, motion] of Object.entries<Motion>(MOTIONS)) {
+      for (const [prop, track] of Object.entries(motion)) {
+        const [at, values] = track;
+        expect([name, prop, at.length]).toEqual([name, prop, values.length]);
+        expect([at[0], at[at.length - 1]]).toEqual([0, 1]);
+        expect([...at].sort((a, b) => a - b)).toEqual([...at]);
+      }
+    }
+  });
+
+  it('no layer flashes more than 3 times a second', () => {
+    for (const code of CODES) {
+      for (const layer of FRAME_ART[code].layers) {
+        const opacity = layer.motion ? (MOTIONS[layer.motion] as Motion).opacity : undefined;
+        if (!opacity) continue;
+        const v = opacity[1];
+        const peaks = v.filter((x, i) => x > v[(i - 1 + v.length) % v.length] && x >= v[(i + 1) % v.length]).length;
+        expect((peaks * 1000) / (layer.period ?? 1000)).toBeLessThanOrEqual(3);
+      }
+    }
   });
 });
 
