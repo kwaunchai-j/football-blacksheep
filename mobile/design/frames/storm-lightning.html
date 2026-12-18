@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="th">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>พายุสายฟ้าคลั่ง — แบบกรอบโปรไฟล์</title>
+<!-- แบบที่ผู้ใช้เลือก 2026-12-19 ("สวย เก็บไว้ใช้นะ") · ต้นแบบ: storm-lightning-reference.png
+     ไฟล์แบบอย่างเดียว แอปไม่ได้เรียกใช้ · ยังไม่มีราคา รหัสกรอบ และ migration
+     ตอนลงแอป: react-native-svg + Animated · ขนาดในห้องเป็นภาพนิ่ง · Reduce Motion เป็นภาพนิ่ง -->
+<style>:root{--font-sans:sans-serif}body{font-family:sans-serif;max-width:720px;margin:24px auto;padding:0 12px}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}</style>
+<h2 class="sr-only">ร่างกรอบพายุสายฟ้าคลั่งแบบขยับได้ แสดงขนาดใหญ่ ขนาดโปรไฟล์ และขนาดในห้อง</h2>
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+.g{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px 28px;border-radius:12px;background:#06090F;color:#F2F6FF;padding:20px 12px;overflow:hidden}
+.g.l{background:#fff;color:#0A1322;box-shadow:inset 0 0 0 1px #D4E1F2}.g figure{margin:0;text-align:center}.g figcaption{font-size:12px;margin-top:4px;opacity:.8}
+.k{display:flex;flex-direction:column;gap:12px}
+.o{transform-origin:120px 120px}
+.r1{animation:r 2.2s linear infinite}.r2{animation:r 3.4s linear infinite reverse}.r3{animation:r 40s linear infinite}
+.br{animation:br 2s ease-in-out infinite}
+.a{opacity:0;animation:a 1.35s linear infinite}
+.b{animation:b 4s cubic-bezier(.2,.8,.3,1) infinite}.hot{opacity:0;animation:h 4s linear infinite}
+.sp{opacity:0;animation:sp 2s ease-out infinite}.wv{opacity:0;animation:wv 4s ease-out infinite}
+.still *{animation:none!important}.still .mv{display:none}.still .a.v0{opacity:1}
+@keyframes r{to{transform:rotate(360deg)}}
+@keyframes br{50%{opacity:.55;transform:scale(1.05)}}
+@keyframes a{0%{opacity:0}2%{opacity:1}14%{opacity:.75}20%{opacity:1}33%,100%{opacity:0}}
+@keyframes b{0%{transform:scale(.9)}6%{transform:scale(1.22)}14%{transform:scale(1.02)}20%{transform:scale(1.08)}40%,100%{transform:scale(.9)}}
+@keyframes h{0%{opacity:0}5%{opacity:.95}30%,100%{opacity:0}}
+@keyframes sp{0%{opacity:0;transform:translateY(0) scale(1)}12%{opacity:1}100%{opacity:0;transform:translateY(-26px) scale(.2)}}
+@keyframes wv{0%{opacity:0;transform:scale(.92)}5%{opacity:.8}32%,100%{opacity:0;transform:scale(1.42)}}
+@media (prefers-reduced-motion:reduce){.g *{animation:none!important}.mv{display:none}.a.v0{opacity:1}}
+</style>
+<div class="bar"><button id="bg">ดูบนพื้นสว่าง</button><button id="mo">หยุดเอฟเฟกต์</button></div>
+<div class="g" id="g"></div>
+<script>
+let sd=7;const R=()=>(sd=(sd*16807)%2147483647)/2147483647,seed=n=>{sd=n};
+const P=(r,d)=>{const a=(d-90)*Math.PI/180;return[120+r*Math.cos(a),120+r*Math.sin(a)]},f=p=>p.map(n=>n.toFixed(1)).join(','),J=a=>a.map(f).join(' ');
+const N=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
+const C=(r,s,w,x='')=>`<circle cx="120" cy="120" r="${r}" fill="none" stroke="${s}" stroke-width="${w}" ${x}/>`;
+const CY='#39C6FF',VI='#A24BFF';
+const line=(p,c,w=1)=>`<g fill="none" stroke-linejoin="round" stroke-linecap="round"><polyline points="${p}" stroke="${c}" stroke-width="${9*w}" opacity=".14"/><polyline points="${p}" stroke="${c}" stroke-width="${5*w}" opacity=".35"/><polyline points="${p}" stroke="${c}" stroke-width="${2.6*w}"/><polyline points="${p}" stroke="#fff" stroke-width="${1.1*w}"/></g>`;
+const zig=(a0,a1,r0,amp,n)=>{const o=[];let g=R()>.5?1:-1;for(let i=0;i<=n;i++){const t=i/n,e=.3+Math.sin(Math.PI*t),m=a0+(a1-a0)*(t+(i&&i<n?(R()-.5)*.45/n:0)),r=r0+g*amp*e*(.25+R()*.75);o.push(P(r,m));if(i&&i<n&&R()>.45)o.push(P(r-g*amp*(.5+R()*.5),m-(a1-a0)*.28/n));if(R()>.25)g=-g}return o};
+const arcs=()=>N(8,i=>{const m=i*45+(i%2?22:0),c=i%2?VI:CY;return N(3,v=>{const w=30+R()*14,m0=[0,90,180,270][i%4]+(i>3?(i%2?24:-24):0);const z=zig(m0-w,m0+w,i>3?86:75,i>3?9:8,6+Math.floor(R()*3));const k=z[2+Math.floor(R()*4)],d=Math.atan2(k[1]-120,k[0]-120)*180/Math.PI+90,rr=Math.hypot(k[0]-120,k[1]-120);const tw=[k,P(rr+7,d+3),P(rr+10,d-2),P(rr+18+R()*6,d+4)];return`<g class="a v${v}" style="animation-delay:${(-v*.45-i*.17).toFixed(2)}s">${line(J(z),c)}${i>3?line(J(tw),c,.6):''}</g>`})});
+const shard=(rot,s,u)=>`<g transform="rotate(${rot}) scale(${s})"><path d="M-2,20L6.6,-9L2.4,-9.6L4.5,-52L-7.4,-8L-2.8,-7.6Z" fill="url(#${u}s)" stroke="#7C5BFF" stroke-width="1.3" stroke-linejoin="round"/><path d="M-1,12L3.4,-7.4L.4,-8.2L2.8,-38L-4.4,-9.6L-.9,-9Z" fill="#fff" opacity=".85"/></g>`;
+const spike=(rot,l,w,u)=>`<path transform="rotate(${rot})" d="M${-w},2L0,${-l}L${w},2L0,8Z" fill="url(#${u}s)" stroke="#7C5BFF" stroke-width=".9" stroke-linejoin="round"/>`;
+const burst=(d,i,u)=>{const[x,y]=P(78,d),dl=`animation-delay:${[0,-3.86,-3.92,-3.8][i]}s`;return`<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${d})"><g class="b" style="${dl}"><circle r="30" fill="url(#${u}g)"/>${spike(-66,29,2.2,u)}${spike(63,26,2.1,u)}${spike(-36,35,2.7,u)}${spike(33,32,2.6,u)}${spike(118,17,3,u)}${spike(-120,18,3,u)}${shard(0,1,u)}<g class="hot mv" style="${dl}"><circle r="30" fill="url(#${u}h)"/></g></g>${N(4,k=>`<g class="mv" transform="rotate(${[-48,-17,20,50][k]})"><rect class="sp" style="animation-delay:${(-k*.53-i*.31).toFixed(2)}s" x="-1" y="-26" width="2" height="${4+k%2*3}" rx="1" fill="${k%2?'#8FE7FF':'#D9B3FF'}"/></g>`)}</g>`};
+const surge=(r,c,w,l,cl)=>{const t=2*Math.PI*r;return`<g class="o ${cl} mv">${[[w*2.4,.25],[w,.9]].map(([k,o])=>C(r,c,k,`stroke-dasharray="${l} ${t/2-l}" stroke-linecap="round" opacity="${o}"`)).join('')}${C(r,'#fff',w*.45,`stroke-dasharray="${l*.7} ${t/2-l*.7}" stroke-linecap="round"`)}</g>`};
+function frame(u){seed(4211);return`<defs><linearGradient id="${u}s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#C9A6FF"/><stop offset=".55" stop-color="#F3ECFF"/><stop offset="1" stop-color="#7FD8FF"/></linearGradient><linearGradient id="${u}r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#B25BFF"/><stop offset=".35" stop-color="#4FC8FF"/><stop offset=".65" stop-color="#5A7BFF"/><stop offset="1" stop-color="#C45BFF"/></linearGradient><radialGradient id="${u}g"><stop offset="0" stop-color="#B678FF" stop-opacity=".75"/><stop offset="1" stop-color="#7A3DFF" stop-opacity="0"/></radialGradient><radialGradient id="${u}h"><stop offset="0" stop-color="#fff"/><stop offset=".3" stop-color="#EBD9FF" stop-opacity=".75"/><stop offset="1" stop-color="#B678FF" stop-opacity="0"/></radialGradient><radialGradient id="${u}a"><stop offset=".5" stop-color="#6A5BFF" stop-opacity=".6"/><stop offset=".72" stop-color="#4A7BFF" stop-opacity=".25"/><stop offset="1" stop-color="#4A7BFF" stop-opacity="0"/></radialGradient></defs>
+<g class="o br"><circle cx="120" cy="120" r="116" fill="url(#${u}a)"/></g>
+<g class="o wv mv">${C(84,CY,3)}${C(84,'#fff',1)}</g>
+${C(73,'#16204A',18)}${C(73,`url(#${u}r)`,16,'opacity=".42"')}${C(81.5,`url(#${u}r)`,2.2)}${C(76.5,'#CFE6FF',1,'opacity=".7"')}${C(71,`url(#${u}r)`,3.4,'opacity=".85"')}${C(65.2,'#DDF3FF',1.8)}
+<g class="o r3">${C(73.8,'#fff',1.4,'stroke-dasharray="26 50 8 70" opacity=".55"')}</g>
+${surge(73,VI,4,46,'r1')}${surge(79,CY,2.6,34,'r2')}${arcs()}${[45,135,225,315].map((d,i)=>burst(d,i,u)).join('')}`}
+const face=`<circle cx="120" cy="120" r="64" class="gap"/><circle cx="120" cy="120" r="62" fill="#86B57C"/><text x="120" y="138" text-anchor="middle" font-size="52" style="font-family:var(--font-sans);font-weight:500;fill:#17181C">G</text>`;
+const sv=(w,u,s)=>`<svg width="${w}" height="${w}" viewBox="0 0 240 240" class="${s?'still':''}" aria-hidden="true" style="overflow:visible;display:block;margin:auto;max-width:100%">${frame(u)}${face}</svg>`;
+const g=document.getElementById('g');
+g.innerHTML=`<figure>${sv(360,'x')}<figcaption>ดูใกล้</figcaption></figure><div class="k"><figure>${sv(170,'y')}<figcaption>หน้าโปรไฟล์</figcaption></figure><figure>${sv(78,'z',1)}<figcaption>ในห้อง (นิ่ง)</figcaption></figure></div>`;
+const paint=()=>g.querySelectorAll('.gap').forEach(e=>e.setAttribute('fill',g.classList.contains('l')?'#fff':'#06090F'));paint();
+document.getElementById('bg').onclick=e=>{e.target.textContent=g.classList.toggle('l')?'ดูบนพื้นมืด':'ดูบนพื้นสว่าง';paint()};
+document.getElementById('mo').onclick=e=>{e.target.textContent=g.classList.toggle('still')?'เล่นเอฟเฟกต์':'หยุดเอฟเฟกต์'};
+</script>
+</html>
