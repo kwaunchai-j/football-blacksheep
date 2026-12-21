@@ -365,3 +365,112 @@ GOOGLE_IOS_CLIENT_ID=<ถ้ามี>
 
 - ผลที่ได้ส่งต่อ `qa-engineer` เพื่อย้ายข้อ **73 · 77 · 78** ออกจาก `Unverified Behaviour` เฉพาะส่วนที่ผ่านจริง · ส่วนที่ตรวจไม่ได้ (เช่น ไม่มี iPhone → ข้อ 6 Apple · 9) **คงอยู่ในรายการ** — ห้ามปิดด้วยการสันนิษฐาน
 - ข้อ 16 (socket หลุดไม่เห็นแถบ) ถ้าผู้ใช้ไม่รับ → `system-analyst` ตัดสินว่าจะให้ server ส่งซ้ำหรือไม่ (สัญญาปัจจุบันไม่ส่งซ้ำ)
+
+---
+
+## 13. T-2302 (ช่วง POC) — Render แผนฟรี
+
+> **สถานะ: เตรียมแล้ว · ยังไม่ได้ deploy** · ไม่มีบัญชี/ล็อกอิน/การกดใด ๆ บน Render หรือ GitHub โดย agent · เขียนโดย `devops` · วันที่ 2026-12-22 ตามที่ผู้ใช้ระบุในคำสั่ง
+> ส่วนนี้เพิ่มต่อท้าย ไม่แก้ §1–§12 · สำหรับช่วง POC ส่วนนี้ใช้แทนการเลือกโฮสต์ของ §5–§6 (ตัวเลือก A = Render) · เช็กลิสต์ §7 ยังใช้ตอนเปิด open beta / production จริง
+
+### 13.1 การตัดสินของผู้ใช้ (2026-12-22)
+
+- ใช้ **Render แผนฟรี** เพื่อดูหน้า dashboard แอดมิน `/admin` บนเว็บจริง และลองเล่นช่วง POC · ผู้ใช้สมัคร Render แล้ว · repo อยู่ที่ `github.com/kwaunchai-j/football-blacksheep` (branch `main`)
+- จะอัปเกรดเป็นแผนเสียเงินเมื่อเปิด open beta (ดู 13.3 — ต้องอัปเกรดฐานข้อมูล **ก่อนครบ 30 วัน**)
+
+### 13.2 สิ่งที่เตรียมไว้ และผลลองบูตจริง
+
+**ไฟล์**: `C:\football-blacksheep\render.yaml` (ที่ root ของ repo · ผู้ใช้ต้อง commit + push เองก่อน Blueprint จะมองเห็น) — web service `futdiva-server` + Postgres `futdiva-db` · ทั้งสอง `plan: free` · `region: singapore` · Postgres `postgresMajorVersion: "17"` · `autoDeployTrigger: "off"` (กด Manual Deploy เอง — ไม่ deploy ทุกครั้งที่ push) · `healthCheckPath: /api/health`
+
+| รายการ | ค่า | ที่มา |
+|---|---|---|
+| build | `npm ci --omit=dev --workspace=server` | ลองจริง: ติดตั้ง 145 แพ็กเกจ · 10 วินาที · `node_modules` 14 MB · ไม่มี expo / react-native / eslint / typescript |
+| start | `node server/scripts/db-migrate.js && ([ "$SEED_ON_BOOT" != "true" ] \|\| node server/scripts/db-seed.js) && exec node server/src/index.js` | แผนฟรีไม่มี `preDeployCommand` (เอกสาร blueprint-spec: ใช้ได้เฉพาะแผนเสียเงิน) จึงต่อ migration ไว้หน้า start |
+| Node | `NODE_VERSION=22.14.0` | ตรงกับ Node ที่ใช้พัฒนา/ทดสอบ (repo ไม่มี `.nvmrc` / `engines`) · ค่าตั้งต้นของ Render ตอนนี้คือ 24.24.0 |
+| health | `GET /api/health` → `{"status":"ok",...}` | `server/src/api/routes/index.js` |
+| PORT | ไม่ตั้ง — Render กำหนดให้ | `env.js` อ่าน `PORT` |
+| SSL ของ pg | ไม่ต้องแก้โค้ด | เอกสาร Render: internal URL "รองรับ TLS แบบเลือกได้" — `pg` ต่อแบบไม่เข้ารหัสผ่านเครือข่ายภายในได้ · `connectionString` ใน Blueprint เป็น internal URL |
+
+**ค่า env ในไฟล์** (ชื่อ — ไม่มีความลับในไฟล์): `NODE_VERSION` · `NODE_ENV=production` · `RELEASE_MODE=beta` · `DATABASE_URL` (fromDatabase) · `ADMIN_KEY` · `JWT_SECRET` · `APPLE_NONCE_SECRET` (สามตัวนี้ `generateValue: true` — Render สุ่มให้) · `GOOGLE_CLIENT_IDS` (`sync: false` — ผู้ใช้กรอก) · `APPLE_BUNDLE_ID=com.futdiva.app` (ค่าจริงจาก `mobile/app.config.ts` · ไม่ใช่ความลับ) · `AD_MOCK_REWARDED=false` · `ADS_REWARDED_ENABLED=false` · `TRUST_PROXY=1` · `SEED_ON_BOOT=false`
+ที่ production บังคับแล้ว server ไม่บูตถ้าขาด (อ่านจาก `server/src/config/env.js` `FATAL_IN_PRODUCTION`): `APPLE_NONCE_SECRET` · `DATABASE_URL` · `JWT_SECRET` · `ADMIN_KEY` · `AD_MOCK_REWARDED` ปิด · `GOOGLE_CLIENT_IDS` · `APPLE_BUNDLE_ID` — ครบทุกตัวในไฟล์ · ตัวที่เหลือมีค่าตั้งต้นในโค้ด
+
+**ผลลองบูตจากฐานว่าง (2026-12-22 · เครื่องของ dev · Windows · PostgreSQL 17 ที่ 127.0.0.1:54330 ฐานชั่วคราว `fbs_render_try` · ใช้สำเนาไฟล์ที่ track ใน git ของ repo ใส่โฟลเดอร์ชั่วคราวแล้วรัน build + start จาก `render.yaml` จริง · `NODE_ENV=production` · ค่าลับสุ่มรูปแบบเดียวกับ `generateValue`)**
+
+| ขั้น | ผล |
+|---|---|
+| รอบ 1 (ฐานว่าง) | `สถานะฐาน: fresh` → รัน 0001–0005 ครบ **โดยไม่ต้องมีธง** (runner: ฐานว่างรันไฟล์ irreversible ได้ ไม่ dump — ไม่ข้ามด่านใด ไม่แก้ runner) · 364 ms · server ขึ้น · `GET /admin` **200** · `/admin/admin.js` 200 · `GET /api/health` **200** · `GET /api/entities` + `x-admin-key` ถูก = 200 (ว่าง) · key ผิด = 401 |
+| รอบ 2 (รันซ้ำ) | `สถานะฐาน: tracked` · `ไม่มีไฟล์ค้าง — ไม่ได้ทำอะไร` · server ขึ้น · admin/health 200 |
+| รอบ 3 (`SEED_ON_BOOT=true`) | migration ไม่ทำซ้ำ · `Seeded initial entities and pairs.` + `Seeded heads-up categories.` → entities 163 · headsup_categories 10 · server ขึ้น |
+| เส้นล้ม (`DATABASE_URL` ชี้พอร์ตที่ไม่มีใคร) | `db-migrate` exit 1 → **ไม่ start server** (ไม่มี listener) |
+| เก็บกวาด | DROP `fbs_render_try` แล้ว · หยุด server ที่เปิดเอง · หยุด cluster 54330 · ไม่แตะฐาน dev 5432 / `fbs_migtest_*` / `fbs_frames` |
+| `npm run lint` | ผ่าน |
+| `node .claude/scripts/static-analysis-gate.js` | lint/typecheck/build/test/dependency_scan ผ่าน · `security_scan` FAIL **เดิม** ที่ `mobile/design/futdiva/vendor/futdiva-ant.js` (ไม่ใช่ของงานนี้ · ไม่ได้แก้ gate) |
+
+### 13.3 ข้อจำกัดของแผนฟรี (อ่านจาก [render.com/docs/free](https://render.com/docs/free) วันที่ 2026-12-22)
+
+| ข้อจำกัด | ผลกับเรา |
+|---|---|
+| web service **หลับหลังไม่มี traffic 15 นาที** (นับทั้ง HTTP และ WebSocket) · ตื่นเมื่อมีคำขอใหม่ ใช้ราว 1 นาที · ผู้เปิดเบราว์เซอร์เห็นหน้า loading ของ Render | เปิด `/admin` ครั้งแรกหลังเงียบจะช้า · **ห้องเกมอยู่ในหน่วยความจำ — หลับ/รีสตาร์ต/deploy แล้วห้องและเกมที่กำลังเล่นหายหมด** · Render "อาจรีสตาร์ตเมื่อไรก็ได้" |
+| ระบบไฟล์ชั่วคราว (ไม่มี persistent disk) | อะไรที่เขียนลงดิสก์ของ service หายทุก deploy/หลับ — ข้อมูลที่ต้องอยู่ต้องอยู่ในฐานเท่านั้น |
+| 750 ชั่วโมง free ต่อ workspace ต่อเดือน (service ที่หลับไม่นับ) | ถ้าใช้หมด service ถูกระงับถึงต้นเดือนถัดไป |
+| ไม่มี shell / SSH / one-off job · ส่ง SMTP (พอร์ต 25/465/587) ไม่ได้ | รัน `db:seed` / `db:migrate` มือบนเครื่อง Render ไม่ได้ → ใช้ start command + `SEED_ON_BOOT` (13.6) |
+| **Postgres ฟรีหมดอายุ 30 วันหลังสร้าง** · เหลือเวลาผ่อนผัน 14 วันให้อัปเกรด หลังจากนั้น **Render ลบฐานพร้อมข้อมูลทั้งหมด** · Render ส่งอีเมลเตือน | **ต้องอัปเกรดฐานเป็นแผนเสียเงินก่อนครบ 30 วัน** (ถ้าจะเก็บข้อมูล) · จดวันที่สร้างไว้ |
+| Postgres ฟรี: 1 GB คงที่ · **ไม่มีระบบสำรองทุกแบบ** · ไม่มี connection pooling · อาจถูก maintenance/รีสตาร์ตเมื่อไรก็ได้ · **มีได้ 1 ฐานต่อ workspace** | ถ้าบัญชีมี free Postgres อยู่แล้ว Blueprint จะสร้างตัวที่สองไม่ได้ |
+| region ของ service และฐานข้อมูล **ย้ายไม่ได้หลังสร้าง** · internal URL ใช้ได้เฉพาะ region เดียวกัน | ตั้ง Singapore ทั้งคู่ใน Blueprint แล้ว — ตรวจตอนกด Apply |
+| `postgresMajorVersion` ตั้งทีหลังไม่ได้ (ค่าตั้งต้นของ Render = 18) | ตั้ง "17" ตรง dev แล้ว |
+
+อ้างอิงที่เปิดอ่านวันนี้: [free](https://render.com/docs/free) · [blueprint-spec](https://render.com/docs/blueprint-spec) · [postgresql-creating-connecting](https://render.com/docs/postgresql-creating-connecting) · [node-version](https://render.com/docs/node-version)
+
+### 13.4 ขั้นตอนที่ผู้ใช้กดเอง (ทีละข้อ · agent ทำแทนไม่ได้และไม่ได้ทำ)
+
+1. ที่เครื่องคุณ: commit `render.yaml` แล้ว push ขึ้น `main` (agent ไม่รัน git) — Blueprint อ่านไฟล์จาก GitHub ไม่ใช่จากเครื่อง
+2. เข้า Render Dashboard → **New** → **Blueprint**
+3. เชื่อม GitHub (ถ้ายังไม่เคย — ให้สิทธิ์ Render อ่าน repo) → เลือก `kwaunchai-j/football-blacksheep` → branch `main`
+4. ตั้งชื่อ Blueprint ได้ตามใจ แล้วดูรายการทรัพยากรที่ Render แสดงก่อนกดต่อ: ต้องมี **web service `futdiva-server`** และ **database `futdiva-db`** · **ตรวจว่า Plan เป็น Free ทั้งสองตัว และ Region เป็น Singapore** — ถ้าไม่ใช่ **หยุด อย่ากด Apply** (region ย้ายทีหลังไม่ได้)
+5. กรอกค่าที่ Render ขอ (ค่า `sync: false`): **`GOOGLE_CLIENT_IDS`** เท่านั้น — OAuth client ID ของแอป (คั่นจุลภาค ไม่ใช่ความลับ) · server ใน production ต้องการอย่างน้อย 1 ค่า (ว่างแล้วไม่บูต) · ถ้ายังไม่มีของจริง จะใส่ค่าชั่วคราวเพื่อให้บูตก็ได้ แต่ **ล็อกอิน Google จะใช้ไม่ได้จนกว่าจะแก้เป็นค่าจริง** (guest ใช้ได้) — เป็นการตัดสินของคุณ · ไม่ได้ตรวจว่า Render ยอมให้เว้นว่างช่องนี้หรือไม่
+6. กด **Apply / Deploy Blueprint** แล้วรอ — ฐานข้อมูลสร้างก่อน แล้ว service build + start (start รัน migration ก่อน · เวลา build บน Render ไม่ได้ตรวจ) · ดู **Logs** ของ `futdiva-server`: ต้องเห็น `สถานะฐาน: fresh` → `เสร็จ: รัน 5 ไฟล์` → `NODE_ENV=production` → `กำลังทำงาน` · ถ้า deploy ล้ม ดูบรรทัดสุดท้ายใน Logs แล้วส่งให้ทีม (อย่าแปะค่า env)
+7. ถ้าต้องการคลังคำ/หมวด Heads Up ตั้งต้น: ดู 13.6 ก่อน (ตัดสินเอง) แล้วค่อยเปลี่ยน `SEED_ON_BOOT`
+
+### 13.5 หาค่า `ADMIN_KEY` ที่ Render สร้างให้ (ไม่ต้องส่งในแชต)
+
+Dashboard → `futdiva-server` → **Environment** → แถว `ADMIN_KEY` → กดไอคอนแสดงค่า → คัดลอก → วางลงช่องกรอกคีย์ในหน้า `/admin` เอง · หน้านี้เก็บคีย์ใน `sessionStorage` ของเบราว์เซอร์ (ปิดแท็บ = หาย) · **ห้ามส่งค่านี้ในแชต/อีเมล/แปะใน repo** · ค่านี้คือรหัสผ่านผู้ดูแลของข้อมูลทั้งหมด — เปลี่ยนได้ที่หน้า Environment เดียวกัน (แก้แล้ว service รีสตาร์ต)
+
+### 13.6 คลังคำ/เนื้อหาเกม — ข้อเสนอ (ผู้ใช้ตัดสิน — agent ไม่ได้ใส่ข้อมูล)
+
+- ฐานใหม่หลัง migration **ว่างเปล่า** (`entities` 0 รายการ) → เกมแกะดำ/ใครคือใคร/Heads Up ไม่มีเนื้อหาให้เล่นจนกว่าจะมีข้อมูล
+- มี seed ที่ปลอดภัยสำหรับฐานใหม่: `server/scripts/db-seed.js` — ข้ามถ้า `entities` มีข้อมูลแล้ว · ส่วนหมวด Heads Up ใช้ `ON CONFLICT DO NOTHING` · ลองจริงแล้ว: 163 entities + 10 หมวด · **หมายเหตุจากหัวไฟล์ seed: เนื้อหาเป็น "ข้อมูลร่างโดย DEV" ให้แอดมินตรวจ/แก้** (ราคา 50 เหรียญ/หมวดผู้ใช้เคาะแล้ว 2026-11-24)
+- แผนฟรีไม่มี shell จึงรัน `db:seed` บน Render ไม่ได้ → ตั้ง `SEED_ON_BOOT` เป็น `true` ในหน้า Environment ของ `futdiva-server` แล้ว Manual Deploy (หรือเปลี่ยนค่าในไฟล์ + push) — ค่าตั้งต้นใน Blueprint คือ `false` (ไม่ใส่อะไรเอง)
+- **ข้อเสนอ**: เปิด `true` ครั้งเดียวเพื่อให้ POC เล่นได้ แล้วตรวจที่ `/admin` ว่าหน้าตาข้อมูลรับได้ไหม · **หลัง boot สำเร็จให้ตั้งกลับเป็น `false`** — เพราะ seed จะเติมนักเตะที่ `name_en` ยังไม่มีทุกครั้งที่ deploy ถ้าแอดมินลบนักเตะตั้งต้นทิ้ง มันจะกลับมาตอน deploy ถัดไป
+- ทางเลือกอื่น: ไม่ seed แล้วเพิ่มเนื้อหาเองที่ `/admin` (เนื้อหาของคุณเองทั้งหมด)
+
+### 13.7 URL เข้า dashboard
+
+`https://futdiva-server.onrender.com/admin` — ถ้าชื่อ `futdiva-server` ถูกคนอื่นใช้แล้ว Render จะเติมส่วนต่อท้ายให้ · **URL จริงดูที่ด้านบนของหน้า service** · เปิดครั้งแรกหลังเงียบ 15 นาทีรอราว 1 นาที · แอปมือถือที่จะลองกับ server นี้ต้องชี้มาที่ URL เดียวกัน (**ไม่ได้ตรวจ** ว่าแอปตั้ง URL ของ server จากที่ไหน)
+
+### 13.8 วิธีถอย / ลบ
+
+- **ถอยโค้ด**: Dashboard → `futdiva-server` → **Events/Deploys** → Rollback เป็น deploy ก่อนหน้า (ถ้าไม่มีปุ่ม ให้ Manual Deploy commit เก่า) · **ฐานไม่ถอยตาม** (กติกา UQ-20 §9) — migration ที่รันแล้วอยู่ต่อ · ช่วง POC ฐานทิ้งได้: ลบฐานแล้วสร้างใหม่ได้ (ฟรี 1 ฐานต่อ workspace จึงต้องลบตัวเก่าก่อน)
+- **ลบทั้งหมด**: ลบ web service `futdiva-server` และ database `futdiva-db` ที่หน้า **Settings** ของแต่ละตัว (ข้อมูลหายถาวร · แผนฟรีไม่มี backup) · ผลของการลบ Blueprint ต่อทรัพยากรที่สร้างไปแล้ว **ไม่ได้ตรวจ** — ลบรายตัวเพื่อความแน่ใจ
+- **ปิดชั่วคราว**: Suspend service ที่หน้า Settings (คาดว่าฐานยังนับอายุ 30 วัน — ไม่ได้ตรวจ)
+- **หมุนกุญแจ**: เปลี่ยน `ADMIN_KEY` ที่หน้า Environment · เปลี่ยน `JWT_SECRET` = เตะผู้เล่นทุกคนออก · เปลี่ยน `APPLE_NONCE_SECRET` ดู §7.5
+- **ต่อฐานจากเครื่องตัวเอง** (เช่น `pg_dump` ก่อนอัปเกรด): Blueprint ตั้ง `ipAllowList: []` = รับเฉพาะภายใน → เพิ่ม IP ของคุณที่หน้า Info ของฐานก่อน แล้วใช้ external URL ที่มี `sslmode=require`
+
+### 13.9 ความเสี่ยงที่เหลือ / ที่ตรวจไม่ได้
+
+- **ไม่เคยรัน Blueprint บน Render จริง** — ตรวจชื่อ field กับ blueprint-spec แล้ว และ YAML อ่านผ่าน แต่ Render อาจปฏิเสธตอน Apply (เช่น `ipAllowList: []` กับแผนฟรี · `NODE_VERSION` 22.14.0 มีให้ใช้ไหม) — ถ้าล้ม ส่งข้อความ error มา
+- ลองบูตบน **Windows** ไม่ใช่ Linux ของ Render: start command ใช้ไวยากรณ์ POSIX (`[ ]` · `( )` · `exec`) ที่ Git Bash รับได้ · **ไม่ได้ตรวจว่า `exec` ทำให้ SIGTERM ถึง node และปิดอย่างเรียบร้อย** (บน Windows หยุดด้วย kill แรง)
+- **`TRUST_PROXY=1` เป็นการสันนิษฐาน** — ไม่พบเอกสาร Render ที่ระบุจำนวนชั้น proxy/รูปแบบ `X-Forwarded-For` · ถ้าผิด rate limit อาจเห็น IP ของ proxy แทนผู้เล่น (ผู้เล่นใช้โควตาร่วมกัน) · ยังไม่ได้ตรวจกับ Render จริง
+- **`npm audit --omit=dev` พบช่องโหว่ใน lockfile ปัจจุบัน 9 รายการ** (ไม่ได้แก้ — งานโค้ด/lockfile ไม่ใช่ของ devops): `proxy-addr` ระดับ **critical** (IP spoofing เมื่อใช้ trust proxy — เกี่ยวกับข้อก่อนหน้าโดยตรง) · `body-parser` / `engine.io` (socket.io) / `ws` ระดับ high (DoS) · `qs` / `ip-address` / `uuid` moderate · รายงานให้ backend-engineer พิจารณา `npm audit fix` ก่อนเปิดให้คนนอกใช้
+- build ที่ Render ใช้ commit ที่ push เท่านั้น — สิ่งที่ยังไม่ commit ใน repo ไม่ขึ้น (ตอนลองใช้เฉพาะไฟล์ที่ track ใน git)
+- ฐานฟรีไม่มี backup: ข้อมูลที่แอดมินใส่ใน POC หายได้ทุกเมื่อ (maintenance/หมดอายุ) — ไม่ควรใส่ข้อมูลที่ทำใหม่ไม่ได้
+- migration ครั้งถัดไปที่ติดป้าย `-- migrate:irreversible` บนฐานที่มีข้อมูลแล้ว: runner ปฏิเสธ (exit 3) ต้องมี `--allow-irreversible` + `--confirm-production` + `pg_dump` · start command ของ Blueprint **ไม่ใส่ธงเหล่านี้โดยเจตนา** → deploy นั้นล้ม (ตัวเก่ายังรับงาน) · ต้องมีคนรันเอง ซึ่งแผนฟรีไม่มี shell → ต้องต่อจากเครื่องตัวเองด้วย external URL
+- ข้อ `Unverified Behaviour` ของ `review.md` ยังต้องเอามาแจ้งผู้ใช้ก่อน deploy จริงตามสัญญา devops — **ยังไม่ได้ทำในรอบนี้** (ไม่ได้ deploy)
+
+### 13.10 Environments · Deploy History (ส่วน POC Render)
+
+**Environments**: ยังไม่มี — ยังไม่ได้ Apply Blueprint · ชื่อที่จะเกิด: web `futdiva-server` · database `futdiva-db` (Singapore · Free)
+**Deploy History**: ไม่มี — **ยังไม่เคย deploy** (เติมหลังผู้ใช้ Apply จริง + ตรวจ `/api/health` และ `/admin` บน URL จริง)
+
+| วันที่ | ขั้น | สถานะ | หลักฐาน |
+|---|---|---|---|
+| 2026-12-22 | **เตรียม** `render.yaml` + ลองบูตจากฐานว่างบนเครื่อง | **เตรียมแล้ว · ยังไม่ได้ deploy** · ไม่ได้ล็อกอิน/สร้างอะไรบน Render หรือ GitHub | ผลลองใน 13.2 |

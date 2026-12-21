@@ -1,0 +1,70 @@
+# render.yaml — Render Blueprint ของ FUTDiva server (ช่วง POC · แผนฟรี)
+#
+# ใช้: Render Dashboard -> New -> Blueprint -> เลือก repo นี้ (branch main) -> ตรวจว่า plan เป็น Free ทั้งสองตัว
+#      และ region เป็น Singapore -> กรอกค่าที่ขึ้นให้กรอก (GOOGLE_CLIENT_IDS) -> Apply
+# ขั้นตอนทีละข้อ ข้อจำกัดของแผนฟรี และวิธีถอย: _docs/module/membership-coins/deploy.md หัวข้อ "T-2302 (ช่วง POC) — Render แผนฟรี"
+#
+# ห้ามใส่ค่าลับในไฟล์นี้ (ไฟล์ขึ้น git): ADMIN_KEY / JWT_SECRET / APPLE_NONCE_SECRET ให้ Render สุ่มให้ (generateValue)
+# แล้วผู้ใช้ดูได้ที่หน้า Environment ของ service · DATABASE_URL ดึงจากฐานข้อมูลที่สร้างพร้อมกัน
+
+services:
+  - type: web
+    name: futdiva-server
+    runtime: node
+    plan: free              # ต้องใส่ชัด ๆ — ไม่ใส่ Render ใช้แผนเสียเงินตัวเริ่มต้น
+    region: singapore       # ย้าย region ทีหลังไม่ได้
+    branch: main
+    autoDeployTrigger: "off" # ไม่ deploy เองทุกครั้งที่ push — กด Manual Deploy เอง (migration จะรันตอน deploy)
+    healthCheckPath: /api/health
+
+    # ติดตั้งเฉพาะ workspace server (ไม่ลาก mobile/expo/client) และเฉพาะ dependencies ที่ใช้รัน (ไม่เอา eslint/typescript)
+    buildCommand: npm ci --omit=dev --workspace=server
+
+    # แผนฟรีไม่มี preDeployCommand (ใช้ได้เฉพาะแผนเสียเงิน) จึงต่อ migration ไว้หน้า start:
+    #   1) db-migrate ล้ม (exit != 0) = ไม่ start และ deploy นี้ล้ม (ตัวเก่ายังรับงานอยู่) — ไม่ข้ามด่านใดของ runner
+    #      ฐานว่างรันไฟล์ถอยกลับไม่ได้ได้โดยไม่ต้องมีธง · ฐานที่มีข้อมูลแล้วเจอไฟล์ irreversible ใหม่ = runner ปฏิเสธ (exit 3) ต้องมีคนรันเอง
+    #   2) SEED_ON_BOOT=true ถึงจะ seed คลังคำ (ค่าตั้งต้น false — ผู้ใช้ตัดสินเอง · seed รันซ้ำได้ ไม่ทับของที่แอดมินแก้)
+    #   3) exec เพื่อให้ SIGTERM ถึง node ตรง ๆ (ปิด socket/pool อย่างเรียบร้อย)
+    startCommand: node server/scripts/db-migrate.js && ([ "$SEED_ON_BOOT" != "true" ] || node server/scripts/db-seed.js) && exec node server/src/index.js
+
+    envVars:
+      - key: NODE_VERSION
+        value: 22.14.0      # ตรงกับ Node ที่ใช้พัฒนา/ทดสอบ (repo ไม่มี .nvmrc / engines)
+      - key: NODE_ENV
+        value: production   # ตรงตัว — ค่าอื่นไม่บูต · เปิดด่าน FATAL_IN_PRODUCTION ทั้งชุด
+      - key: RELEASE_MODE
+        value: beta         # ไม่มีเหรียญ/ร้าน/โฆษณา/ตารางคะแนน
+      - key: DATABASE_URL
+        fromDatabase:
+          name: futdiva-db
+          property: connectionString   # internal URL ในภูมิภาคเดียวกัน (pg ต่อได้โดยไม่ต้องตั้ง SSL)
+      # ----- ความลับ: Render สุ่มให้ (base64 256 บิต) ไม่มีใครพิมพ์ -----
+      - key: ADMIN_KEY
+        generateValue: true
+      - key: JWT_SECRET
+        generateValue: true
+      - key: APPLE_NONCE_SECRET
+        generateValue: true
+      # ----- ผู้ใช้กรอกเองตอน Apply (ไม่ใช่ความลับ แต่เป็นของจริงของโปรเจกต์ Google) -----
+      - key: GOOGLE_CLIENT_IDS
+        sync: false
+      # ----- ค่าที่ production บังคับ และมีค่าจริงอยู่แล้วใน repo (ไม่ใช่ความลับ) -----
+      - key: APPLE_BUNDLE_ID
+        value: com.futdiva.app          # = IOS_BUNDLE_IDENTIFIER ใน mobile/app.config.ts
+      - key: AD_MOCK_REWARDED
+        value: "false"                  # production ไม่ยอมบูตถ้าเปิด
+      - key: ADS_REWARDED_ENABLED
+        value: "false"
+      - key: TRUST_PROXY
+        value: "1"                      # มี reverse proxy ของ Render หน้า 1 ชั้น (ไม่ได้ยืนยันกับเอกสาร Render — ดู deploy.md)
+      - key: SEED_ON_BOOT
+        value: "false"                  # เปลี่ยนเป็น "true" เมื่อผู้ใช้ตัดสินใจจะใส่คลังคำตั้งต้น (ดู deploy.md)
+
+databases:
+  - name: futdiva-db
+    plan: free              # หมดอายุ 30 วันหลังสร้าง · 1 GB · ไม่มีระบบสำรอง
+    region: singapore       # ต้องตรงกับ service (internal URL ใช้ได้เฉพาะ region เดียวกัน) · ย้ายทีหลังไม่ได้
+    postgresMajorVersion: "17"   # ตรงกับฐาน dev (ตั้งทีหลังไม่ได้ · ค่าตั้งต้นของ Render คือ 18)
+    databaseName: futdiva
+    user: futdiva
+    ipAllowList: []         # รับเฉพาะการเชื่อมต่อภายใน — เปิดให้ IP ของคุณเองที่หน้า Info ของฐานถ้าต้องต่อจากเครื่อง
