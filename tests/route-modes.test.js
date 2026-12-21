@@ -63,6 +63,7 @@ const ROUTES = {
   'POST /ads/rewarded/ticket': ['ads', 'bearer'],
   'GET /ads/rewarded/ticket/:ticket': ['ads', 'bearer'],
   'GET /headsup/categories': ['both', 'bearer'],
+  'GET /headsup/images/:code': ['both', 'bearer'],
   'POST /headsup/deck': ['both', 'bearer'],
   'POST /headsup/finish': ['both', 'bearer'],
   'GET /headsup/admin/categories': ['both', 'admin'],

@@ -146,6 +146,14 @@ textarea.paste { font: 13px/1.7 Consolas, "Leelawadee UI", monospace; white-spac
 .res-list > div { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
 .res-list > div > span:first-child { width: 4.5em; color: var(--mut); flex: none; font-variant-numeric: tabular-nums; }
 .res-list > div > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+/* Heads Up · หมวด (headsup.js) — รายชื่อนักเตะในหมวดเลื่อนดูในกรอบ */
+.stack { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+dialog.drawer h2 { overflow-wrap: anywhere; }
+.plist { display: flex; flex-direction: column; border: 1px solid var(--line); max-height: 320px; overflow-y: auto; }
+.plist .prow { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; justify-content: space-between; padding: 4px 4px 4px 10px; border-bottom: 1px solid var(--line); min-height: 44px; }
+.plist .pname { flex: 1 1 12em; min-width: 0; overflow-wrap: anywhere; }
+.plist .pname small { display: block; color: var(--mut); font-size: 12.5px; }
+.plist-empty { padding: 12px 10px; color: var(--mut); font-size: 14px; }
 
 /* ---------- เข้าระบบ ---------- */
 .gate { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; }

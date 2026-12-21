@@ -33,7 +33,10 @@ export type ApiClient = {
   post<T = unknown>(path: string, body?: unknown, options?: Omit<RequestOptions, 'method' | 'body'>): Promise<T>;
   put<T = unknown>(path: string, body?: unknown, options?: Omit<RequestOptions, 'method' | 'body'>): Promise<T>;
   delete<T = unknown>(path: string, options?: Omit<RequestOptions, 'method' | 'body'>): Promise<T>;
+  /** ที่มาของรูปสำหรับ <Image> — แนบ Bearer เหมือนคำขออื่น (MA-11) · รับเฉพาะ path ใต้ /api/ ของ server เรา จึงไม่ส่ง token ไปที่อื่น · ใช้ไม่ได้ = null */
+  imageSource(path: string | null): ImageSource | null;
 };
+export type ImageSource = { uri: string; headers: Record<string, string> };
 
 export type ApiClientConfig = {
   baseUrl: string;
@@ -89,5 +92,9 @@ export function createApiClient({ baseUrl, getToken, onUnauthorized, fetchImpl }
     post: (path, body, options) => request(path, { ...options, method: 'POST', body: body ?? {} }),
     put: (path, body, options) => request(path, { ...options, method: 'PUT', body: body ?? {} }),
     delete: (path, options) => request(path, { ...options, method: 'DELETE' }),
+    imageSource: (path) => {
+      const token = getToken();
+      return path?.startsWith('/api/') && token ? { uri: `${base}${path}`, headers: { Authorization: `Bearer ${token}` } } : null;
+    },
   };
 }

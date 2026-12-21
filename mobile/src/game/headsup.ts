@@ -11,7 +11,11 @@ export const DECK_SIZE = 60;
 // รหัสสินค้าของหมวดที่เสียเหรียญ — ซื้อผ่านเส้นร้านค้า (ช่วง beta ไม่มีร้าน และจอ Heads Up ไม่ทำการซื้อ — RM-19)
 export const headsItemCode = (code: string): string => `headsup_cat_${code}`;
 
-// หมวดที่ server คืน (headsupRepository.listForPlayer) — สี/เลขเสื้อไว้วาดเสื้อในแถวหมวด
+// ลายเสื้อที่วาดได้ (ต้องตรงกับ SHIRTS ใน server/src/game/headsupArt.js) — ลายที่แอปรุ่นนี้ไม่รู้จักวาดเป็นสีเดียว
+export const SHIRT_STYLES = ['plain', 'stripes', 'hoops', 'halves', 'band', 'sash', 'sleeves', 'checks'] as const;
+export type ShirtStyle = (typeof SHIRT_STYLES)[number];
+
+// หมวดที่ server คืน (headsupRepository.listForPlayer + headsupArt.withArt) — รูปที่เจ้าของแอปใส่เอง หรือเสื้อบอลที่วาดจากลาย/สี/เลข
 export type HeadsCategory = {
   code: string;
   nameTh: string;
@@ -20,6 +24,9 @@ export type HeadsCategory = {
   kitColor: string | null;
   trimColor: string | null;
   shirtNo: number | null;
+  shirt: ShirtStyle;
+  /** path ของรูปที่ใส่เอง (ใต้ /api/headsup/images/) · null = ใช้รูปเสื้อ */
+  imagePath: string | null;
 };
 
 export type HeadsCard = { id: number; nameTh: string; hint: string | null };
@@ -42,19 +49,21 @@ export function parseCategories(raw: unknown): HeadsCategory[] {
       code,
       nameTh,
       subtitle: asString(r.subtitle).trim(),
-      // หมวดที่ยังไม่ปลดล็อกเล่นไม่ได้ และการซื้ออยู่นอกงานนี้ — ไม่แสดง (ช่วง beta server กรองให้เหลือแต่หมวดฟรีอยู่แล้ว)
+      // false = ยังไม่ได้ซื้อ → จอแสดงเป็นหมวดล็อก เลือกไม่ได้ (server ปฏิเสธการขอชุดด้วย 403 อยู่ดี)
       owned: r.owned !== false,
       kitColor: asColor(r.kitColor),
       trimColor: asColor(r.trimColor),
       shirtNo: typeof r.shirtNo === 'number' && Number.isFinite(r.shirtNo) ? r.shirtNo : null,
+      shirt: SHIRT_STYLES.find((s) => s === r.shirt) ?? 'plain',
+      imagePath: /^\/api\/headsup\/images\/[a-z0-9]{1,24}(\?v=\d+)?$/.test(asString(r.imagePath)) ? asString(r.imagePath) : null,
     });
   }
   return out;
 }
 
-// หมวดที่เปิดอยู่ พร้อม owned — ต้องมี Bearer (MA-11) · guest ก็มี
+// ทุกหมวดที่เปิดอยู่ รวมหมวดที่ยังไม่ได้ซื้อ (owned = false) — ต้องมี Bearer (MA-11) · guest ก็มี
 export const fetchHeadsCategories = async (api: ApiClient): Promise<HeadsCategory[]> =>
-  parseCategories(await api.get<unknown>('/api/headsup/categories')).filter((c) => c.owned);
+  parseCategories(await api.get<unknown>('/api/headsup/categories'));
 
 // รูปคำตอบของ POST /api/headsup/deck: { players: [{ id, nameTh, hint }], deckToken } — ขาดชิ้นใดชิ้นหนึ่ง = ใช้ไม่ได้ (คืน null)
 export function parseDeck(raw: unknown): HeadsDeck | null {
@@ -70,9 +79,9 @@ export function parseDeck(raw: unknown): HeadsDeck | null {
   return { players, deckToken: r.deckToken };
 }
 
-// สุ่มชุดนักเตะ — `seconds` บังคับ (30/60/90 · ไม่ส่ง = 400) server เอาไปออก deckToken · หมวดที่เล่นไม่ได้ → 404 "ไม่พบหมวดที่เลือก"
-export const fetchHeadsDeck = (api: ApiClient, categories: string[], count: number, seconds: HeadsSeconds) =>
-  api.post<Record<string, unknown>>('/api/headsup/deck', { categories, count, seconds });
+// สุ่มชุดนักเตะ — `seconds` บังคับ (30/60/90 · ไม่ส่ง = 400) server เอาไปออก deckToken · ครั้งละ 1 หมวด · หมวดที่ไม่มี → 404 · หมวดที่ยังล็อก → 403
+export const fetchHeadsDeck = (api: ApiClient, category: string, count: number, seconds: HeadsSeconds) =>
+  api.post<Record<string, unknown>>('/api/headsup/deck', { categories: [category], count, seconds });
 
 // ---------- เล่นจบ → /finish ----------
 // 200 { granted, newlyGranted } · 400 "ไม่นับเป็นเกมที่เล่นจบ" (ทุกเหตุที่ตรวจไม่ผ่าน) · 500 "บันทึกกรอบไม่สำเร็จ ลองใหม่" (token ยังดี)

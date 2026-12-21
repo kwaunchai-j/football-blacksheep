@@ -1,10 +1,13 @@
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, within } from '@testing-library/react-native';
 import { StyleSheet, Text } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { TimerBox } from '../src/components/CountdownTimer';
 import type { HeadsUpDevice } from '../src/game/headsupDevice';
+import { parseCategories } from '../src/game/headsup';
 import HeadsUpScreen from '../src/screens/HeadsUpScreen';
-import { dark } from '../src/theme';
+import HeadsUpSetup from '../src/screens/headsup/HeadsUpSetup';
+import { ART_LIGHT, ART_NAME_BAND, dark } from '../src/theme';
 import { renderGameScreen, setupGame, type GameHarness } from '../test-utils/gameHarness';
 import { FULL_CONFIG, flush, type FakeHandler } from '../test-utils/harness';
 
@@ -118,44 +121,160 @@ afterEach(() => {
 });
 
 describe('<HeadsUpScreen> setup (UX-51)', () => {
-  it('lists free categories with no price or lock, defaults to 60 s and the first two categories, and sends nothing else yet', async () => {
+  it('lists the categories with no price, defaults to 60 s and the first category only, and sends nothing else yet', async () => {
     const { h } = await open();
     expect(await screen.findByTestId('headsup-cat-mu')).toBeTruthy();
     expect(screen.getByText('นักเตะแมนยู')).toBeTruthy();
-    expect(screen.getByText('ปีศาจแดง')).toBeTruthy();
-    expect(JSON.stringify(screen.toJSON())).not.toMatch(/เหรียญ|ซื้อ|ราคา|ล็อก|🔒|coin|lock/i);
+    expect(screen.getByTestId('headsup-cat-mu').props.accessibilityLabel).toBe('นักเตะแมนยู · ปีศาจแดง'); // คำอธิบายอยู่ในเสียงอ่านจอ ไม่เบียดภาพ
+    expect(JSON.stringify(screen.toJSON())).not.toMatch(/เหรียญ|ซื้อ|ราคา|ล็อก|🔒|coin/i);
     expect(screen.getByTestId('headsup-time-60').props.accessibilityState).toMatchObject({ checked: true });
     expect(screen.getByTestId('headsup-cat-mu').props.accessibilityState).toMatchObject({ checked: true });
-    expect(screen.getByTestId('headsup-cat-mc').props.accessibilityState).toMatchObject({ checked: true });
+    expect(screen.getByTestId('headsup-cat-mc').props.accessibilityState).toMatchObject({ checked: false });
     expect(screen.getByTestId('headsup-cat-th').props.accessibilityState).toMatchObject({ checked: false });
-    expect(screen.getByTestId('headsup-picked-count').props.children).toBe('เลือกแล้ว 2 หมวด');
-    expect(screen.getByText('✓ ถูก')).toBeTruthy();
-    expect(screen.getByText('↷ ข้าม')).toBeTruthy();
+    expect(screen.getByTestId('headsup-pick-rule').props.children).toBe('เลือกได้ 1 หมวด');
+    expect(screen.getByText('ถือแนวนอน · ก้มลง = ถูก · เงยขึ้น = ข้าม')).toBeTruthy();
     expect(deckCalls(h)).toHaveLength(0);
   });
 
-  it('hides categories the player does not own (the purchase is not part of this screen)', async () => {
-    await open({ handlers: { 'GET /api/headsup/categories': { body: { categories: [...CATEGORIES, { ...LONG_CATEGORY, owned: false }] } } } });
+  it('only one category at a time: picking another moves the choice; pressing it again keeps it', async () => {
+    await open();
     await screen.findByTestId('headsup-cat-mu');
-    expect(screen.queryByTestId('headsup-cat-old')).toBeNull();
+    const checked = (code: string) => screen.getByTestId(`headsup-cat-${code}`).props.accessibilityState.checked;
+    await fireEvent.press(screen.getByTestId('headsup-cat-th'));
+    expect([checked('mu'), checked('mc'), checked('th')]).toEqual([false, false, true]);
+    await fireEvent.press(screen.getByTestId('headsup-cat-th'));
+    expect(checked('th')).toBe(true);
   });
 
-  it('long category names and descriptions are shown in full (wrapping, not cut)', async () => {
+  it('a category not bought yet is shown locked: pressing it says why, and the choice stays where it was', async () => {
+    const { h } = await open({ handlers: { 'GET /api/headsup/categories': { body: { categories: [{ ...LONG_CATEGORY, owned: false }, ...CATEGORIES] } } } });
+    const row = await screen.findByTestId('headsup-cat-old');
+    expect(screen.getByTestId('headsup-lock-old')).toBeTruthy();
+    expect(screen.queryByTestId('headsup-lock-mu')).toBeNull();
+    expect(row.props.accessibilityState).toMatchObject({ checked: false, disabled: true });
+    expect(row.props.accessibilityLabel).toContain('ล็อกอยู่ ยังไม่ได้ซื้อ');
+    expect(screen.queryByTestId('headsup-locked-reason-old')).toBeNull();
+    expect(screen.getByTestId('headsup-cat-mu').props.accessibilityState).toMatchObject({ checked: true }); // ค่าเริ่มข้ามหมวดล็อก
+
+    await fireEvent.press(row);
+    expect(screen.getByTestId('headsup-locked-reason-old').props.children).toBe('ต้องซื้อก่อนเล่น\nยังไม่เปิดขาย');
+    expect(screen.getByTestId('headsup-cat-old').props.accessibilityState).toMatchObject({ checked: false });
+    expect(screen.getByTestId('headsup-cat-mu').props.accessibilityState).toMatchObject({ checked: true });
+
+    await fireEvent.press(screen.getByTestId('headsup-cat-mc'));
+    expect(screen.queryByTestId('headsup-locked-reason-old')).toBeNull();
+    await press('headsup-start');
+    expect(deckCalls(h)[0].body).toMatchObject({ categories: ['mc'] });
+  });
+
+  it('a category with its own picture shows it once loaded; before that, and when it fails, the shirt is what you see', async () => {
+    await open({ handlers: { 'GET /api/headsup/categories': { body: { categories: [{ ...CATEGORIES[0], shirt: 'hoops', imagePath: '/api/headsup/images/mu?v=3' }, CATEGORIES[1]] } } } });
+    const image = () => screen.getByTestId('headsup-image-mu', { includeHiddenElements: true });
+    await screen.findByTestId('headsup-cat-mu');
+    expect(image().props.source.uri).toMatch(/\/api\/headsup\/images\/mu\?v=3$/);
+    expect(image().props.source.headers.Authorization).toMatch(/^Bearer ./); // MA-11
+    expect(screen.queryByTestId('headsup-image-mc', { includeHiddenElements: true })).toBeNull();
+    expect(screen.getByTestId('headsup-shirt-mu-hoops', { includeHiddenElements: true })).toBeTruthy(); // เสื้อรออยู่ข้างใต้
+    const opacity = () => StyleSheet.flatten(image().props.style).opacity ?? 1;
+    expect(opacity()).toBe(0);
+    await fireEvent(image(), 'load');
+    expect(opacity()).toBe(1);
+    await fireEvent(image(), 'error');
+    expect(opacity()).toBe(0);
+  });
+
+  it('long category names are shown in full (wrapping, not cut); the description goes to the screen reader', async () => {
     await open({ handlers: { 'GET /api/headsup/categories': { body: { categories: [LONG_CATEGORY, ...CATEGORIES] } } } });
     await screen.findByTestId('headsup-cat-old');
     expect(screen.getByText(LONG_CATEGORY.nameTh)).toBeTruthy();
-    expect(screen.getByText(LONG_CATEGORY.subtitle)).toBeTruthy();
+    expect(screen.getByTestId('headsup-cat-old').props.accessibilityLabel).toContain(LONG_CATEGORY.subtitle);
     expect(screen.getByText(LONG_CATEGORY.nameTh).props.numberOfLines).toBeUndefined();
   });
 
-  it('with nothing chosen the start button is off and says why; time can be picked 30 / 60 / 90', async () => {
+  // jest ไม่คำนวณ layout จึงตรวจที่โครง: ช่องไม่ตรึงความสูง และชื่อ/ป้ายเรียงต่อกัน (ไม่ลอยทับ) → ชื่อยาวดันช่องให้สูงขึ้นแทนการถูกตัด (#98)
+  it('a tile is square at least, two per row, and grows with a long name instead of cutting it or covering it with the badge', async () => {
+    await open({ handlers: { 'GET /api/headsup/categories': { body: { categories: [{ ...LONG_CATEGORY, owned: false }, ...CATEGORIES] } } } });
+    const tile = StyleSheet.flatten((await screen.findByTestId('headsup-cat-old')).props.style);
+    expect(tile.width).toBe('49.6%');
+    for (const style of [tile, StyleSheet.flatten(screen.getByTestId('headsup-picture-old').props.style)]) {
+      expect([style.height, style.maxHeight, style.aspectRatio, style.flex]).toEqual([undefined, undefined, undefined, undefined]);
+    }
+    const strut = screen.getByTestId('headsup-cat-old').children[0] as unknown as { props: { style: object } };
+    expect(StyleSheet.flatten(strut.props.style)).toMatchObject({ width: '100%', aspectRatio: 1, marginRight: '-100%' });
+    const inFlow = (el: ReturnType<typeof screen.getByTestId>) => expect(StyleSheet.flatten(el.props.style)).not.toHaveProperty('position');
+    inFlow(screen.getByText(LONG_CATEGORY.nameTh));
+    inFlow(screen.getByTestId('headsup-lock-old'));
+    inFlow(screen.getByTestId('headsup-on-mu'));
+    await fireEvent.press(screen.getByTestId('headsup-cat-old'));
+    inFlow(screen.getByTestId('headsup-locked-reason-old'));
+    expect(screen.getByText(LONG_CATEGORY.nameTh).props.maxFontSizeMultiplier).toBe(1.3);
+    expect(screen.getByTestId('headsup-locked-reason-old').props.maxFontSizeMultiplier).toBe(1.3);
+  });
+
+  it('the chosen tile has the blue border and "✓ เลือก"; a locked one is dimmed and says "ล็อก"; the others have neither', async () => {
+    await open({ handlers: { 'GET /api/headsup/categories': { body: { categories: [...CATEGORIES, { ...LONG_CATEGORY, owned: false }] } } } });
+    await screen.findByTestId('headsup-cat-mu');
+    const border = (code: string) => StyleSheet.flatten(screen.getByTestId(`headsup-cat-${code}`).props.style).borderColor;
+    expect([border('mu'), border('mc'), border('old')]).toEqual([dark.primary, dark.bg, dark.bg]);
+    expect(screen.getAllByText('✓ เลือก')).toHaveLength(1);
+    expect(within(screen.getByTestId('headsup-cat-mu')).getByText('✓ เลือก')).toBeTruthy();
+    expect(screen.getAllByText('ล็อก')).toHaveLength(1);
+    expect(within(screen.getByTestId('headsup-cat-old')).getByText('ล็อก')).toBeTruthy();
+    expect(StyleSheet.flatten(screen.getByTestId('headsup-dim-old').props.style)).toMatchObject({ backgroundColor: dark.scrim, opacity: 0.7 });
+    expect(screen.queryByTestId('headsup-dim-mu')).toBeNull();
+
+    await fireEvent.press(screen.getByTestId('headsup-cat-mc'));
+    expect([border('mu'), border('mc')]).toEqual([dark.bg, dark.primary]);
+    expect(within(screen.getByTestId('headsup-cat-mc')).getByText('✓ เลือก')).toBeTruthy();
+  });
+
+  it('a name of three lines or more reaches the shirt, so it gets the dark band too; two lines do not', async () => {
+    await open();
+    const name = () => screen.getByText('นักเตะแมนยู');
+    await screen.findByTestId('headsup-cat-mu');
+    const lines = async (n: number) => fireEvent(name(), 'textLayout', { nativeEvent: { lines: Array.from({ length: n }, () => ({})) } });
+    const look = () => StyleSheet.flatten(name().props.style);
+    await lines(2);
+    expect(look().backgroundColor).toBeUndefined();
+    await lines(3);
+    expect(look()).toMatchObject({ backgroundColor: ART_NAME_BAND, color: ART_LIGHT });
+  });
+
+  it('the name gets a dark band only over a loaded picture, and a replaced picture starts from the shirt again', async () => {
+    const props = {
+      selected: 'mu', seconds: 60 as const, starting: false, startError: null,
+      onPick: jest.fn(), onSeconds: jest.fn(), onStart: jest.fn(), onRetry: jest.fn(), onBack: jest.fn(),
+      imageSource: (path: string | null) => (path ? { uri: `http://api.test${path}`, headers: { Authorization: 'Bearer changeme-token' } } : null),
+    };
+    const at = (v: number) => {
+      const list = parseCategories({ categories: [{ ...CATEGORIES[0], imagePath: `/api/headsup/images/mu?v=${v}` }] });
+      return (
+        <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 360, height: 800 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
+          <HeadsUpSetup {...props} categories={{ status: 'ready', list }} />
+        </SafeAreaProvider>
+      );
+    };
+    const view = await render(at(1));
+    const image = () => screen.getByTestId('headsup-image-mu', { includeHiddenElements: true });
+    const look = () => [StyleSheet.flatten(image().props.style).opacity ?? 1, StyleSheet.flatten(screen.getByText('นักเตะแมนยู').props.style).backgroundColor];
+    expect(look()).toEqual([0, undefined]);
+    await fireEvent(image(), 'load');
+    expect(look()).toEqual([1, ART_NAME_BAND]);
+    await view.rerender(at(2));
+    expect(image().props.source.uri).toMatch(/v=2$/);
+    expect(look()).toEqual([0, undefined]);
+  });
+
+  it('when every category is locked the start button is off and says why', async () => {
+    await open({ handlers: { 'GET /api/headsup/categories': { body: { categories: CATEGORIES.map((c) => ({ ...c, owned: false })) } } } });
+    await screen.findByTestId('headsup-cat-mu');
+    expect(screen.getByTestId('headsup-start').props.accessibilityState).toMatchObject({ disabled: true });
+    expect(screen.getByText('เลือก 1 หมวดก่อนเริ่ม')).toBeTruthy();
+  });
+
+  it('time can be picked 30 / 60 / 90', async () => {
     await open();
     await screen.findByTestId('headsup-cat-mu');
-    await fireEvent.press(screen.getByTestId('headsup-cat-mu'));
-    await fireEvent.press(screen.getByTestId('headsup-cat-mc'));
-    expect(screen.getByTestId('headsup-start').props.accessibilityState).toMatchObject({ disabled: true });
-    expect(screen.getByText('เลือกอย่างน้อย 1 หมวด')).toBeTruthy();
-    await fireEvent.press(screen.getByTestId('headsup-cat-th'));
     expect(screen.getByTestId('headsup-start').props.accessibilityState).toMatchObject({ disabled: false });
     await fireEvent.press(screen.getByTestId('headsup-time-90'));
     expect(screen.getByTestId('headsup-time-90').props.accessibilityState).toMatchObject({ checked: true });
@@ -210,19 +329,20 @@ describe('<HeadsUpScreen> setup (UX-51)', () => {
 });
 
 describe('<HeadsUpScreen> deck request', () => {
-  it('sends the chosen categories, the full deck size and the chosen seconds', async () => {
+  it('sends the one chosen category, the full deck size and the chosen seconds', async () => {
     const { h } = await open();
     await screen.findByTestId('headsup-cat-mu');
     await fireEvent.press(screen.getByTestId('headsup-time-30'));
     await fireEvent.press(screen.getByTestId('headsup-cat-th'));
     await press('headsup-start');
     expect(deckCalls(h)).toHaveLength(1);
-    expect(deckCalls(h)[0].body).toEqual({ categories: ['mu', 'mc', 'th'], count: 60, seconds: 30 });
+    expect(deckCalls(h)[0].body).toEqual({ categories: ['th'], count: 60, seconds: 30 });
     expect(await screen.findByTestId('headsup-count')).toBeTruthy();
   });
 
   it.each([
     ['a category that is gone (404)', { status: 404, body: { error: 'ไม่พบหมวดที่เลือก' } }, 'ไม่พบหมวดที่เลือก'],
+    ['a category that is locked (403)', { status: 403, body: { error: 'ยังไม่ได้ปลดล็อคหมวด “นักเตะแมนยู”' } }, 'ยังไม่ได้ปลดล็อคหมวด “นักเตะแมนยู”'],
     ['a category with no players', { body: { players: [], deckToken: FAKE_DECK_TOKEN } }, 'หมวดที่เลือกยังไม่มีนักเตะ'],
     ['a broken answer', { body: { oops: true } }, 'เตรียมชุดนักเตะไม่สำเร็จ'],
   ])('%s → an alert under the button, and we stay on setup', async (_n, reply, text) => {

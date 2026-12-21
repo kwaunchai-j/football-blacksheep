@@ -1,11 +1,11 @@
 import { act, fireEvent, screen } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 
 import HomeScreen from '../src/screens/HomeScreen';
 import { renderGameScreen, setupGame } from '../test-utils/gameHarness';
 import { BETA_CONFIG, FULL_CONFIG, flush, makeUser } from '../test-utils/harness';
 
-// ปิดทางเข้า Heads Up ชัด ๆ (server `beta` จริงเปิด headsup เฉพาะหมวดฟรี — RM-19 · ใช้เทสต์กรณีสวิตช์ปิดเท่านั้น)
+// ปิดทางเข้า Heads Up ชัด ๆ (server `beta` จริงเปิด headsup — RM-19 · ใช้เทสต์กรณีสวิตช์ปิดเท่านั้น)
 const HEADSUP_OFF = { ...BETA_CONFIG, features: { ...BETA_CONFIG.features, headsup: false } };
 
 jest.mock('expo-constants', () => ({
@@ -250,6 +250,13 @@ describe('<HomeScreen> (T-2101 · T-2107)', () => {
       expect(screen.getByLabelText('รหัสห้อง')).toBeTruthy();
       expect(screen.getByText('มีรหัสห้องจากเพื่อน')).toBeTruthy();
       expect(screen.getByText('เข้า')).toBeTruthy();
+    });
+
+    it('the real input over the cells is hidden by opacity (Android ignores a transparent text colour) but stays touchable on iOS (> 0.01)', async () => {
+      await open({ config: poc });
+      const { opacity } = StyleSheet.flatten(screen.getByTestId('join-code-input').props.style);
+      expect(opacity).toBeGreaterThan(0.01);
+      expect(opacity).toBeLessThanOrEqual(0.05);
     });
   });
 

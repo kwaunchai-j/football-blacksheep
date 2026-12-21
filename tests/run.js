@@ -27,6 +27,7 @@ const SUITES = [
   { file: 'content-summary-modes.test.js', needsDb: false, modes: ['full', 'beta'], name: 'content-summary คืน releaseMode + modes (T-2413 · AS-1 · TP-2413 ข้อ 1–3) — ค่าตาม features ทั้ง beta/full · สลับ GAME_MODE_WHOAMI แล้วค่าตาม · ฟิลด์เดิมไม่เปลี่ยน · 401 · ไม่มีค่าลับ (ไม่ใช้ DB · process ลูกตั้งโหมดเอง)' },
   { file: 'removed-keys.test.js', needsDb: false, name: 'กันของที่ถอดแล้วกลับมา — เหรียญจากเกม · GAM_* · min watch (T-1501/T-1502/T-1504)' },
   { file: 'headsup-deck-token.test.js', needsDb: false, name: 'deckToken ของ Heads Up (T-2721 · RM-19) — HMAC/HKDF · หน้าต่างเวลา minSec−3…seconds+3600 · ปลอม/ของคนอื่น · minSecFor (U-46) · seconds บังคับ 30/60/90' },
+  { file: 'headsup-art.test.js', needsDb: false, name: 'ทายนักเตะบนหัว — รูปช่องหมวดที่วางเอง · ลายเสื้อใน shirts.json · ไฟล์ผิดไม่ทำให้ล้ม' },
   { file: 'headsup-tilt.test.js', needsDb: false, name: 'ทายนักเตะบนหัว — ตัวตรวจการเอียงของเครื่อง (ก้ม=ถูก เงย=ผ่าน)' },
   { file: 'clue-censor.test.js', needsDb: false, name: 'เซ็นเซอร์คำใบ้ *** ที่ server · รายการคำชุดเดียวกับชื่อ · โหลดตอนบูตครั้งเดียว (T-1002 · MD-1/MD-2/MD-4 · R-15)' },
   // ต้องรัน migration ถึง 0002_mobile_app แล้ว — auth-bearer: Bearer แทน cookie · ทุก socket ต้องมี token · ทุกเส้นของ router ตาม MA-11
@@ -48,9 +49,10 @@ const SUITES = [
   { file: 'admin-reports.test.js', needsDb: true, modes: ['full', 'beta'], name: 'หน้ารายงานแอดมิน (API) — T-2406 · TP-2406 · 401 ทุกเส้น · นับรายงานทั้งหมด/ผู้รายงานไม่ซ้ำ (MD-8) · ข้อความครบ · MD-13 null ไม่ใช่ 0 · guest เห็น (MD-10) · ปิดบัญชีแล้ว socket หลุดทันที' },
   { file: 'moderation.test.js', needsDb: true, name: 'เซ็นเซอร์คำใบ้ *** · รายงานผู้เล่น · หน้าแอดมิน · ปิดบัญชีด้วยมือ' },
   { file: 'matchmaking.test.js', needsDb: true, name: 'คิวสุ่มหาผู้เล่น MM-1…MM-12 · หัก 2/คน ตอนเกมเริ่ม · ไม่มีใครเสียเมื่อล้ม' },
-  { file: 'headsup-finish.test.js', needsDb: true, modes: ['full', 'beta'], name: 'Heads Up ใน beta (T-2721 🔒 · RM-19) — หมวดฟรีเท่านั้นที่ชั้นข้อมูล · deckToken/minSec (U-46) · POST /finish ได้กรอบ · 400 ไม่รั่ว · 500 เมื่อแจกล้ม · แอดมินปฏิเสธเมื่อไม่มีคีย์ · ไม่นับใน dashboard' },
+  { file: 'headsup-finish.test.js', needsDb: true, modes: ['full', 'beta'], name: 'Heads Up ใน beta (T-2721 🔒 · RM-19) — หมวดที่ยังไม่ซื้อล็อก เล่นไม่ได้ · deckToken/minSec (U-46) · POST /finish ได้กรอบ · 400 ไม่รั่ว · 500 เมื่อแจกล้ม · แอดมินปฏิเสธเมื่อไม่มีคีย์ · ไม่นับใน dashboard' },
   { file: 'beta-frame-notify.test.js', needsDb: true, modes: ['full', 'beta'], name: 'แจ้งกรอบ beta ครั้งแรก ฝั่ง server (T-2722 🔒 · RM-17 · TP-2722) — socket betaFrameGranted ถึง user:<id> ของผู้ได้คนเดียวหลัง COMMIT · ได้แล้ว/เกมที่สอง/แจกล้ม/INSERT ล้มจริง = ไม่มี event เกมยังจบ · full ไม่แจกไม่ส่ง · repository RETURNING' },
   { file: 'headsup.test.js', needsDb: true, name: 'ทายนักเตะบนหัว — หมวด · ปลดล็อคด้วยเหรียญ · สิทธิ์แจกชุด · แอดมินจัดการหมวด' },
+  { file: 'headsup-admin-page.test.js', needsDb: true, modes: ['full', 'beta'], name: 'หน้าแอดมิน Heads Up · หมวด กับฐานจริง (T-2407 · TP-RM19 ข้อ 13a 13b) — body จริงของหน้า: แก้ชื่อ/รายชื่อแล้วหน้าตา ราคา ฟรี/ต้องซื้อไม่เปลี่ยน · ปิด/เปิดไม่ล้างรายชื่อ · หมวดใหม่ฟรีและผู้เล่นเห็นทันที' },
   { file: 'mode-rewards.test.js', needsDb: true, name: 'สถิติโหมดทายคำถาม/ใครคือใคร — คะแนนสูงสุดชนะ · เล่นจบไม่ได้เหรียญ (CF-10)' },
   // ใช้ฐานชั่วคราวเช่นกัน — 0002_mobile_app.sql ผ่าน runner: CHECK · UNIQUE · ตาราง IAP/SSV · แต้มอันดับ · ราคา hard (T-1301 · TP-1301)
   { file: 'mobile-schema.test.js', needsDb: true, name: 'schema ของ 0002_mobile_app — users · IAP · SSV · แต้มอันดับ · item_catalog (ฐานชั่วคราว)' },

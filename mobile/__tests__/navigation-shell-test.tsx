@@ -247,7 +247,7 @@ describe('entry gate (T-2001 · T-2002)', () => {
 });
 
 describe('release mode on the shell (T-2707 · RM-8)', () => {
-  it('beta: no leaderboard; the Heads Up card is there (RM-19 · free categories only); the profile and the free queue are there', async () => {
+  it('beta: no leaderboard; the Heads Up card is there (RM-19); the profile and the free queue are there', async () => {
     boot({ token: 'member', config: BETA_CONFIG });
     await renderRouter(APP_DIR);
     expect(await screen.findByText('โปรไฟล์')).toBeTruthy();

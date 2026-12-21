@@ -161,7 +161,7 @@ export default function HomeScreen({ services }: { services: Pick<Services, 'use
                 <Text style={styles.cellText}>{normalized[i] ?? ''}</Text>
               </View>
             ))}
-            {/* ช่องพิมพ์จริงวางทับ 5 ช่อง ตัวหนังสือโปร่งใส — แตะที่ไหนก็พิมพ์ได้ · ตัวอักษรที่เห็นคือช่องข้างล่าง */}
+            {/* ช่องพิมพ์จริงวางทับ 5 ช่อง มองไม่เห็น (opacity) — แตะที่ไหนก็พิมพ์ได้ · ตัวอักษรที่เห็นคือช่องข้างล่าง */}
             <TextInput
               testID="join-code-input"
               accessibilityLabel="รหัสห้อง"
@@ -302,7 +302,8 @@ const makeStyles = ({ colors: c, fonts: f }: Theme) =>
     cellPlate: { position: 'absolute', top: 0, bottom: 0, left: 4, right: 4, borderWidth: 1.5, borderColor: c.edge, backgroundColor: c.bg, transform: [{ skewX: SHAPE.skew }] },
     cellPlateCur: { borderWidth: 2, borderColor: c.primary },
     cellText: { color: c.ink, fontFamily: f.displayBold, fontSize: 22, lineHeight: 28 },
-    codeInput: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, color: 'transparent', backgroundColor: 'transparent', fontSize: 22 },
+    // ซ่อนตัวหนังสือด้วย opacity ทั้งช่อง — บน Android `color: 'transparent'` ไม่ซ่อนตัวอักษร (เห็นซ้อนกับช่องแรก) · ห้ามเป็น 0: iOS ไม่รับการแตะเมื่อต่ำกว่า 0.01
+    codeInput: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, color: 'transparent', backgroundColor: 'transparent', fontSize: 22, opacity: 0.02 },
     go: { width: 66, height: 52, alignItems: 'center', justifyContent: 'center' },
     goPlate: { position: 'absolute', top: 0, bottom: 0, left: 5, right: 5, borderWidth: 1.5, borderColor: c.edge, transform: [{ skewX: SHAPE.skew }] },
     goPlateOn: { backgroundColor: c.primary, borderColor: c.primary },

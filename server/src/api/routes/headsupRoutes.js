@@ -8,6 +8,7 @@ const router = Router();
 
 // ฝั่งผู้เล่นต้องมี Bearer (design.md MA-11: เปลี่ยนจากสาธารณะเป็นต้องมี token)
 router.get('/categories', requireAuth, headsupController.categories);
+router.get('/images/:code', requireAuth, headsupController.image);
 router.post('/deck', requireAuth, headsupController.deck);
 // เล่นจบ → ได้สิทธิ์กรอบ beta (RM-19) — guest ก็เรียกได้ (requireAuth ไม่ใช่ requireMember)
 router.post('/finish', requireAuth, writeLimiter, headsupController.finish);

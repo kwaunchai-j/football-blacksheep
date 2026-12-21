@@ -4,12 +4,15 @@
 // แล้วลบทิ้งตอนจบ จึงรันบนฐานที่มีข้อมูลจริงได้
 process.env.RELEASE_MODE = process.env.RELEASE_MODE || 'full'; // ชุดนี้ทดสอบเส้นทางเต็ม (design.md RM-12) — ต้องตั้งก่อน require โค้ด server
 const http = require('http');
-const ROOT = require('path').join(__dirname, '..');
+const fs = require('fs');
+const path = require('path');
+const ROOT = path.join(__dirname, '..');
 const createApp = require(ROOT + '/server/src/app');
 const { env } = require(ROOT + '/server/src/config/env');
 const { query, closePool } = require(ROOT + '/server/src/db/pool');
 const authService = require(ROOT + '/server/src/auth/authService');
 const { signAuthToken } = require(ROOT + '/server/src/auth/tokens');
+const headsupArt = require(ROOT + '/server/src/game/headsupArt');
 const walletRepository = require(ROOT + '/server/src/db/repositories/walletRepository');
 
 let pass = 0, fail = 0;
@@ -94,6 +97,78 @@ async function cleanup() {
     const gPaid = guestList.body.categories.find((c) => c.code === paidCode);
     check('guest เห็นหมวดฟรี owned=true', gFree && gFree.owned === true);
     check('guest เห็นหมวดเสียเหรียญ owned=false พร้อมราคา 50', gPaid && gPaid.owned === false && gPaid.priceCoins === 50);
+    // รูปช่องหมวดที่เจ้าของแอปวางเอง — เสิร์ฟผ่าน API และต้องมี Bearer (MA-11)
+    const shippedDir = headsupArt.source.dir;
+    const artDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'hu-img-'));
+    try {
+      headsupArt.source.dir = artDir;
+      fs.writeFileSync(path.join(artDir, `${freeCode}.png`), 'fake-png-bytes');
+      const withImg = (await call('GET', '/api/headsup/categories', undefined, tokenV)).body.categories;
+      const p = withImg.find((c) => c.code === freeCode)?.imagePath;
+      check('หมวดที่มีไฟล์รูปได้ imagePath · หมวดที่ไม่มีได้ null และลายเสื้อ', typeof p === 'string' && withImg.find((c) => c.code === paidCode)?.imagePath === null && withImg.every((c) => c.shirt === 'plain'), String(p));
+      const img = await fetch(`http://127.0.0.1:${port}${p}`, { headers: { Authorization: `Bearer ${tokenV}` } });
+      check('ขอรูปด้วย token → 200 image/png เนื้อไฟล์ตรง แคชเฉพาะเครื่องผู้ใช้ 30 วัน', img.status === 200 && img.headers.get('content-type') === 'image/png' && img.headers.get('cache-control') === 'private, max-age=2592000' && (await img.text()) === 'fake-png-bytes', `${img.status} ${img.headers.get('cache-control')}`);
+      check('ขอรูปโดยไม่มี token → 401', (await call('GET', p)).status === 401);
+      const none = await call('GET', `/api/headsup/images/${paidCode}`, undefined, tokenV);
+      const climb = await call('GET', '/api/headsup/images/..%2F..%2Fpackage', undefined, tokenV);
+      check('หมวดที่ไม่มีรูป และชื่อที่ปีนโฟลเดอร์ → 404', none.status === 404 && climb.status === 404, `${none.status}/${climb.status}`);
+      check('ข้อความของ 404 รูป', none.body.error === 'ไม่พบรูปของหมวดนี้', JSON.stringify(none.body));
+      // ไฟล์หายระหว่างอ่านรายการกับส่งไฟล์ (#99): ให้ readdir/stat เห็นไฟล์ แล้วลบก่อน sendFile เปิด
+      const fsp = require('fs/promises');
+      const realStat = fsp.stat;
+      fsp.stat = async (f) => { const s = await realStat(f); fs.rmSync(f); return s; };
+      let gone;
+      try {
+        gone = await fetch(`http://127.0.0.1:${port}${p}`, { headers: { Authorization: `Bearer ${tokenV}` } });
+      } finally {
+        fsp.stat = realStat;
+      }
+      const goneBody = await gone.json();
+      // เปิดไฟล์ไม่ได้ (ถูกล็อก/สิทธิ์) หลัง send ตั้ง header ของไฟล์แล้ว → 404 JSON ที่ไม่มี header ของรูปค้าง (#99 · #103 ก)
+      const realStream = fs.createReadStream;
+      const streamFails = (afterBytes) => () => {
+        const s = new (require('stream').PassThrough)();
+        process.nextTick(() => {
+          if (afterBytes) s.write(Buffer.alloc(afterBytes));
+          s.destroy(Object.assign(new Error('จำลองดิสก์อ่านไม่ได้'), { code: afterBytes ? 'EIO' : 'EACCES' }));
+        });
+        return s;
+      };
+      fs.writeFileSync(path.join(artDir, `${freeCode}.png`), Buffer.alloc(200000));
+      const imgUrl = (await call('GET', '/api/headsup/categories', undefined, tokenV)).body.categories.find((c) => c.code === freeCode).imagePath;
+      const getImg = (extra = {}, init = {}) => fetch(`http://127.0.0.1:${port}${imgUrl}`, { headers: { Authorization: `Bearer ${tokenV}`, ...extra }, ...init });
+      fs.createReadStream = streamFails(0);
+      let locked;
+      try {
+        locked = await getImg();
+      } finally {
+        fs.createReadStream = realStream;
+      }
+      check('เปิดไฟล์ไม่ได้ → 404 JSON ไม่มี Cache-Control/Last-Modified ของรูป', locked.status === 404 && locked.headers.get('cache-control') === null && locked.headers.get('last-modified') === null && /json/.test(locked.headers.get('content-type')) && (await locked.json()).error === 'ไม่พบรูปของหมวดนี้', `${locked.status} ${locked.headers.get('cache-control')} ${locked.headers.get('last-modified')}`);
+      // อ่านไฟล์พังกลางทาง → ตัดการเชื่อมต่อ ไม่ค้าง (security #59 ฉ)
+      fs.createReadStream = streamFails(1000);
+      let cut;
+      try {
+        const res = await getImg({}, { signal: AbortSignal.timeout(5000) });
+        cut = await res.arrayBuffer().then(() => 'ได้ครบ', (e) => (e.name === 'TimeoutError' ? 'ค้าง' : 'ตัด'));
+      } catch (e) {
+        cut = e.name === 'TimeoutError' ? 'ค้าง' : 'ตัด';
+      } finally {
+        fs.createReadStream = realStream;
+      }
+      check('อ่านไฟล์พังกลางทาง → ตัดการเชื่อมต่อทันที ไม่ค้าง', cut === 'ตัด', cut);
+      const ranged = await getImg({ Range: 'bytes=0-9' });
+      check('ขอเป็นช่วง (Range) → ได้ทั้งไฟล์ 200 ไม่ประกาศ Accept-Ranges (#103 ข)', ranged.status === 200 && ranged.headers.get('accept-ranges') === null && (await ranged.arrayBuffer()).byteLength === 200000, `${ranged.status} ${ranged.headers.get('accept-ranges')}`);
+      for (const bad of ['%', '%E0%A4%A']) {
+        const r = await fetch(`http://127.0.0.1:${port}/api/headsup/images/${bad}`);
+        check(`รหัสใน URL ถอดไม่ได้ "${bad}" → 400 ไม่ใช่ 500 (#58)`, r.status === 400 && (await r.json()).error === 'คำขอไม่ถูกต้อง', String(r.status));
+      }
+      fs.writeFileSync(path.join(artDir, `${freeCode}.png`), 'fake-png-bytes');
+      check('รูปหายก่อนส่ง → 404 เป็น JSON และไม่ถูกแคช', gone.status === 404 && goneBody.error === 'ไม่พบรูปของหมวดนี้' && gone.headers.get('cache-control') === null && /json/.test(gone.headers.get('content-type')), `${gone.status} ${gone.headers.get('cache-control')} ${gone.headers.get('content-type')}`);
+    } finally {
+      headsupArt.source.dir = shippedDir;
+      fs.rmSync(artDir, { recursive: true, force: true });
+    }
     check('playerCount นับนักเตะ', gFree.playerCount === 2 && gPaid.playerCount === 3, `${gFree?.playerCount}/${gPaid?.playerCount}`);
 
     const deckFree = await call('POST', '/api/headsup/deck', { seconds: 30, categories: [freeCode], count: 10 }, tokenV);
@@ -102,13 +177,27 @@ async function cleanup() {
     const deckPaidGuest = await call('POST', '/api/headsup/deck', { seconds: 30, categories: [paidCode], count: 10 }, tokenV);
     check('guest ขอชุดจากหมวดเสียเหรียญ → 403 (ไม่ใช่รั่วนักเตะ)', deckPaidGuest.status === 403 && !deckPaidGuest.body.players, JSON.stringify(deckPaidGuest.body));
     const deckNone = await call('POST', '/api/headsup/deck', { seconds: 30, categories: [] }, tokenV);
-    check('ไม่เลือกหมวด → 400', deckNone.status === 400);
+    check('ไม่เลือกหมวด → 400 พร้อมข้อความ', deckNone.status === 400 && deckNone.body.error === 'กรุณาเลือกหมวด', JSON.stringify(deckNone.body));
     const deckMissing = await call('POST', '/api/headsup/deck', { seconds: 30, categories: ['nopenope'] }, tokenV);
     check('หมวดที่ไม่มี → 404', deckMissing.status === 404);
     const deckHuge = await call('POST', '/api/headsup/deck', { seconds: 30, categories: [freeCode], count: 9999 }, tokenV);
     check('count เกินเพดาน → 400', deckHuge.status === 400);
     const deckMix = await call('POST', '/api/headsup/deck', { seconds: 30, categories: [freeCode, paidCode] }, tokenV);
-    check('ผสมหมวดฟรีกับหมวดที่ยังไม่ปลดล็อค → 403 ทั้งชุด', deckMix.status === 403);
+    check('ส่งมาเกิน 1 หมวด → 400 ไม่มีการ์ด (เล่นได้ครั้งละหมวดเดียว)', deckMix.status === 400 && deckMix.body.error === 'เลือกได้ครั้งละ 1 หมวด' && !deckMix.body.players, JSON.stringify(deckMix.body));
+
+    // กติกาของรายการ (RM-19 ข้อ 1): ไม่มีนักเตะ / ต้องซื้อแต่ไม่มีสินค้าขาย → ไม่อยู่ในรายการและเล่นไม่ได้ · เคยถือแต่เหลือ 0 → ยังล็อก
+    const emptyCode = `qae${rid}`;
+    createdCodes.push(emptyCode);
+    const mkEmpty = await call('POST', '/api/headsup/admin/categories', { code: emptyCode, nameTh: 'หมวดว่าง QA', isFree: true, entityIds: [] }, undefined, admin);
+    const inList = async (code) => (await call('GET', '/api/headsup/categories', undefined, tokenV)).body.categories.find((c) => c.code === code);
+    const deckOf = async (code) => (await call('POST', '/api/headsup/deck', { seconds: 30, categories: [code], count: 5 }, tokenV)).status;
+    check('หมวดไม่มีนักเตะ → ไม่อยู่ในรายการ และขอชุดได้ 404', mkEmpty.status === 201 && !(await inList(emptyCode)) && (await deckOf(emptyCode)) === 404, JSON.stringify(mkEmpty.body));
+    await query('update item_catalog set is_active = false where code = $1', [`headsup_cat_${paidCode}`]);
+    check('หมวดต้องซื้อที่ไม่มีสินค้าขาย → ไม่อยู่ในรายการ และขอชุดได้ 404', !(await inList(paidCode)) && (await deckOf(paidCode)) === 404);
+    await query('update item_catalog set is_active = true where code = $1', [`headsup_cat_${paidCode}`]);
+    await query('insert into user_items (user_id, item_code, qty) values ($1, $2, 0)', [V.id, `headsup_cat_${paidCode}`]);
+    check('ถือ qty 0 → ยังล็อก (owned=false · 403)', (await inList(paidCode))?.owned === false && (await deckOf(paidCode)) === 403);
+    await query('delete from user_items where user_id = $1', [V.id]);
 
     console.log('\n[3] ปลดล็อคด้วยเหรียญ');
     const U = await authService.loginWithGoogle({ googleId: `qa-hu-${rid}`, email: `qa-hu-${rid}@example.test`, displayName: 'QA hu' });

@@ -46,7 +46,7 @@ describe('headsup helpers (T-1205)', () => {
 
   it('headsup deck request goes through the Bearer client', async () => {
     const post = jest.fn(async () => ({ players: [] }));
-    await fetchHeadsDeck({ post } as never, ['a'], 60, 90);
+    await fetchHeadsDeck({ post } as never, 'a', 60, 90);
     // RM-19: `seconds` บังคับ (30/60/90) — ไม่ส่ง = 400
     expect(post).toHaveBeenCalledWith('/api/headsup/deck', { categories: ['a'], count: 60, seconds: 90 });
   });

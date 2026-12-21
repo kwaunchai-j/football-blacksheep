@@ -33,10 +33,9 @@ import HeadsUpSummary, { BETA_FRAME_CODE, type FinishState } from './headsup/Hea
 // - แนวนอน/กันจอดับ/เซ็นเซอร์/AppState อยู่ที่ `device` (ฉีดได้เพื่อทดสอบ) — ลองบนเครื่องจริงเท่านั้น (T-2603)
 // - ปิด/เปิดจอนี้อ่านจาก features.headsup ที่ _layout (Stack.Protected) — จอนี้ไม่ฝังค่าเอง (RM-8)
 type Phase = 'setup' | 'ready' | 'play' | 'timeup' | 'summary';
-type Round = { deck: HeadsDeck; seconds: HeadsSeconds; codes: string[]; label: string };
+type Round = { deck: HeadsDeck; seconds: HeadsSeconds; code: string; label: string };
 
 export const DEFAULT_SECONDS: HeadsSeconds = 60;
-export const DEFAULT_PICKED = 2; // ค่าเริ่ม: 2 หมวดแรก (ยกมาจากเว็บเดิม — UX-51)
 export const CATEGORIES_ERROR_TEXT = 'โหลดหมวดนักเตะไม่สำเร็จ';
 export const SERVER_SILENT_TEXT = 'เซิร์ฟเวอร์ไม่ตอบ กรุณาลองใหม่';
 export const EMPTY_DECK_TEXT = 'หมวดที่เลือกยังไม่มีนักเตะ';
@@ -65,7 +64,7 @@ export default function HeadsUpScreen({
 
   const [phase, setPhase] = useState<Phase>('setup');
   const [categories, setCategories] = useState<CategoryLoad>({ status: 'loading' });
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [selected, setSelected] = useState<string | null>(null);
   const [seconds, setSeconds] = useState<HeadsSeconds>(DEFAULT_SECONDS);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
@@ -107,12 +106,11 @@ export default function HeadsUpScreen({
     }
     if (!mounted.current) return;
     setCategories({ status: 'ready', list });
-    // ค่าเริ่ม 2 หมวดแรก (ครั้งแรกเท่านั้น) · หมวดที่หายไปจากรายการถูกเอาออกจากที่เลือก
+    // เลือกได้หมวดเดียว · ค่าเริ่ม = หมวดแรกที่เล่นได้ (ครั้งแรกเท่านั้น) · หมวดที่หายไป/ถูกล็อกแล้วถูกเอาออกจากที่เลือก
     setSelected((prev) => {
-      const codes = new Set(list.map((c) => c.code));
-      const kept = [...prev].filter((c) => codes.has(c));
-      if (kept.length === 0 && !touched.current) return new Set(list.slice(0, DEFAULT_PICKED).map((c) => c.code));
-      return new Set(kept);
+      const playable = list.filter((c) => c.owned);
+      if (playable.some((c) => c.code === prev)) return prev;
+      return touched.current ? null : (playable[0]?.code ?? null);
     });
   }, [services.api]);
 
@@ -125,21 +123,16 @@ export default function HeadsUpScreen({
     void fetchCategories();
   };
 
-  const toggle = (code: string) => {
+  const pick = (code: string) => {
     touched.current = true;
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (next.has(code)) next.delete(code);
-      else next.add(code);
-      return next;
-    });
+    setSelected(code);
   };
 
   // ---------- ขอชุดการ์ด ----------
   const requestDeck = useCallback(
-    async (codes: string[], secs: HeadsSeconds): Promise<DeckResult> => {
+    async (code: string, secs: HeadsSeconds): Promise<DeckResult> => {
       try {
-        const deck = parseDeck(await fetchHeadsDeck(services.api, codes, DECK_SIZE, secs));
+        const deck = parseDeck(await fetchHeadsDeck(services.api, code, DECK_SIZE, secs));
         if (!deck) return { ok: false, message: DECK_FAILED_TEXT };
         if (deck.players.length === 0) return { ok: false, message: EMPTY_DECK_TEXT };
         return { ok: true, deck };
@@ -171,26 +164,25 @@ export default function HeadsUpScreen({
 
   async function start() {
     if (starting || categories.status !== 'ready') return;
-    const picked = categories.list.filter((c) => selected.has(c.code));
-    if (picked.length === 0) return;
+    const picked = categories.list.find((c) => c.code === selected && c.owned);
+    if (!picked) return;
     setStarting(true);
     setStartError(null);
-    const codes = picked.map((c) => c.code);
-    const res = await requestDeck(codes, seconds);
+    const res = await requestDeck(picked.code, seconds);
     if (!mounted.current) return;
     setStarting(false);
     if (!res.ok) {
       setStartError(res.message);
       return;
     }
-    beginRound({ deck: res.deck, seconds, codes, label: picked.map((c) => c.nameTh).join(' · ') });
+    beginRound({ deck: res.deck, seconds, code: picked.code, label: picked.nameTh });
   }
 
   async function playAgain() {
     if (!round || againBusy) return;
     setAgainBusy(true);
     setAgainError(null);
-    const res = await requestDeck(round.codes, round.seconds);
+    const res = await requestDeck(round.code, round.seconds);
     if (!mounted.current) return;
     setAgainBusy(false);
     if (!res.ok) {
@@ -364,11 +356,12 @@ export default function HeadsUpScreen({
           seconds={seconds}
           starting={starting}
           startError={startError}
-          onToggle={toggle}
+          onPick={pick}
           onSeconds={setSeconds}
           onStart={() => void start()}
           onRetry={retryCategories}
           onBack={goHome}
+          imageSource={services.api.imageSource}
         />
       ) : null}
       {phase === 'ready' && round ? (

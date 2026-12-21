@@ -27,7 +27,7 @@ const apiWith = (...replies: unknown[]) => {
 };
 
 describe('categories + deck (RM-19)', () => {
-  it('parses the server rows and keeps only owned ones; broken rows are dropped one by one', async () => {
+  it('parses the server rows and keeps locked ones too (owned: false); broken rows are dropped one by one', async () => {
     const get = jest.fn(async () => ({
       categories: [
         { id: 1, code: 'mu', nameTh: 'นักเตะแมนยู', subtitle: 'ปีศาจแดง', owned: true, isFree: true, kitColor: '#c8333b', trimColor: '#f2f2f2', shirtNo: 7, playerCount: 40 },
@@ -39,9 +39,12 @@ describe('categories + deck (RM-19)', () => {
     }));
     const list = await fetchHeadsCategories({ get } as never);
     expect(get).toHaveBeenCalledWith('/api/headsup/categories');
-    expect(list.map((c) => c.code)).toEqual(['mu', 'bad']);
+    expect(list.map((c) => c.code)).toEqual(['mu', 'paid', 'bad']);
+    expect(list.map((c) => c.owned)).toEqual([true, false, true]);
     expect(list[0]).toMatchObject({ nameTh: 'นักเตะแมนยู', subtitle: 'ปีศาจแดง', kitColor: '#c8333b', shirtNo: 7 });
-    expect(list[1]).toMatchObject({ kitColor: null, shirtNo: null });
+    expect(list[2]).toMatchObject({ kitColor: null, shirtNo: null });
+    // server รุ่นเก่าไม่ส่งลาย/รูป → เสื้อสีเดียว ไม่มีรูป
+    expect(list[2]).toMatchObject({ shirt: 'plain', imagePath: null });
     expect(parseCategories(null)).toEqual([]);
     expect(parseCategories({ categories: 'x' })).toEqual([]);
   });
@@ -49,8 +52,8 @@ describe('categories + deck (RM-19)', () => {
   it('asks for the full deck size and sends `seconds` exactly as chosen (30 / 60 / 90)', async () => {
     for (const s of [30, 60, 90] as const) {
       const { api, post } = apiWith({ players: [], deckToken: FAKE_DECK_TOKEN });
-      await fetchHeadsDeck(api, ['mu', 'mc'], DECK_SIZE, s);
-      expect(post).toHaveBeenCalledWith('/api/headsup/deck', { categories: ['mu', 'mc'], count: DECK_SIZE, seconds: s });
+      await fetchHeadsDeck(api, 'mu', DECK_SIZE, s);
+      expect(post).toHaveBeenCalledWith('/api/headsup/deck', { categories: ['mu'], count: DECK_SIZE, seconds: s });
     }
   });
 

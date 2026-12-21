@@ -4,7 +4,8 @@ const { defineConfig, globalIgnores } = require('eslint/config');
 const expoConfig = require('eslint-config-expo/flat');
 
 module.exports = defineConfig([
-  globalIgnores(['node_modules/**', '.expo/**', 'dist/**', 'coverage/**', 'ios/**', 'android/**']),
+  // design/futdiva = ร่างดีไซน์ที่เปิดในเบราว์เซอร์ (มีไลบรารีรวมไฟล์เดียวใน vendor/) แอปไม่ได้ import — ข้ามเฉพาะโฟลเดอร์นี้ (ผู้ใช้ตัดสิน 2026-12-19)
+  globalIgnores(['node_modules/**', '.expo/**', 'dist/**', 'coverage/**', 'ios/**', 'android/**', 'design/futdiva/**']),
   expoConfig,
   {
     // rule สามตัวนี้ต้อง "parse ไฟล์ที่ถูก import" ด้วย @typescript-eslint/parser แต่ใน workspace นี้ตัว parser

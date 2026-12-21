@@ -16,7 +16,7 @@ const FEATURES_BY_MODE = {
     queueFee: false, // คิวมาตรฐานฟรี
     guestUpgrade: false,
     seasonFrames: false,
-    headsup: true, // เกมทายนักเตะบนหัว เปิดใน beta เฉพาะหมวดฟรี (RM-19 · หมวดที่ต้องซื้อถูกกรองที่ headsupRepository เมื่อ shop ปิด)
+    headsup: true, // เกมทายนักเตะบนหัว เปิดใน beta (RM-19) · หมวดที่ต้องซื้อแสดงแบบล็อก เล่นไม่ได้ถ้าไม่ถือสิทธิ์ (ด่านที่ headsupRepository.drawDeck)
     betaFrame: true, // แจกกรอบ beta (source='event' · RM-17)
     leaderboard: false, // ตารางคะแนน · การปิดฤดูกาล
     seasonStats: false, // ไม่บันทึก season_game_results / player_season_stats

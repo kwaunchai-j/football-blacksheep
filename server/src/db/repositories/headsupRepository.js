@@ -16,19 +16,19 @@ const CATEGORY_COLUMNS = `c.id, c.code, c.name_th AS "nameTh", c.subtitle, c.is_
 
 // รายการหมวดที่เปิดอยู่สำหรับหน้าเลือกหมวด — userId = null (guest) → owned เฉพาะหมวดฟรี
 // หมวดเสียเหรียญที่ยังไม่มีสินค้าขาย/ไม่มีนักเตะ ซ่อนไว้ ไม่ใช่โชว์แล้วกดซื้อไม่ได้/เล่นไม่ได้
-// **shop ปิด (beta) → คืนเฉพาะ is_free = true** (RM-19 ข้อ 1 · RM-4 ค): หมวดที่ต้องซื้อไม่อยู่ในรายการเลย แม้ผู้เล่นเคยถือสิทธิ์ไว้
-// drawDeck ตรวจจากรายการนี้ การขอชุดของหมวดที่ต้องซื้อจึงได้ NotFound เหมือนหมวดที่ไม่มีอยู่ — ด่านอยู่ที่ชั้นข้อมูล ไม่ใช่แค่ route
+// หมวดที่ยังไม่ได้ซื้ออยู่ในรายการด้วย owned=false ทั้ง beta และ full (ผู้ใช้ตัดสิน 2026-12-19 — แทน RM-19 ข้อ 1 ที่ซ่อนช่วง beta): แอปแสดงเป็นหมวดล็อก
+// shop ปิด (beta) → priceCoins = null: ร้านยังไม่เปิด จึงไม่ส่งราคา · ด่านเล่นจริงอยู่ที่ drawDeck (403) ไม่ใช่ที่รายการนี้
 async function listForPlayer(userId = null) {
   const { rows } = await query(
     `SELECT ${CATEGORY_COLUMNS},
             (SELECT count(*)::int FROM headsup_category_players p JOIN entities e ON e.id = p.entity_id
               WHERE p.category_id = c.id AND e.is_active) AS "playerCount",
-            i.price_coins AS "priceCoins",
+            CASE WHEN $2::boolean THEN i.price_coins END AS "priceCoins",
             (c.is_free OR COALESCE(u.qty, 0) > 0) AS owned
        FROM headsup_categories c
        LEFT JOIN item_catalog i ON i.code = '${ITEM_PREFIX}' || c.code AND i.is_active
        LEFT JOIN user_items u ON u.item_code = '${ITEM_PREFIX}' || c.code AND u.user_id = $1
-      WHERE c.is_active AND (c.is_free OR ($2::boolean AND i.code IS NOT NULL))
+      WHERE c.is_active AND (c.is_free OR i.code IS NOT NULL)
       ORDER BY c.sort_order, c.id`,
     [userId, features.shop]
   );
@@ -37,7 +37,7 @@ async function listForPlayer(userId = null) {
 
 // แจกชุดนักเตะสุ่มจากหมวดที่เลือก — ตรวจสิทธิ์ที่นี่เสมอ ไม่เชื่อ client ว่าปลดล็อคแล้ว
 // (ถ้าเชื่อ ใครก็ยิง POST ตรงเอานักเตะของหมวดเสียเหรียญไปเล่นฟรี)
-// hint = ชื่อหมวดแรกที่นักเตะคนนั้นอยู่ ในบรรดาหมวดที่ผู้เล่นเลือก (นักเตะอยู่ได้หลายหมวด จึงคิดใน SQL ไม่ซ้ำคนเดียวหลายใบ)
+// validator รับครั้งละ 1 หมวด (ผู้ใช้ตัดสิน 2026-12-19) — SQL ยังรับเป็นอาร์เรย์ตามรูปเดิม · hint = ชื่อหมวดที่เลือก
 async function drawDeck(userId, codes, count) {
   const unique = [...new Set(codes)];
   const found = await listForPlayer(userId);
@@ -64,10 +64,12 @@ async function drawDeck(userId, codes, count) {
 
 // ----- แอดมิน -----
 
+// itemActive = สินค้าของหมวดเปิดขายอยู่ (หน้าแอดมิน T-2407 ใช้บอกว่าผู้เล่นเห็นหมวดที่ต้องซื้อเป็นหมวดล็อกไหม — ตรงเงื่อนไขของ listForPlayer)
 async function listForAdmin() {
   const { rows } = await query(
     `SELECT ${CATEGORY_COLUMNS},
             i.price_coins AS "priceCoins",
+            COALESCE(i.is_active, false) AS "itemActive",
             COALESCE((SELECT array_agg(p.entity_id ORDER BY p.entity_id) FROM headsup_category_players p
                        WHERE p.category_id = c.id), '{}') AS "entityIds"
        FROM headsup_categories c

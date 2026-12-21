@@ -114,6 +114,30 @@ export const AVATAR_INK = '#17181c';
 // เหรียญอันดับ 1–3 (ทอง/เงิน/ทองแดง) — ตัวเลขบนเหรียญใช้ AVATAR_INK
 export const MEDAL_COLORS: readonly string[] = ['#d6a44a', '#a0a4ae', '#b07a52'];
 
+// ---- ภาพประจำหมวด Heads Up (ไม่ขึ้นกับธีม): สีเสื้อมาจากหมวดที่ server ส่ง · เส้นขอบใช้ AVATAR_INK · ที่เหลือใช้ค่านี้ ----
+export const ART_LIGHT = '#FFFFFF';
+/** แถบรองชื่อหมวดบนรูปที่ใส่เอง — ตัวขาวต้องอ่านออกแม้รูปข้างใต้ขาวล้วน */
+export const ART_NAME_BAND = 'rgba(0, 0, 0, 0.6)';
+
+const channels = (hex: string): number[] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
+/** ผสมสี #rrggbb สองสี — t = 0 ได้ a · t = 1 ได้ b */
+export function mixHex(a: string, b: string, t: number): string {
+  const y = channels(b);
+  return `#${channels(a).map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('')}`;
+}
+
+const luminance = (hex: string): number => {
+  const [r, g, b] = channels(hex).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+export const contrastRatio = (a: string, b: string): number => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+/** สีตัวหนังสือ (ขาวหรือเข้ม) ที่อ่านชัดกว่าบนพื้นสีใดก็ได้ */
+export const inkOn = (bg: string): string => (contrastRatio(ART_LIGHT, bg) >= contrastRatio(AVATAR_INK, bg) ? ART_LIGHT : AVATAR_INK);
+
 export function colorForName(name: string): string {
   let hash = 0;
   for (let i = 0; i < name.length; i++) {

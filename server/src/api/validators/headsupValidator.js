@@ -4,7 +4,6 @@ const { asTrimmedString } = require('./common');
 const HAIR_STYLES = ['spiky', 'short', 'afro', 'long', 'mohawk'];
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const MAX_DECK = 80;
-const MAX_PICKED = 20;
 const ALLOWED_SECONDS = [30, 60, 90]; // เวลาเล่นที่เลือกได้ (RM-19) — ค่าอื่น/ไม่ส่ง/ไม่ใช่ตัวเลข = 400
 
 function color(value, fallback, label) {
@@ -57,9 +56,9 @@ function parseCategoryBody(body = {}, { requireCode }) {
 
 function parseDeckBody(body = {}) {
   const codes = Array.isArray(body.categories) ? body.categories.map((c) => asTrimmedString(c)) : [];
-  if (codes.length === 0 || codes.length > MAX_PICKED || codes.some((c) => !/^[a-z0-9]{1,24}$/.test(c))) {
-    throw new ValidationError('กรุณาเลือกหมวดอย่างน้อย 1 หมวด');
-  }
+  if (codes.length === 0 || codes.some((c) => !/^[a-z0-9]{1,24}$/.test(c))) throw new ValidationError('กรุณาเลือกหมวด');
+  // เล่นได้ครั้งละ 1 หมวด (ผู้ใช้ตัดสิน 2026-12-19) — ฟิลด์ยังเป็นอาร์เรย์ `categories` ตามสัญญาเดิม
+  if (codes.length > 1) throw new ValidationError('เลือกได้ครั้งละ 1 หมวด');
   const count = body.count === undefined ? 40 : Number(body.count);
   if (!Number.isInteger(count) || count < 1 || count > MAX_DECK) throw new ValidationError(`จำนวนต้องเป็น 1–${MAX_DECK}`);
   // seconds บังคับ: ต้องเป็นจำนวนเต็ม 30/60/90 (ไม่แปลงจากสตริง) — server ใช้คำนวณ minSec ของ deckToken

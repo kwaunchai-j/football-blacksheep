@@ -8,7 +8,11 @@ function notFoundHandler(req, res, next) {
 // จุดเดียวที่แปลง error เป็น HTTP response — controller แค่โยน error ออกมาก็พอ
 // eslint-disable-next-line no-unused-vars -- express ดูจากจำนวน argument ว่านี่คือ error middleware
 function errorHandler(err, req, res, next) {
-  const statusCode = err.isAppError ? err.statusCode : 500;
+  // คำขอเสียที่ express/body-parser ตรวจเจอเอง ติด status 4xx มาแล้ว: URL ถอดรหัสไม่ได้ เช่น /images/% (URIError จาก router)
+  // · JSON พัง/ใหญ่เกิน (body-parser ตั้ง expose)
+  // → ตอบตามนั้นด้วยข้อความกลาง ไม่ใช่ 500 + stack ใน log (security #58 · review #102)
+  const clientError = !err.isAppError && (err.expose === true || err instanceof URIError) && err.status >= 400 && err.status < 500;
+  const statusCode = err.isAppError ? err.statusCode : clientError ? err.status : 500;
   const detail = err.cause ? `${err.message} (${err.cause.message})` : err.message;
 
   if (statusCode >= 500) {
@@ -17,7 +21,7 @@ function errorHandler(err, req, res, next) {
     logger.warn(`${req.method} ${req.originalUrl} ->`, detail);
   }
 
-  res.status(statusCode).json({ error: err.isAppError ? err.message : 'เกิดข้อผิดพลาดภายในระบบ' });
+  res.status(statusCode).json({ error: err.isAppError ? err.message : clientError ? 'คำขอไม่ถูกต้อง' : 'เกิดข้อผิดพลาดภายในระบบ' });
 }
 
 module.exports = { notFoundHandler, errorHandler };

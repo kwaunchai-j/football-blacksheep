@@ -2,9 +2,10 @@ const headsupRepository = require('../../db/repositories/headsupRepository');
 const frameRepository = require('../../db/repositories/frameRepository');
 const asyncHandler = require('../middlewares/asyncHandler');
 const headsupDeckToken = require('../../game/headsupDeckToken');
+const headsupArt = require('../../game/headsupArt');
 const { BETA_FRAME_CODE } = require('../../game/eventFrames');
 const { features } = require('../../config/features');
-const { AppError, ValidationError } = require('../../shared/errors');
+const { AppError, NotFoundError, ValidationError } = require('../../shared/errors');
 const logger = require('../../shared/logger');
 const { parseCategoryBody, parseDeckBody } = require('../validators/headsupValidator');
 const { parseIdParam } = require('../validators/common');
@@ -13,8 +14,29 @@ const { parseIdParam } = require('../validators/common');
 // (รหัสสินค้า = headsup_cat_<code>) จึงไม่มี endpoint ซื้อของตัวเองที่นี่
 
 const categories = asyncHandler(async (req, res) => {
-  res.json({ categories: await headsupRepository.listForPlayer(req.user.id) });
+  res.json({ categories: await headsupArt.withArt(await headsupRepository.listForPlayer(req.user.id)) });
 }, 'โหลดหมวดนักเตะไม่สำเร็จ');
+
+const FILE_HEADERS = new Set(['cache-control', 'content-type', 'content-length', 'etag', 'last-modified']); // header ของไฟล์รูป ไม่ให้ค้างไปกับคำตอบที่เป็นข้อผิดพลาด
+
+// รูปที่เจ้าของแอปวางเองต่อหมวด (game/headsupArt.js) — ต้องมี Bearer เหมือนเส้นอื่น (MA-11) · URL มี ?v= จึงให้แอปแคชได้นาน
+const image = asyncHandler(async (req, res, next) => {
+  const file = await headsupArt.imageFileOf(req.params.code);
+  if (!file) throw new NotFoundError('ไม่พบรูปของหมวดนี้');
+  // Cache-Control ใส่ผ่าน headers ของ sendFile = ติดเฉพาะเมื่อพบไฟล์แล้ว · ไฟล์หายหรือถูกล็อกหลังอ่านรายการ → 404 ที่ไม่ถูกแคช แอปวาดเสื้อแทน (#99)
+  res.sendFile(file, { dotfiles: 'allow', acceptRanges: false, cacheControl: false, headers: { 'Cache-Control': 'private, max-age=2592000' } }, (err) => {
+    if (!err) return;
+    if (res.headersSent) {
+      // ส่งไปบางส่วนแล้วอ่านไฟล์ต่อไม่ได้ (ดิสก์เสีย) → ตัดการเชื่อมต่อ ให้แอปเห็นว่าโหลดล้มแล้ววาดเสื้อ ไม่ค้างรอไบต์ที่ไม่มา (security #59 ฉ)
+      if (err.code !== 'ECONNABORTED') logger.warn(`รูปหมวด Heads Up: ส่งไฟล์ไม่ครบ (${err.code ?? err.message})`);
+      res.destroy();
+      return;
+    }
+    if (err.status !== 404) logger.warn(`รูปหมวด Heads Up: ส่งไฟล์ไม่ได้ (${err.code ?? err.message})`);
+    for (const name of res.getHeaderNames()) if (FILE_HEADERS.has(name)) res.removeHeader(name);
+    next(new NotFoundError('ไม่พบรูปของหมวดนี้'));
+  });
+}, 'โหลดรูปหมวดไม่สำเร็จ');
 
 // คืนชุดการ์ด + deckToken แบบไม่เก็บสถานะ (RM-19 ข้อ 3) — minSec คำนวณที่ server จากชุดที่แจกจริง ไม่รับจาก client
 // (ขอ count: 1 แล้วเรียก /finish ทันทีต้องไม่ได้กรอบ — U-46)
@@ -66,4 +88,4 @@ const adminRemove = asyncHandler(async (req, res) => {
   res.status(204).end();
 }, 'ลบหมวดไม่สำเร็จ');
 
-module.exports = { categories, deck, finish, adminList, adminCreate, adminUpdate, adminRemove };
+module.exports = { categories, image, deck, finish, adminList, adminCreate, adminUpdate, adminRemove };

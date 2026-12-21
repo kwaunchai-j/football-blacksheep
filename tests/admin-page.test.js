@@ -134,7 +134,7 @@ function parseCsp(header) {
     const jsFiles = files.filter((f) => f.name.endsWith('.js')).map((f) => ({ name: f.name, code: f.text.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n') })); // ตัดบรรทัดคอมเมนต์ ตรวจเฉพาะโค้ด
     const allCode = jsFiles.map((f) => f.code).join('\n');
     const codeOf = (name) => (jsFiles.find((f) => f.name === name) || { code: '' }).code;
-    check('มีไฟล์ js ของทุกหน้า (dashboard · quiz · pairs · entities · reports)', ['dashboard.js', 'quiz.js', 'pairs.js', 'entities.js', 'reports.js', 'api.js', 'admin.js'].every((n) => codeOf(n).length > 0));
+    check('มีไฟล์ js ของทุกหน้า (dashboard · quiz · pairs · entities · headsup · reports)', ['dashboard.js', 'quiz.js', 'pairs.js', 'entities.js', 'headsup.js', 'reports.js', 'api.js', 'admin.js'].every((n) => codeOf(n).length > 0));
     check('คีย์ใช้ sessionStorage (api.js)', /sessionStorage\.setItem\(/.test(codeOf('api.js')) && /sessionStorage\.getItem\(/.test(codeOf('api.js')));
     check('ไม่มี cookie / indexedDB ในไฟล์ใดเลย', !/document\.cookie|indexedDB/.test(allCode));
     check('localStorage อยู่ใน theme.js ไฟล์เดียว และไม่แตะคีย์', jsFiles.filter((f) => /localStorage/.test(f.code)).map((f) => f.name).join() === 'theme.js' && !/adminKey|x-admin-key/i.test(codeOf('theme.js')));
@@ -151,7 +151,7 @@ function parseCsp(header) {
 
     console.log('[3b] ขอบเขตของหน้า (ตามที่ผู้ใช้อนุมัติ 2026-12-06)');
     const routes = [...htmlNoComments.matchAll(/data-route="([a-z]+)"/g)].map((m) => m[1]);
-    check('เมนูมี 5 รายการ: ภาพรวม · ทายคำถาม · คู่คำ · คลังคำ · รายงานผู้เล่น (ไม่มี Heads Up)', JSON.stringify(routes) === JSON.stringify(['dashboard', 'quiz', 'pairs', 'entities', 'reports']), JSON.stringify(routes));
+    check('เมนูมี 6 รายการ: ภาพรวม · ทายคำถาม · คู่คำ · คลังคำ · Heads Up · หมวด (T-2407) · รายงานผู้เล่น', JSON.stringify(routes) === JSON.stringify(['dashboard', 'quiz', 'pairs', 'entities', 'headsup', 'reports']), JSON.stringify(routes));
     check('เมนูรายงานผู้เล่นอยู่ใต้กลุ่ม "ดูแลชุมชน" (ตามร่างที่อนุมัติ)', /ดูแลชุมชน<\/div>\s*<a href="#\/reports" data-route="reports"><span>รายงานผู้เล่น<\/span>/.test(htmlNoComments));
     check('ใช้ชื่อ "คลังคำ" ไม่เหลือ "ตัวตน / คำ" ในหน้า', html.includes('คลังคำ') && files.every((f) => !/ตัวตน \/ คำ/.test(f.text)));
     check('ไม่มี DAU / "คนที่เล่นจริง" / ป้ายที่มาของร่าง ในหน้าจริง', !/DAU|คนที่เล่นจริง|ต้องให้ server ทำเพิ่ม|ต้องให้คุณตัดสิน|ป้ายที่มา/.test(`${allCode}
@@ -236,6 +236,177 @@ ${htmlNoComments}`));
     const pick = (filter, q) => rows.filter((r) => L.matches(r, filter, q)).map((r) => r.id).join();
     check('ตัวกรอง: รอตรวจ/ตรวจแล้ว/ทั้งหมด · ค้นชื่อ (ทั้งสองชื่อ) หรือรหัสห้อง ไม่สนตัวพิมพ์', pick('pending', '') === '1' && pick('done', '') === '2' && pick('all', '') === '1,2' && pick('all', 'แกะน้อย') === '1' && pick('all', 'แกะใหญ่') === '1' && pick('all', 'champ') === '2' && pick('all', 'm4x9a') === '2' && pick('pending', 'champ') === '' && pick('all', 'ไม่มี') === '');
     check('เวลาแสดงเป็นเวลาไทยพร้อมวัน (UTC 07:20 → 14:20) · ค่าเสียไม่ทำให้พัง', /14:20/.test(L.when('2026-12-07T07:20:00Z')) && L.when(null) === '—' && L.when('x') === '—', L.when('2026-12-07T07:20:00Z'));
+
+    console.log('[3e] หน้า Heads Up · หมวด (T-2407 · UX-47…UX-49 · TP-RM19 ข้อ 13a 13b)');
+    const hu = codeOf('headsup.js');
+    check('เรียกเส้นจริง: GET/POST /api/headsup/admin/categories · PUT/DELETE /:id · รายชื่อจาก /api/entities ประเภท player', /'\/api\/headsup\/admin\/categories'/.test(hu) && /Admin\.api\.put\(`\$\{PATH\}\/\$\{cat\.id\}`/.test(hu) && /Admin\.api\.del\(`\$\{PATH\}\/\$\{cat\.id\}`/.test(hu) && /Admin\.api\.post\(PATH, newBody\(/.test(hu) && /'\/api\/entities'/.test(hu) && /entityType: 'player'/.test(hu));
+    const fieldLabels = [...hu.matchAll(/ui\.field\(\s*(['`])([^'`]*)\1/g)].map((m) => m[2]);
+    check('ฟอร์มมีแค่ช่องรหัส (เฉพาะหมวดใหม่) · ชื่อหมวด · ค้นนักเตะ — ไม่มีช่องหน้าตา ราคา ฟรี/ต้องซื้อ ลำดับ คำอธิบาย สถานะ', JSON.stringify(fieldLabels) === JSON.stringify(['รหัสหมวด', 'ชื่อหมวด (ผู้เล่นเห็น · ไม่เกิน ${MAX_NAME})', 'เพิ่มนักเตะ']) && !/ui\.select\(|textArea\(|type: 'color'|type: 'checkbox'|type: 'number'/.test(hu), JSON.stringify(fieldLabels));
+    check('ปิดใช้และลบต้องผ่านกล่องยืนยัน (alertdialog) · ลบมี "ปิดใช้แทน" · เปิดใช้กดได้ทันที', /function openDisable/.test(hu) && /function openDelete/.test(hu) && (hu.match(/kind: 'alert'/g) || []).length === 2 && /'ปิดใช้แทน'/.test(hu) && /setActive\(cat, true\)/.test(hu));
+    check('ข้อความลบบอกจำนวนรายชื่อที่หาย · ตัวนักเตะยังอยู่ในคลังคำ · หมวดต้องซื้อบอกว่าเลิกขายและคนที่ซื้อเล่นไม่ได้อีก', /รายชื่อในหมวด \(\$\{ui\.fmt\.num\(n\)\} คน\) จะถูกลบ/.test(hu) && /ตัวนักเตะยังอยู่ในคลังคำ/.test(hu) && /ลบแล้วจะเลิกขาย และคนที่ซื้อไว้จะเล่นหมวดนี้ไม่ได้อีก/.test(hu));
+    check('ไม่อ่าน releaseMode · โหมดปิดอ่านจาก modeOff(\'headsup\')', !/releaseMode/.test(hu) && /modeOff\('headsup'\)/.test(hu));
+    check('index.html โหลด headsup.js ก่อน admin.js', html.indexOf('/admin/headsup.js') > 0 && html.indexOf('/admin/headsup.js') < html.indexOf('/admin/admin.js'));
+
+    const Hb = boot(reply(200, {}));
+    vm.runInContext(files.find((x) => x.name === 'headsup.js').text, Hb, { filename: 'headsup.js' });
+    const HL = Hb.Admin.headsupLogic;
+    check('headsup.js ลงทะเบียนหน้า headsup ใน Admin.pages', typeof Hb.Admin.pages.headsup.mount === 'function');
+    const paidCat = { id: 9, code: 'lfc', nameTh: 'ลิเวอร์พูล', subtitle: null, isFree: false, priceCoins: 30, itemActive: true, isActive: true, sortOrder: 7, kitColor: '#aa0000', trimColor: '#ffffff', skinColor: '#f1c7a5', hairColor: '#000000', hairStyle: 'afro', shirtNo: 8, entityIds: [1, 2, 3] };
+    const pb = HL.bodyFor(paidCat, { nameTh: 'หงส์แดง' });
+    check('bodyFor (PUT ทั้งก้อน): ส่งค่าเดิมทุกช่อง + ชื่อใหม่ · คง isFree=false และราคา · ไม่มี code/entityIds ถ้าไม่ได้ส่ง', pb.nameTh === 'หงส์แดง' && pb.isFree === false && pb.priceCoins === 30 && pb.isActive === true && pb.sortOrder === 7 && pb.kitColor === '#aa0000' && pb.trimColor === '#ffffff' && pb.skinColor === '#f1c7a5' && pb.hairColor === '#000000' && pb.hairStyle === 'afro' && pb.shirtNo === 8 && pb.subtitle === '' && !('code' in pb) && !('entityIds' in pb), JSON.stringify(pb));
+    const fb = HL.bodyFor(Object.assign({}, paidCat, { isFree: true, priceCoins: null }), { isActive: false });
+    check('bodyFor หมวดฟรี: ไม่ส่งราคา · ปิดใช้ส่ง isActive=false อย่างเดียวที่เปลี่ยน', fb.isFree === true && !('priceCoins' in fb) && fb.isActive === false && fb.nameTh === 'ลิเวอร์พูล');
+    const nb = HL.newBody('thai', 'ไทยลีก', [4, 5]);
+    check('newBody: หมวดใหม่ isFree: true เสมอ ไม่มีราคา · ไม่ส่ง entityIds ถ้าโหลดรายชื่อไม่ได้', nb.isFree === true && !('priceCoins' in nb) && nb.entityIds.length === 2 && !('entityIds' in HL.newBody('thai', 'ไทยลีก')));
+    const players = new Map([[1, { id: 1, is_active: true }], [2, { id: 2, is_active: false }], [3, { id: 3, is_active: true }]]);
+    const cnt = HL.countPlayers(paidCat, players);
+    check('นับนักเตะ: เปิดใช้ 2 · ปิดอยู่ 1 · โหลดคลังคำไม่ได้ = นับคนเปิดใช้ไม่ได้ (null ไม่ใช่ 0)', cnt.active === 2 && cnt.off === 1 && cnt.total === 3 && HL.countPlayers(paidCat, null).active === null);
+    const vis = (over, active) => HL.visibility(Object.assign({}, paidCat, over), active);
+    check('สถานะผู้เล่นเห็น: ปิดอยู่ · ต้องซื้อไม่มีสินค้า · ไม่มีนักเตะเปิดใช้ · ล็อก · เห็น · ยังบอกไม่ได้', vis({ isActive: false }, 3) === 'off' && vis({ itemActive: false }, 3) === 'nosale' && vis({}, 0) === 'empty' && vis({}, 2) === 'locked' && vis({ isFree: true }, 2) === 'open' && vis({ isFree: true }, null) === null && vis({ isActive: false }, null) === 'off');
+    const sm = HL.summarize([paidCat, Object.assign({}, paidCat, { isFree: true }), Object.assign({}, paidCat, { isFree: true, isActive: false })], players);
+    check('สรุปหัวหน้า: ฟรี/ต้องซื้อ · เห็น (เล่นได้ · ล็อก) — ไม่มีหมวดฟรีที่เห็น ใช้เตือน', sm.total === 3 && sm.free === 2 && sm.paid === 1 && sm.open === 1 && sm.locked === 1 && HL.summarize([paidCat], players).open === 0 && HL.summarize([paidCat], null).known === false);
+    check('ตรวจรหัส: ตัวพิมพ์ใหญ่แปลงเป็นเล็ก · ช่องว่าง/ขีด/เกิน 24/ว่าง = ข้อความเดียวกับ server', HL.checkCode(' ThaiLeague ').code === 'thaileague' && HL.checkCode('thaileague').error === '' && HL.checkCode('Man U').error === HL.CODE_MSG && HL.checkCode('a-b').error === HL.CODE_MSG && HL.checkCode('a'.repeat(25)).error === HL.CODE_MSG && HL.checkCode('').error === HL.CODE_MSG && HL.checkCode('a'.repeat(24)).error === '');
+    check('ตรวจชื่อ: ตัดช่องว่าง · ว่าง/เกิน 40 = ข้อความเดียวกับ server', HL.checkName('  ไทยลีก ').name === 'ไทยลีก' && HL.checkName('ก'.repeat(40)).error === '' && HL.checkName('ก'.repeat(41)).error === HL.NAME_MSG && HL.checkName('   ').error === HL.NAME_MSG);
+    const plist = [{ id: 1, name_th: 'เวย์น รูนีย์', name_en: 'Wayne Rooney' }, { id: 2, name_th: 'รูด ฟาน นิสเตลรอย', name_en: 'Ruud van Nistelrooy' }, { id: 3, name_th: 'พอล สโคลส์', name_en: 'Paul Scholes' }];
+    const sr = HL.searchPlayers(plist, 'ROO', new Set([1]), 8);
+    check('ค้นนักเตะ: ไทย/อังกฤษ ไม่สนตัวพิมพ์ · ไม่รวมคนที่อยู่ในหมวดแล้ว · คำว่าง = ไม่มีผล · จำกัดจำนวนแต่บอกยอดรวม', sr.total === 1 && sr.items[0].id === 2 && HL.searchPlayers(plist, 'สโคลส์', new Set(), 8).items[0].id === 3 && HL.searchPlayers(plist, '  ', new Set(), 8).total === 0 && HL.searchPlayers(plist, 'l', new Set(), 1).items.length === 1 && HL.searchPlayers(plist, 'l', new Set(), 1).total === 2);
+    const E = (kind, message) => ({ kind, message });
+    check('ข้อผิดพลาดตอนบันทึก: 409 → ช่องรหัส · 400 รหัส/ชื่อ → ช่องนั้น · 404 → หมวดถูกลบ · 429/500/เครือข่าย → แถบรวม', HL.errorPlace(E('conflict', 'รหัสหมวดนี้ถูกใช้แล้ว')) === 'code' && HL.errorPlace(E('invalid', HL.CODE_MSG)) === 'code' && HL.errorPlace(E('invalid', HL.NAME_MSG)) === 'name' && HL.errorPlace(E('notfound', 'ไม่พบหมวดนี้')) === 'gone' && HL.errorPlace(E('limit', 'x')) === 'banner' && HL.errorPlace(E('server', 'x')) === 'banner' && HL.errorPlace(E('network', 'x')) === 'banner' && HL.errorPlace(E('invalid', 'หมวดที่เสียเหรียญต้องระบุราคา')) === 'banner');
+
+    console.log('[3f] หน้า Heads Up · หมวด — กดปุ่มจริงบน DOM จำลอง (review #105 · #106)');
+    // DOM จำลองขนาดเล็กพอให้ dom.js · ui.js · headsup.js ทำงาน (ไม่พึ่งไลบรารีภายนอก) — ตรวจเส้นทางของปุ่ม ไม่ใช่แค่ข้อความในโค้ด
+    function fakeDom() {
+      class FNode {
+        constructor() { this.childNodes = []; this.parentNode = null; this.listeners = {}; }
+        get firstChild() { return this.childNodes[0] || null; }
+        appendChild(c) { if (c.parentNode) c.parentNode.removeChild(c); c.parentNode = this; this.childNodes.push(c); return c; }
+        removeChild(c) { const i = this.childNodes.indexOf(c); if (i >= 0) this.childNodes.splice(i, 1); c.parentNode = null; return c; }
+        remove() { if (this.parentNode) this.parentNode.removeChild(this); }
+        get textContent() { return this.childNodes.map((c) => c.textContent).join(''); }
+        set textContent(v) { this.childNodes = []; if (v !== '') this.appendChild(new FText(String(v))); }
+        addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); }
+        dispatchEvent(evt) { for (const fn of this.listeners[evt.type] || []) fn(evt); return !evt.defaultPrevented; }
+      }
+      class FText extends FNode { constructor(d) { super(); this.data = d; } get textContent() { return this.data; } }
+      class FEl extends FNode {
+        constructor(tag) { super(); this.tagName = tag.toUpperCase(); this.attrs = new Map(); this.dataset = {}; this.hidden = false; this.disabled = false; this.value = ''; this.open = false; }
+        setAttribute(n, v) { this.attrs.set(n, String(v)); }
+        getAttribute(n) { return this.attrs.has(n) ? this.attrs.get(n) : null; }
+        removeAttribute(n) { this.attrs.delete(n); }
+        get className() { return this.getAttribute('class') || ''; }
+        set className(v) { this.setAttribute('class', v); }
+        get id() { return this.getAttribute('id') || ''; }
+        set id(v) { this.setAttribute('id', v); }
+        focus() {}
+        click() { if (!this.disabled) this.dispatchEvent({ type: 'click', preventDefault() {} }); }
+        showModal() { this.open = true; }
+        close() { if (this.open) { this.open = false; this.dispatchEvent({ type: 'close' }); } }
+        all() { const out = []; const walk = (n) => { for (const c of n.childNodes) if (c instanceof FEl) { out.push(c); walk(c); } }; walk(this); return out; }
+        querySelectorAll(sel) { const tag = sel.toUpperCase(); return this.all().filter((e) => e.tagName === tag); }
+      }
+      const body = new FEl('body');
+      const document = { body, createElement: (t) => new FEl(t), createTextNode: (d) => new FText(d), getElementById: (id) => body.all().find((e) => e.id === id) || null };
+      return { document, Node: FNode, FEl };
+    }
+    async function mountHeadsup({ cats, players, modes, playersReply }) {
+      const D = fakeDom();
+      const calls = [];
+      let releasePlayers = null;
+      const json = (status, body) => ({ ok: status >= 200 && status < 300, status, json: async () => body });
+      const fetchStub = async (url, init) => {
+        calls.push({ url, method: init.method, body: init.body ? JSON.parse(init.body) : undefined });
+        if (url.startsWith('/api/entities')) {
+          if (playersReply === 'fail') return json(500, { error: 'ฐานล่ม' });
+          if (playersReply === 'hold') return new Promise((r) => { releasePlayers = () => r(json(200, { entities: players })); });
+          return json(200, { entities: players });
+        }
+        if (url === '/api/headsup/admin/categories' && init.method === 'GET') return json(200, { categories: JSON.parse(JSON.stringify(cats)) });
+        return json(init.method === 'POST' ? 201 : 204, init.method === 'POST' ? { id: 99 } : undefined);
+      };
+      const sandbox = { window: {}, document: D.document, Node: D.Node, sessionStorage: stubStorage(), Intl, fetch: fetchStub, encodeURIComponent, String, JSON, Error, Promise, Object, Number, Math, Set, Map, Array, RegExp, Date, setTimeout, clearTimeout };
+      sandbox.window = sandbox;
+      vm.createContext(sandbox);
+      for (const f of ['dom.js', 'api.js', 'ui.js', 'headsup.js']) vm.runInContext(files.find((x) => x.name === f).text, sandbox, { filename: f });
+      sandbox.Admin.api.key.set('k-test');
+      sandbox.Admin.summary = { refresh: async () => ({}), modeOff: (k) => Boolean(modes) && modes[k] === false };
+      const notice = D.document.createElement('div');
+      notice.id = 'notice';
+      const root = D.document.createElement('div');
+      D.document.body.appendChild(notice);
+      D.document.body.appendChild(root);
+      sandbox.Admin.pages.headsup.mount(root);
+      const flush = async () => { for (let i = 0; i < 20; i += 1) await new Promise((r) => setImmediate(r)); };
+      await flush();
+      const buttons = () => D.document.body.querySelectorAll('button');
+      const btnBy = (label) => buttons().find((b) => b.getAttribute('aria-label') === label || b.textContent === label);
+      const openDialogs = () => D.document.body.querySelectorAll('dialog').filter((d) => d.open);
+      const writes = () => calls.filter((c) => c.method !== 'GET');
+      return { D, root, calls, writes, flush, btnBy, openDialogs, text: () => D.document.body.textContent, release: async () => { releasePlayers(); await flush(); } };
+    }
+    const huCats = [
+      { id: 1, code: 'manu', nameTh: 'แมนยู', subtitle: 'ปีศาจแดง', isFree: true, priceCoins: null, itemActive: false, isActive: true, sortOrder: 1, kitColor: '#c8333b', trimColor: '#f2f2f2', skinColor: '#f1c7a5', hairColor: '#3a2618', hairStyle: 'short', shirtNo: 10, entityIds: [1, 2] },
+      { id: 2, code: 'lfc', nameTh: 'ลิเวอร์พูล', subtitle: 'หงส์แดง', isFree: false, priceCoins: 50, itemActive: true, isActive: true, sortOrder: 7, kitColor: '#a8141d', trimColor: '#f6d36b', skinColor: '#c98e66', hairColor: '#1d1d1d', hairStyle: 'afro', shirtNo: 11, entityIds: [1, 2, 3] },
+      { id: 3, code: 'thai', nameTh: 'ทีมชาติไทย', subtitle: '', isFree: true, priceCoins: null, itemActive: false, isActive: false, sortOrder: 4, kitColor: '#0033a0', trimColor: '#ffffff', skinColor: '#c98e66', hairColor: '#111111', hairStyle: 'short', shirtNo: 9, entityIds: [3] },
+    ];
+    const huPlayers = [
+      { id: 1, entity_type: 'player', name_th: 'เวย์น รูนีย์', name_en: 'Wayne Rooney', is_active: true },
+      { id: 2, entity_type: 'player', name_th: 'พอล สโคลส์', name_en: 'Paul Scholes', is_active: false },
+      { id: 3, entity_type: 'player', name_th: 'โมฮาเหม็ด ซาลาห์', name_en: 'Mohamed Salah', is_active: true },
+      { id: 4, entity_type: 'player', name_th: 'ลิโอเนล เมสซี่', name_en: 'Lionel Messi', is_active: true },
+    ];
+    const keep = (sent, cat) => ['nameTh', 'subtitle', 'isFree', 'sortOrder', 'kitColor', 'trimColor', 'skinColor', 'hairColor', 'hairStyle', 'shirtNo'].every((k) => sent[k] === (k === 'subtitle' ? cat.subtitle || '' : cat[k])) && (cat.isFree ? !('priceCoins' in sent) : sent.priceCoins === cat.priceCoins);
+
+    const P1 = await mountHeadsup({ cats: huCats, players: huPlayers });
+    check('DOM: หน้าโหลดหมวดและรายชื่อนักเตะ แสดงครบ 3 หมวด · นับคนเปิดใช้ (แมนยู 1 คน · ปิดอยู่ 1)', /แมนยู/.test(P1.text()) && /ลิเวอร์พูล/.test(P1.text()) && /ทีมชาติไทย/.test(P1.text()) && /ปิดอยู่ในคลังคำ 1 คน/.test(P1.text()) && !/โหลดคลังคำไม่ได้/.test(P1.text()));
+    P1.btnBy('ปิดใช้หมวด แมนยู').click();
+    await P1.flush();
+    check('(ง) กด "ปิดใช้" → ขึ้นกล่องยืนยันก่อน ยังไม่ยิง PUT', P1.openDialogs().length === 1 && P1.writes().length === 0 && /ปิดหมวด “แมนยู”\?/.test(P1.openDialogs()[0].textContent));
+    P1.btnBy('ปิดหมวด').click();
+    await P1.flush();
+    const offPut = P1.writes()[0];
+    check('(ก) ยืนยันปิดใช้ → PUT /:id ที่ไม่มี entityIds (รายชื่อเดิมไม่ถูกล้าง) · isActive=false · ค่าอื่นเท่าเดิม', P1.writes().length === 1 && offPut.method === 'PUT' && offPut.url === '/api/headsup/admin/categories/1' && !('entityIds' in offPut.body) && offPut.body.isActive === false && keep(offPut.body, huCats[0]) && P1.openDialogs().length === 0, JSON.stringify(offPut));
+    P1.btnBy('เปิดใช้หมวด ทีมชาติไทย').click();
+    await P1.flush();
+    const onPut = P1.writes()[1];
+    check('(ก) กด "เปิดใช้" → PUT ทันที ไม่มี entityIds · isActive=true · ค่าอื่นเท่าเดิม', onPut && onPut.url === '/api/headsup/admin/categories/3' && !('entityIds' in onPut.body) && onPut.body.isActive === true && keep(onPut.body, huCats[2]), JSON.stringify(onPut));
+    P1.btnBy('ลบหมวด ลิเวอร์พูล').click();
+    await P1.flush();
+    const delText = P1.openDialogs().length === 1 ? P1.openDialogs()[0].textContent : '';
+    check('(ค) กด "ลบ" → ขึ้นกล่องยืนยันก่อน ยังไม่ยิง DELETE · บอกจำนวนรายชื่อ · หมวดต้องซื้อบอกว่าเลิกขาย', P1.writes().length === 2 && /รายชื่อในหมวด \(3 คน\) จะถูกลบ/.test(delText) && /ลบแล้วจะเลิกขาย/.test(delText) && /ตัวนักเตะยังอยู่ในคลังคำ/.test(delText), delText);
+    check('(จ) กล่องลบของหมวดที่เปิดอยู่มีปุ่ม "ปิดใช้แทน"', Boolean(P1.btnBy('ปิดใช้แทน')));
+    P1.btnBy('ปิดใช้แทน').click();
+    await P1.flush();
+    const insteadPut = P1.writes()[2];
+    check('(จ) "ปิดใช้แทน" → PUT ปิดใช้ (ไม่ใช่ DELETE) ไม่มี entityIds · หมวดที่ต้องซื้อคง isFree=false และราคา', insteadPut && insteadPut.method === 'PUT' && insteadPut.url === '/api/headsup/admin/categories/2' && !('entityIds' in insteadPut.body) && insteadPut.body.isActive === false && keep(insteadPut.body, huCats[1]), JSON.stringify(insteadPut));
+    P1.btnBy('ลบหมวด แมนยู').click();
+    await P1.flush();
+    P1.btnBy('ลบถาวร').click();
+    await P1.flush();
+    check('(ค) ยืนยัน "ลบถาวร" → DELETE /:id ครั้งเดียว', P1.writes().filter((c) => c.method === 'DELETE').map((c) => c.url).join() === '/api/headsup/admin/categories/1');
+    P1.btnBy('แก้ไขหมวด ลิเวอร์พูล').click();
+    await P1.flush();
+    P1.btnBy('เอา พอล สโคลส์ ออกจากหมวด').click();
+    P1.btnBy('บันทึก').click();
+    await P1.flush();
+    const editPut = P1.writes()[P1.writes().length - 1];
+    check('แก้ไขตอนโหลดรายชื่อได้ → PUT ส่งรายชื่อใหม่ (เอาออก 1 คน) · ราคา/หน้าตาเดิม', editPut.method === 'PUT' && JSON.stringify(editPut.body.entityIds) === '[1,3]' && keep(editPut.body, huCats[1]), JSON.stringify(editPut));
+
+    const P2 = await mountHeadsup({ cats: huCats, players: huPlayers, playersReply: 'fail', modes: { headsup: false } });
+    check('(ฉ) โหมด Heads Up ปิด (modes.headsup === false) → แถบแจ้งขึ้น', /โหมด Heads Up ปิดอยู่ที่ server/.test(P2.text()));
+    check('โหลดคลังคำไม่ได้ → แถบแจ้ง + ช่องนักเตะบอกว่าโหลดไม่ได้', /โหลดรายชื่อนักเตะจากคลังคำไม่สำเร็จ/.test(P2.text()) && /โหลดคลังคำไม่ได้/.test(P2.text()));
+    P2.btnBy('แก้ไขหมวด ลิเวอร์พูล').click();
+    await P2.flush();
+    const nameInput = P2.openDialogs()[0].all().find((e) => e.tagName === 'INPUT' && e.value === 'ลิเวอร์พูล');
+    nameInput.value = 'หงส์แดงใหม่';
+    P2.btnBy('บันทึก').click();
+    await P2.flush();
+    const failPut = P2.writes()[0];
+    check('(ข) บันทึกตอนโหลดคลังคำไม่ได้ → PUT ไม่มี entityIds (รายชื่อเดิมไม่ถูกล้าง) · ชื่อใหม่ · ราคา/หน้าตาเดิม', failPut && !('entityIds' in failPut.body) && failPut.body.nameTh === 'หงส์แดงใหม่' && keep(Object.assign({}, failPut.body, { nameTh: huCats[1].nameTh }), huCats[1]), JSON.stringify(failPut));
+
+    const P3 = await mountHeadsup({ cats: huCats, players: huPlayers, playersReply: 'hold' });
+    check('#106: ระหว่างรอคลังคำ ไม่บอกว่า "โหลดไม่ได้" — บอกว่ากำลังนับ/กำลังตรวจ', !/โหลดคลังคำไม่ได้|ไม่สำเร็จ/.test(P3.text()) && /กำลังนับคนที่เปิดใช้…/.test(P3.text()) && /กำลังตรวจ…/.test(P3.text()));
+    await P3.release();
+    check('#106: คลังคำโหลดเสร็จ → ตัวเลขจริงแทนข้อความรอ', !/กำลังนับคนที่เปิดใช้…|กำลังตรวจ…/.test(P3.text()) && /ปิดอยู่ในคลังคำ 1 คน/.test(P3.text()));
 
     console.log('[4] เส้น API แอดมินยังป้องกันด้วย ADMIN_KEY — key ผิด/ไม่มี/Bearer ผู้เล่น → ปฏิเสธ (MA-11)');
     const noKey = await request(port, '/api/reports?limit=1');

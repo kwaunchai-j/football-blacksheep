@@ -3,7 +3,7 @@
 //   · ADMIN_KEY อยู่ใน sessionStorage เท่านั้น (api.js) — ห้าม localStorage ห้าม cookie ห้ามใส่ใน URL/hash ห้าม log
 //   · ข้อความจาก server ใส่ด้วย textContent/text node เท่านั้น (dom.js) — ห้าม innerHTML
 //   · ไม่มี inline script/handler และไม่โหลดอะไรข้ามโดเมน (CSP ของหน้านี้บังคับอยู่)
-// หน้าย่อยอยู่ใน dashboard.js · quiz.js · pairs.js · entities.js · reports.js — ไม่มีเมนู Heads Up
+// หน้าย่อยอยู่ใน dashboard.js · quiz.js · pairs.js · entities.js · headsup.js (T-2407) · reports.js
 (function () {
   'use strict';
 
@@ -20,7 +20,7 @@
   const gateMsg = document.getElementById('gateMsg');
   const view = document.getElementById('view');
 
-  const TITLES = { dashboard: 'ภาพรวม', quiz: 'ทายคำถาม', pairs: 'แกะดำ · คู่คำ', entities: 'คลังคำ', reports: 'รายงานผู้เล่น' };
+  const TITLES = { dashboard: 'ภาพรวม', quiz: 'ทายคำถาม', pairs: 'แกะดำ · คู่คำ', entities: 'คลังคำ', headsup: 'Heads Up · หมวด', reports: 'รายงานผู้เล่น' };
 
   /* ---------- สรุปเนื้อหา (ใช้ทั้งตัวเลขในเมนูและหัวหน้ารายการ) ---------- */
   const sumOf = (list, pick) => list.reduce((n, x) => n + (Number(pick(x)) || 0), 0);

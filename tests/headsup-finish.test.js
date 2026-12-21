@@ -1,7 +1,7 @@
-// Heads Up ในโหมด beta — หมวดฟรีเท่านั้น · deckToken · POST /api/headsup/finish (T-2721 🔒 · T-2724 🔒 · design.md §3.17 RM-19 · RM-3 · RM-4 · RM-17 · U-46 · ขอบบน issuedAt + seconds + 3600 · newlyGranted)
+// Heads Up ในโหมด beta — หมวดที่ยังไม่ซื้อแสดงแบบล็อก เล่นไม่ได้ · deckToken · POST /api/headsup/finish (T-2721 🔒 · T-2724 🔒 · design.md §3.17 RM-19 · RM-3 · RM-4 · RM-17 · U-46 · ขอบบน issuedAt + seconds + 3600 · newlyGranted)
 //
 // ต้องมี Postgres จริง (migration ถึง 0003 + seed) · รันทั้ง RELEASE_MODE=full และ beta (run.js รันให้ทั้งสองโหมด):
-//   beta = หมวดที่ต้องซื้อถูกกรองที่ชั้นข้อมูล · /finish แจกกรอบ · full = หมวดที่ต้องซื้อเห็นได้ตามเดิม · /finish ตรวจแล้วคืน granted:false
+//   beta = หมวดที่ต้องซื้ออยู่ในรายการแบบ owned:false ไม่มีราคา · /finish แจกกรอบ · full = เหมือนกันแต่มีราคา · /finish ตรวจแล้วคืน granted:false
 // ข้อมูลทดสอบสร้างเองด้วยรหัสสุ่ม (qa-hf-<สุ่ม>) แล้วล้างตอนจบ — ไม่แตะแถวเดิม
 // เวลาเดินหน้าด้วยการเลื่อน Date.now ของ process นี้ (server รันใน process เดียวกัน) — ไม่ต้องรอจริง
 process.env.RELEASE_MODE = process.env.RELEASE_MODE || 'full';
@@ -101,21 +101,20 @@ async function cleanup() {
     check('guest เรียก /categories ได้ 200 และเห็นหมวดฟรี owned=true ไม่มีราคา', gList.status === 200 && gList.body.categories.find((c) => c.code === freeCode)?.owned === true && gList.body.categories.find((c) => c.code === freeCode)?.priceCoins === null, JSON.stringify(gList.body));
     const paidInList = gList.body.categories.find((c) => c.code === paidCode);
     if (beta) {
-      check('beta: รายการหมวดมีแต่หมวดฟรี — หมวดที่ต้องซื้อไม่อยู่ในรายการเลย', gList.body.categories.length > 0 && gList.body.categories.every((c) => c.isFree === true) && !paidInList, JSON.stringify(gList.body.categories.map((c) => [c.code, c.isFree])));
+      check('beta: หมวดที่ต้องซื้ออยู่ในรายการแบบล็อก (owned=false) และไม่มีราคา', paidInList?.owned === false && paidInList?.priceCoins === null, JSON.stringify(paidInList));
+      const d = await call('POST', '/api/headsup/deck', { categories: [paidCode], count: 10, seconds: 30 }, G.token);
+      check('beta: guest ขอชุดของหมวดที่ล็อก → 403 ไม่มีการ์ด ไม่มี deckToken', d.status === 403 && !d.body.players && !d.body.deckToken, JSON.stringify(d.body));
       await query("INSERT INTO user_items (user_id, item_code, qty) VALUES ($1, $2, 1)", [M.id, `headsup_cat_${paidCode}`]);
       const mList = await call('GET', '/api/headsup/categories', undefined, M.token);
-      check('beta: แม้ผู้เล่นถือสิทธิ์หมวดที่ต้องซื้อไว้แล้ว ก็ไม่อยู่ในรายการ (ซ่อนที่ชั้นข้อมูล)', mList.status === 200 && !mList.body.categories.some((c) => c.code === paidCode));
-      for (const [who, tok] of [['guest', G.token], ['สมาชิกที่ถือสิทธิ์', M.token]]) {
-        const d = await call('POST', '/api/headsup/deck', { categories: [paidCode], count: 10, seconds: 30 }, tok);
-        check(`beta: ${who} ขอชุดของหมวดที่ต้องซื้อ → 404 ไม่มีการ์ด ไม่มี deckToken`, d.status === 404 && !d.body.players && !d.body.deckToken, JSON.stringify(d.body));
-      }
-      const mix = await call('POST', '/api/headsup/deck', { categories: [freeCode, paidCode], seconds: 30 }, G.token);
-      check('beta: ผสมหมวดฟรีกับหมวดที่ต้องซื้อ → 404 ทั้งชุด', mix.status === 404 && !mix.body.players);
+      const own = await call('POST', '/api/headsup/deck', { categories: [paidCode], count: 10, seconds: 30 }, M.token);
+      check('beta: คนที่ถือสิทธิ์อยู่แล้วเห็น owned=true และเล่นได้ · guest คนอื่นยังล็อก', mList.body.categories.find((c) => c.code === paidCode)?.owned === true && own.status === 200 && own.body.players.length > 0, JSON.stringify(own.body));
     } else {
       check('full: หมวดที่ต้องซื้อยังเห็นพร้อมราคา (ไม่เปลี่ยนจากเดิม)', paidInList?.priceCoins === 50 && paidInList?.owned === false, JSON.stringify(paidInList));
       const d = await call('POST', '/api/headsup/deck', { categories: [paidCode], seconds: 30 }, G.token);
       check('full: guest ขอชุดของหมวดที่ยังไม่ปลดล็อค → 403 ตามเดิม', d.status === 403 && !d.body.players);
     }
+    const two = await call('POST', '/api/headsup/deck', { categories: [freeCode, paidCode], seconds: 30 }, G.token);
+    check('ส่งมาเกิน 1 หมวด → 400 ไม่มีการ์ด (เล่นได้ครั้งละหมวดเดียว)', two.status === 400 && !two.body.players && !two.body.deckToken, JSON.stringify(two.body));
     const gDeck = await call('POST', '/api/headsup/deck', { categories: [freeCode], count: 10, seconds: 30 }, G.token);
     check('guest ขอชุดจากหมวดฟรีได้ 200 (ได้ 2 ใบตามที่มี) พร้อม deckToken', gDeck.status === 200 && gDeck.body.players.length === 2 && typeof gDeck.body.deckToken === 'string', JSON.stringify(gDeck.body));
     for (const bad of [{ seconds: 45 }, {}, { seconds: '30' }, { seconds: null }, { seconds: 0 }]) {
@@ -244,7 +243,7 @@ async function cleanup() {
       check(`${method} ${p.replace(/\d+$/, ':id')}: ไม่มีคีย์/คีย์ผิด/Bearer แทนคีย์ → 401`, none.status === 401 && wrong.status === 401 && withBearer.status === 401, `${none.status}/${wrong.status}/${withBearer.status}`);
     }
     const adminList = await call('GET', '/api/headsup/admin/categories', undefined, undefined, ADMIN);
-    check('คีย์ถูก → 200 · แอดมินเห็นหมวดที่ต้องซื้อด้วย (ผู้เล่นไม่เห็นใน beta)', adminList.status === 200 && adminList.body.categories.some((c) => c.code === paidCode && c.isFree === false) && adminList.body.categories.some((c) => c.code === freeCode));
+    check('คีย์ถูก → 200 · แอดมินเห็นหมวดที่ต้องซื้อด้วย (ฝั่งผู้เล่นเห็นแบบล็อก)', adminList.status === 200 && adminList.body.categories.some((c) => c.code === paidCode && c.isFree === false) && adminList.body.categories.some((c) => c.code === freeCode));
     const stillThere = (await query('SELECT count(*)::int c FROM headsup_categories WHERE code = ANY($1::text[])', [[freeCode, paidCode]])).rows[0].c;
     check('เคสไม่มีคีย์ไม่ได้ลบ/แก้อะไร (หมวดทดสอบอยู่ครบ)', stillThere === 2);
 

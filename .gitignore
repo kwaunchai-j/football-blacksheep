@@ -38,6 +38,9 @@ mobile/web-build/
 mobile/expo-env.d.ts
 mobile/ios/
 mobile/android/
+
+# ร่างดีไซน์ของผู้ใช้ (ไฟล์ HTML/JS ที่ bundle แล้ว) — ผู้ใช้ตัดสิน 2026-12-22 ว่าไม่เข้า repo
+mobile/design/futdiva/
 mobile/coverage/
 mobile/.metro-health-check*
 mobile/*.tsbuildinfo

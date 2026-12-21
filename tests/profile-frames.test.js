@@ -176,7 +176,7 @@ const googleClaims = (extra) => ({
 
   // ── 3) ซื้อกรอบ — หักเหรียญกับความเป็นเจ้าของต้องมาคู่กันเสมอ ─────────────
   console.log('\n[3] ซื้อกรอบด้วยเหรียญ');
-  const frame = (await query("select code, price_coins from frames where source='coin' order by price_coins asc limit 1")).rows[0];
+  const frame = (await query("select code, price_coins from frames where source='coin' and is_active order by price_coins asc, code limit 1")).rows[0];
 
   const broke = await api(port, 'POST', '/api/profile/frames/' + frame.code + '/purchase', undefined, token);
   check('เหรียญไม่พอ → 402 และยังไม่ได้กรอบ', broke.status === 402, JSON.stringify(broke.body));
@@ -222,6 +222,13 @@ const googleClaims = (extra) => ({
   // ── 5) แคตตาล็อกสาธารณะต้องไม่หลุดว่าใครเป็นเจ้าของอะไร ──────────────────
   console.log('\n[5] แคตตาล็อกกรอบ');
   // แคตตาล็อกกรอบต้องมี Bearer (MA-11 · T-1303: เปลี่ยนจากสาธารณะ — guest ทุกคนก็มี token) แต่ยังไม่บอกว่าใครเป็นเจ้าของอะไร
+  // กรอบซื้อแบบเรียบ 6 ใบเดิมถูกปิด (0005 · ผู้ใช้ตัดสิน 2026-12-19) — ไม่อยู่ในแคตตาล็อกและซื้อไม่ได้
+  const RETIRED = ['ring_bronze', 'ring_silver', 'ring_forest', 'glow_sunset', 'glow_ocean', 'aura_gold'];
+  const coinCodes = (await api(port, 'GET', '/api/profile/options', undefined, token)).body.frames.filter((f) => f.source === 'coin').map((f) => f.code).sort();
+  check('กรอบซื้อในแคตตาล็อกเหลือ 3 ใบที่มีเอฟเฟกต์', coinCodes.join() === 'aura_storm,trophy_golden_ball,trophy_silver_cup', coinCodes.join());
+  const retired = await Promise.all(RETIRED.map((code) => api(port, 'POST', '/api/profile/frames/' + code + '/purchase', undefined, token)));
+  check('ซื้อกรอบที่ปิดแล้วไม่ได้ (404) ทั้ง 6 ใบ', retired.every((r) => r.status === 404), retired.map((r) => r.status).join());
+
   const catalogAnon = await api(port, 'GET', '/api/frames');
   check('ไม่มี token → /api/frames ได้ 401 (MA-11)', catalogAnon.status === 401, JSON.stringify(catalogAnon.body));
   const catalog = await api(port, 'GET', '/api/frames', undefined, token);

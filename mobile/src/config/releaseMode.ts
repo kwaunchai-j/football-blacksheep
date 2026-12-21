@@ -13,7 +13,7 @@ export const BETA_FEATURES: Features = Object.freeze({
   queueFee: false,
   guestUpgrade: false,
   seasonFrames: false,
-  headsup: true, // RM-19: เปิดใน beta (เฉพาะหมวดฟรี) — T-2106 มีจอจริงแล้ว · #87
+  headsup: true, // RM-19: เปิดใน beta (หมวดที่ต้องซื้อแสดงแบบล็อก) — T-2106 มีจอจริงแล้ว · #87
   betaFrame: true,
   leaderboard: false,
   seasonStats: false,
