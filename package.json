@@ -21,7 +21,8 @@
     "db:migrate": "node server/scripts/db-migrate.js",
     "db:init": "node server/scripts/db-init.js",
     "db:seed": "npm run db:seed --workspace=server",
-    "season:rollover": "node server/scripts/season-rollover.js"
+    "season:rollover": "node server/scripts/season-rollover.js",
+    "reports:purge-context": "node server/scripts/reports-purge-context.js"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

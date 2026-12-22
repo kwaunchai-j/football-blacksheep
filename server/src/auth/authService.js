@@ -6,6 +6,8 @@ const { features } = require('../config/features');
 const logger = require('../shared/logger');
 const { ForbiddenError } = require('../shared/errors');
 const { publicAvatar } = require('../shared/avatar');
+const { verifyAuthToken } = require('./tokens');
+const guestUpgrade = require('./guestUpgrade');
 
 // วิธีเข้าระบบของบัญชี — ไว้ให้ UI แสดง "เข้าสู่ระบบด้วย Apple/Google" เมื่ออีเมลเป็น NULL (design.md MA-14)
 // guest ไม่มีทั้งสองอย่าง → null
@@ -52,10 +54,41 @@ async function grantSignupBonus(user) {
   }
 }
 
+// guestToken ที่แนบมากับ login Google/Apple → แถว guest ที่อัปเกรด/รวมได้ หรือ null (= login ปกติ ไม่ล้ม login — GA-7)
+// ผิดทุกกรณีให้ null เหมือนกันหมด ไม่บอกว่าผิดเพราะอะไร: โหมด beta (RM-5: เมิน) · token ปลอม/หมดอายุ · token_version เก่า (เช่น guest ถูกอัปเกรด/รวมไปแล้ว)
+// · บัญชีถูกปิด/ถูกรวมแล้ว (is_active=false) · เป็น token ของสมาชิก (สมาชิก → สมาชิก ห้าม) · สถานะ account_kind อ่านจากฐาน ไม่ใช่ claim `kind` (MA-4)
+async function resolveGuestForUpgrade(guestToken) {
+  if (!features.guestUpgrade || !guestToken) return null;
+  const user = await resolveUserFromClaims(verifyAuthToken(guestToken));
+  if (!user || user.account_kind !== 'guest') return null;
+  return user;
+}
+
+// มีสมาชิกด้วย identity นี้อยู่แล้ว + มี guest → รวม (GA-6) · ไม่เข้าเงื่อนไขตอนล็อกแถว (null) → login ปกติเป็นสมาชิกคนนั้น
+async function mergeOrPlainLogin(guest, existing) {
+  return (await guestUpgrade.mergeGuestIntoMember(guest, existing)) || existing;
+}
+
 // หา-หรือ-สร้างสมาชิก โดยอ้างด้วย id ของผู้ให้บริการอย่างเดียว (google_id / apple_id) — ห้ามจับคู่ด้วยอีเมล (MA-9)
 // คำขอล็อกอินครั้งแรกสองอันพร้อมกัน: ตัวหลังชน UNIQUE (23505) → หาแถวที่อีกตัวเพิ่งสร้าง แทนที่จะตอบ 500
-async function findOrCreateMember({ find, create }) {
-  const existing = await find();
+// guest (มีเมื่อแนบ guestToken ที่ใช้ได้ใน full): ไม่มีสมาชิกด้วย identity นี้ → อัปเกรดแถว guest เป็นสมาชิก (GA-5 · `upgrade`)
+// · มีแล้ว → รวม guest เข้าสมาชิกนั้น (GA-6) · ทั้งสองทางไม่เข้าเงื่อนไข → ไหลเข้าเส้น login ปกติข้างล่าง
+async function findOrCreateMember({ find, create, upgrade, guest = null }) {
+  let existing = await find();
+  if (guest && existing) return mergeOrPlainLogin(guest, existing);
+  if (guest && !existing) {
+    try {
+      const upgraded = await upgrade(guest);
+      if (upgraded) return upgraded;
+    } catch (err) {
+      // identity นี้ถูกสร้างเป็นสมาชิกไปแล้วระหว่างทาง (ชน UNIQUE) → กลายเป็นกรณีรวมเข้าสมาชิกที่มีอยู่
+      if (err.code !== '23505') throw err;
+      existing = await find();
+      if (!existing) throw err;
+      return mergeOrPlainLogin(guest, existing);
+    }
+    existing = await find(); // upgrade ได้ null (guest ถูกใช้ไปก่อน) — อาจมีสมาชิกที่คำขอคู่ขนานเพิ่งสร้าง
+  }
   if (existing) return existing;
   let user;
   try {
@@ -74,19 +107,24 @@ async function findOrCreateMember({ find, create }) {
 // เข้าสู่ระบบด้วย Google — สมัครสมาชิกอัตโนมัติถ้ายังไม่เคยมีบัญชี (ไม่มีขั้นตอนสมัครแยกต่างหาก)
 // picture จาก Google ถูกทิ้งโดยเจตนา — ระบบไม่อ่าน ไม่เก็บ ไม่แสดงรูปจากบัญชี Google (design.md AV-2 · เคาะ 2026-09-12)
 // email / displayName เป็น null ได้
-async function loginWithGoogle({ googleId, email = null, displayName = null }) {
+// guest = แถวจาก resolveGuestForUpgrade (ไม่ส่ง = login ปกติ)
+async function loginWithGoogle({ googleId, email = null, displayName = null }, guest = null) {
   return findOrCreateMember({
     find: () => userRepository.findByGoogleId(googleId),
     create: () => userRepository.createWithGoogle({ googleId, email, displayName }),
+    upgrade: (g) => guestUpgrade.upgradeGuestToMember(g, { googleId, email, displayName }),
+    guest,
   });
 }
 
 // เข้าสู่ระบบด้วย Apple (design.md MA-8/MA-9) — apple_id = claim `sub` · Google กับ Apple ที่อีเมลเดียวกัน = สองบัญชีแยกกัน
 // email มีแค่ครั้งแรกและอาจเป็น relay · displayName มาจาก fullName ที่แอปส่งมา (มีแค่ครั้งแรกเช่นกัน) ห้ามแสดงที่ไหน (F-2)
-async function loginWithApple({ appleId, email = null, displayName = null }) {
+async function loginWithApple({ appleId, email = null, displayName = null }, guest = null) {
   return findOrCreateMember({
     find: () => userRepository.findByAppleId(appleId),
     create: () => userRepository.createWithApple({ appleId, email, displayName }),
+    upgrade: (g) => guestUpgrade.upgradeGuestToMember(g, { appleId, email, displayName }),
+    guest,
   });
 }
 
@@ -126,4 +164,4 @@ async function resolveUserFromClaims(claims) {
   return user;
 }
 
-module.exports = { loginWithGoogle, loginWithApple, loginAsGuest, guestDeviceHash, resolveUserFromClaims, toPublicUser };
+module.exports = { loginWithGoogle, loginWithApple, loginAsGuest, guestDeviceHash, resolveGuestForUpgrade, resolveUserFromClaims, toPublicUser };

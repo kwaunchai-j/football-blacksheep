@@ -77,6 +77,8 @@ async function earnedFreeToday(userId, client = { query }) {
 
 // ประวัติเหรียญของเจ้าตัว แบ่งหน้าด้วย cursor บน (created_at, id) ไม่ใช่ OFFSET (CH-4)
 // index coin_transactions_user_created_idx รองรับ · cursor = แถวสุดท้ายของหน้าก่อน
+// cursor เก็บเวลาเป็นข้อความระดับไมโครวินาทีที่ฐานให้ (cursor_at) ไม่ใช่ created_at ที่ driver แปลงเป็น Date —
+// Date เก็บแค่มิลลิวินาที ปัดเศษทิ้งแล้วแถวที่อยู่ในมิลลิวินาทีเดียวกับแถวสุดท้ายของหน้าจะตกหล่นไปเงียบ ๆ
 // ไม่คืน reference — มีรูปแบบ user:<id>:frame:<code> / ticket:<token> ที่เปิดเผยโครงภายใน (CH-2) ผู้เรียกต้องไม่ส่งออกไปเอง
 async function listHistory(userId, { limit = 20, cursor = null } = {}) {
   const size = Math.min(Math.max(Number(limit) || 20, 1), 100);
@@ -87,7 +89,8 @@ async function listHistory(userId, { limit = 20, cursor = null } = {}) {
     where += ' AND (created_at, id) < ($3::timestamptz, $4::bigint)';
   }
   const { rows } = await query(
-    `SELECT id, amount, balance_after, reason, created_at
+    `SELECT id, amount, balance_after, reason, created_at,
+            to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at
        FROM coin_transactions
       WHERE ${where}
       ORDER BY created_at DESC, id DESC
@@ -98,7 +101,7 @@ async function listHistory(userId, { limit = 20, cursor = null } = {}) {
   const last = items[items.length - 1];
   return {
     items,
-    nextCursor: rows.length > size && last ? { createdAt: last.created_at, id: String(last.id) } : null,
+    nextCursor: rows.length > size && last ? { createdAt: last.cursor_at, id: String(last.id) } : null,
   };
 }
 

@@ -36,17 +36,24 @@ function publicTransaction(t) {
   return { id: String(t.id), ...historyItem(t) };
 }
 
-// cursor เป็น base64url ของ "<createdAt ISO>|<id>" — ค่าทึบสำหรับ client ส่งกลับมาเฉย ๆ
+// cursor เป็น base64url ของ "<createdAt ISO UTC ไมโครวินาที>|<id>" — ค่าทึบสำหรับ client ส่งกลับมาเฉย ๆ
+// createdAt เป็นข้อความที่ repository ส่งมาตรง ๆ (ไม่ผ่าน Date ซึ่งปัดเหลือมิลลิวินาที)
 function encodeCursor(c) {
-  return c ? Buffer.from(`${new Date(c.createdAt).toISOString()}|${c.id}`, 'utf8').toString('base64url') : null;
+  return c ? Buffer.from(`${c.createdAt}|${c.id}`, 'utf8').toString('base64url') : null;
 }
+const CURSOR_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?Z$/;
+const BIGINT_MAX = 9223372036854775807n;
+// cursor มาจาก client จึงเชื่อไม่ได้ — ค่าที่ Postgres ปฏิเสธ (id เกิน bigint · วันที่ไม่มีจริง · ปีนอกช่วง) ต้องจบเป็น 400
+// ตรงนี้ ไม่ใช่หลุดไปเป็น 500 ตอน cast ในคิวรี
 function decodeCursor(raw) {
   if (raw === undefined || raw === '') return null;
-  const text = Buffer.from(String(raw), 'base64url').toString('utf8');
-  const [createdAt, id] = text.split('|');
-  if (!createdAt || !/^\d+$/.test(id || '') || Number.isNaN(Date.parse(createdAt))) {
-    throw new ValidationError('cursor ไม่ถูกต้อง');
-  }
+  const bad = () => new ValidationError('cursor ไม่ถูกต้อง');
+  if (typeof raw !== 'string') throw bad();
+  const [createdAt, id, ...extra] = Buffer.from(raw, 'base64url').toString('utf8').split('|');
+  if (extra.length > 0 || !CURSOR_TIME.test(createdAt || '') || !/^\d{1,19}$/.test(id || '') || BigInt(id) > BIGINT_MAX) throw bad();
+  const ms = Date.parse(createdAt);
+  // ไปกลับผ่าน Date: วันที่ที่ไม่มีจริง (30 ก.พ.) ถูกปัดเป็นวันอื่น → ตัวอักษรไม่ตรงเดิม · ปีก่อน 1970 ไม่มีแถวแน่นอน
+  if (Number.isNaN(ms) || ms < 0 || new Date(ms).toISOString().slice(0, 19) !== createdAt.slice(0, 19)) throw bad();
   return { createdAt, id };
 }
 

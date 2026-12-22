@@ -14,7 +14,7 @@
 process.env.RELEASE_MODE = process.env.RELEASE_MODE || 'full'; // ชุดนี้ทดสอบเส้นทางเต็ม (design.md RM-12) — ต้องตั้งก่อน require โค้ด server
 const http = require('http');
 const createApp = require('../server/src/app');
-const { env } = require('../server/src/config/env');
+const { env, parseGitCommit } = require('../server/src/config/env');
 
 let passed = 0;
 let failed = 0;
@@ -55,6 +55,17 @@ function request(port, path, headers = {}) {
   }
   check('ไม่มี CORS: ไม่ตอบ access-control-allow-origin แม้ส่ง Origin มา', health.headers['access-control-allow-origin'] === undefined, String(health.headers['access-control-allow-origin']));
   check('ไม่มี Set-Cookie (auth เป็น Bearer — MA-4)', health.headers['set-cookie'] === undefined, String(health.headers['set-cookie']));
+
+  console.log('[health] บอก commit ที่รันอยู่ (deploy.md §14)');
+  let healthBody = null;
+  try { healthBody = JSON.parse(health.body); } catch { /* ตกที่ check ข้างล่าง */ }
+  check('GET /api/health ตอบ status ok และมีฟิลด์ commit', healthBody?.status === 'ok' && Object.prototype.hasOwnProperty.call(healthBody, 'commit'), health.body);
+  check('commit ในผล health ตรงกับ env.gitCommit (ไม่ได้ตั้ง RENDER_GIT_COMMIT = null)', healthBody?.commit === env.gitCommit, `${healthBody?.commit} vs ${env.gitCommit}`);
+  check('health ไม่ส่งข้อมูลอื่นนอกจาก status · uptime · commit', healthBody && Object.keys(healthBody).sort().join(',') === 'commit,status,uptime', health.body);
+  check('parseGitCommit: SHA เต็ม 40 ตัว → 7 ตัวแรก ตัวเล็ก', parseGitCommit('1FD96AEF51CE69EEDFBBBB2369E185F5357870A5') === '1fd96ae');
+  check('parseGitCommit: SHA สั้น 7 ตัว → คงเดิม', parseGitCommit('1fd96ae') === '1fd96ae');
+  check('parseGitCommit: ไม่มีค่า / ว่าง → null', parseGitCommit(undefined) === null && parseGitCommit('') === null);
+  check('parseGitCommit: ค่าที่ไม่ใช่ SHA ไม่ถูกสะท้อนออก → null', ['<script>', 'main', '1fd96a', 'g'.repeat(40), '1'.repeat(41)].every((v) => parseGitCommit(v) === null));
 
   console.log('[เว็บ] ไม่เสิร์ฟหน้าเว็บ/ไฟล์ static');
   for (const p of ['/', '/index.html', '/admin.html', '/assets/index.js']) {

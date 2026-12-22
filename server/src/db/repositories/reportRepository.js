@@ -50,4 +50,34 @@ async function markReviewed(id, note) {
   return rows[0] || null;
 }
 
-module.exports = { insert, list, markReviewed };
+// ล้างข้อความดิบที่ถูกรายงานเมื่อพ้นกำหนดเก็บ (design.md MD-12 · T-1010 · `security.md` #17)
+// ล้างเฉพาะ context_text → NULL **ไม่ลบแถว** — จำนวนรายงาน/ผู้รายงานไม่ซ้ำ (MD-8) และ reviewed_at/reviewed_note ต้องยังอยู่
+// นับจาก created_at = วันที่รายงาน (ผู้ใช้ตอบ Q-28 ข) · reviewed_at ไม่มีผลกับเกณฑ์ · พอดีเกณฑ์ (<=) ถูกล้าง
+// `now` ใส่เพื่อเทสต์ขอบเกณฑ์เท่านั้น (สคริปต์ไม่ส่งมา = ใช้เวลาของฐาน)
+// dryRun: นับอย่างเดียว ไม่เขียนอะไร · คืน { cutoff, rows } (ไม่คืนข้อความ — ห้ามหลุดไปอยู่ใน log)
+async function purgeContext({ retentionDays, dryRun = false, now = null }) {
+  const params = [retentionDays, now];
+  const cutoffSql = 'COALESCE($2::timestamptz, now()) - make_interval(days => $1::int)';
+  if (dryRun) {
+    const { rows } = await query(
+      `SELECT ${cutoffSql} AS cutoff,
+              (SELECT count(*)::int FROM player_reports
+                WHERE created_at <= ${cutoffSql} AND context_text IS NOT NULL) AS rows`,
+      params
+    );
+    return { cutoff: rows[0].cutoff, rows: rows[0].rows };
+  }
+  // คำสั่งเดียว (อะตอมมิก) — เกณฑ์เดียวกันกับ dry-run ทุกตัวอักษร
+  const { rows } = await query(
+    `WITH cut AS (SELECT ${cutoffSql} AS cutoff),
+          purged AS (
+            UPDATE player_reports SET context_text = NULL
+             WHERE created_at <= (SELECT cutoff FROM cut) AND context_text IS NOT NULL
+            RETURNING 1)
+     SELECT (SELECT cutoff FROM cut) AS cutoff, (SELECT count(*)::int FROM purged) AS rows`,
+    params
+  );
+  return { cutoff: rows[0].cutoff, rows: rows[0].rows };
+}
+
+module.exports = { insert, list, markReviewed, purgeContext };

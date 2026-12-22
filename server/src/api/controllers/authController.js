@@ -10,15 +10,16 @@ const { parseGoogleLogin, parseAppleLogin, parseGuestLogin } = require('../valid
 const userRepository = require('../../db/repositories/userRepository');
 
 // ทุกเส้น login คืน { token, user } (design.md MA-4) — client เก็บ token แล้วส่ง Authorization: Bearer ทุกคำขอ
-// ไม่มี Set-Cookie อีกต่อไป · ฟิลด์ guestToken ที่ client อาจแนบมา **ยังไม่ถูกอ่าน** (การอัปเกรด/รวมบัญชี guest = T-1403)
+// ไม่มี Set-Cookie อีกต่อไป · guestToken ที่ client แนบมา: ใน full อัปเกรด/รวม guest เข้าบัญชี (GA-5 · GA-6 · T-1403/T-1404) · ใน beta ถูกเมิน (RM-5)
+// ตรวจ guestToken **หลัง** ยืนยัน token ของ Google/Apple สำเร็จเท่านั้น — คำขอที่ปลอมไม่ทำให้ฐานถูกอ่านเพิ่ม
 function loginResponse(user) {
   return { token: signAuthToken(user), user: authService.toPublicUser(user) };
 }
 
 const googleLogin = asyncHandler(async (req, res) => {
-  const { idToken } = parseGoogleLogin(req.body);
+  const { idToken, guestToken } = parseGoogleLogin(req.body);
   const claims = await verifyGoogleCredential(idToken);
-  const user = await authService.loginWithGoogle(claims);
+  const user = await authService.loginWithGoogle(claims, await authService.resolveGuestForUpgrade(guestToken));
   res.json(loginResponse(user));
 }, 'เข้าสู่ระบบด้วย Google ไม่สำเร็จ');
 
@@ -45,13 +46,14 @@ const appleNonce = asyncHandler(async (req, res) => {
 const NONCE_REJECTED = 'เริ่มเข้าสู่ระบบใหม่อีกครั้ง';
 
 const appleLogin = asyncHandler(async (req, res) => {
-  const { identityToken, rawNonce, fullName } = parseAppleLogin(req.body);
+  const { identityToken, rawNonce, fullName, guestToken } = parseAppleLogin(req.body);
   // ลำดับตาม MA-8 ข้อ 3: (ก)(ข)(ค) รูป · mac · exp ของ nonce ก่อน → (ง) ตรวจ JWT ของ Apple → (จ) บันทึกว่าใช้แล้วแบบอะตอมมิก
   // (ก)–(ง) ไม่ผ่านไม่บันทึก (แอปลองซ้ำได้ภายใน TTL) · ทุกกรณี 401 ข้อความกลางเดียวกัน · เต็มเพดานที่เก็บ = 503 (markUsed โยนเอง)
   if (!checkAppleNonce(rawNonce)) throw new UnauthorizedError(NONCE_REJECTED);
   const claims = await verifyAppleIdentityToken({ identityToken, rawNonce });
   if (!markAppleNonceUsed(rawNonce)) throw new UnauthorizedError(NONCE_REJECTED);
-  const user = await authService.loginWithApple({ appleId: claims.appleId, email: claims.email, displayName: fullName });
+  const guest = await authService.resolveGuestForUpgrade(guestToken);
+  const user = await authService.loginWithApple({ appleId: claims.appleId, email: claims.email, displayName: fullName }, guest);
   res.json(loginResponse(user));
 }, 'เข้าสู่ระบบด้วย Apple ไม่สำเร็จ');
 

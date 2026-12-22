@@ -408,7 +408,9 @@ function newKey(kid) {
   section('validator ของ /api/auth/google · /api/auth/apple');
   check('Google: ต้องส่ง idToken', (await rejects(async () => parseGoogleLogin({}))).statusCode === 400);
   check('Google: field เก่าของเว็บ "credential" ไม่ถูกรับแล้ว', (await rejects(async () => parseGoogleLogin({ credential: 'x' }))).statusCode === 400);
-  check('Google: idToken → คืนค่าที่ trim แล้ว · guestToken ไม่ถูกอ่าน (T-1403)', JSON.stringify(parseGoogleLogin({ idToken: ' abc ', guestToken: 'g' })) === JSON.stringify({ idToken: 'abc' }));
+  check('Google: idToken → คืนค่าที่ trim แล้ว · guestToken ผ่านมาเป็นสตริง (trim) ให้ authService ตัดสิน (T-1403)', JSON.stringify(parseGoogleLogin({ idToken: ' abc ', guestToken: ' g ' })) === JSON.stringify({ idToken: 'abc', guestToken: 'g' }));
+  check('Google/Apple: guestToken ที่ไม่ใช่สตริง/ว่าง/ยาวเกิน → null ไม่ throw (GA-7: ไม่ล้ม login)',
+    [undefined, null, 5, {}, [], '  ', 'a'.repeat(8193)].every((v) => parseGoogleLogin({ idToken: 'abc', guestToken: v }).guestToken === null && parseAppleLogin({ identityToken: 't', rawNonce: 'n', guestToken: v }).guestToken === null));
   check('Apple: ต้องมีทั้ง identityToken และ rawNonce', (await rejects(async () => parseAppleLogin({ identityToken: 't' }))).statusCode === 400 && (await rejects(async () => parseAppleLogin({ rawNonce: 'n' }))).statusCode === 400);
   check('Apple: rawNonce ไม่ถูก trim (ใช้ hash แบบไบต์ต่อไบต์)', parseAppleLogin({ identityToken: 't', rawNonce: ' n ' }).rawNonce === ' n ');
   check('Apple: fullName เป็นสตริง/อ็อบเจ็กต์ก็ได้', parseFullName('สมชาย ใจดี') === 'สมชาย ใจดี' && parseFullName({ givenName: 'สมชาย', familyName: 'ใจดี' }) === 'สมชาย ใจดี');

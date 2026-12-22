@@ -202,17 +202,18 @@
 
 ## 9. Environments · Runbook · Deploy History
 
-**Environments**: ยังไม่มี — ไม่มีอะไรถูกสร้าง · เติมหลังผู้ใช้เลือกโฮสต์ (ชื่อ env: `production` ตาม build profile ของแอป — MA-3)
+**Environments**: ยังไม่มี environment production จริง · **อัปเดต 2026-12-22**: มีสภาพแวดล้อม POC บน Render แผนฟรี (web `futdiva-server` + ฐาน `futdiva-db` · Singapore) ที่ผู้ใช้กด Blueprint เอง — ดู §13 และ §14.7 · เติมสภาพแวดล้อม production จริงหลังผู้ใช้เลือกโฮสต์ตอนเปิด beta (ชื่อ env: `production` ตาม build profile ของแอป — MA-3)
 
 **ชื่อ environment key ที่ production ต้องกำหนด (ชื่ออย่างเดียว ไม่มีค่า — อ่านจาก `server/src/config/env.js`)**: `NODE_ENV` · `PORT` · `DATABASE_URL` · `ADMIN_KEY` · `PUBLIC_URL` · `TRUST_PROXY` · `RELEASE_MODE` (`beta` ตรงตัวสำหรับ POC/beta) · `GAME_MODE_WHOAMI` (ไม่ตั้งในช่วง beta) · `MATCH_MODE` (ห้าม `whoami` ขณะโหมดปิด) · `JWT_SECRET` · `JWT_TTL_SECONDS` · `GOOGLE_CLIENT_IDS` · `APPLE_BUNDLE_ID` · `APPLE_NONCE_SECRET` (T-1312 — ขึ้นแล้ว) · `ADMOB_REWARDED_AD_UNIT_IDS` (T-1603 — ยังไม่มีในโค้ด) · `ADS_REWARDED_ENABLED` · `AD_REWARD_COOLDOWN_SECONDS` · `AD_REWARD_TICKET_TTL_SECONDS` · `COIN_SIGNUP_BONUS` · `COIN_AD_REWARD` · `COIN_DAILY_FREE_CAP` · `SEASON_LENGTH_DAYS` · `PG_DUMP_PATH` (เฉพาะเครื่องที่รัน migration) · `AD_MOCK_REWARDED` ต้องตั้ง `false` ชัดเจนบน production (เช็กลิสต์ §7.1) · คีย์ AdMob SSV / Apple / Google Play ที่เฟส 16–18 จะเพิ่ม — เติมตอนเฟสนั้นเสร็จ
 
-**Runbook / Rollback**: ยังไม่เขียน — ต้องรอเลือกโฮสต์ (ขั้นตอน deploy, migrate, health check, rollback ผูกกับโฮสต์) · กติกา rollback ที่ผู้ใช้ตัดสินแล้ว (UQ-20 · MR-12): ถอยโค้ด = ต้องถอยฐานด้วย — กู้จาก `pg_dump` ที่ทำก่อน migrate แล้ว deploy รุ่นเก่า หรือ roll forward · ห้ามลบแถว `schema_migrations` ด้วยมือ (ดู §7.2) · เช็กลิสต์ก่อน/หลัง deploy อยู่ที่ §7
+**Runbook / Rollback**: **อัปเดต 2026-12-22**: ขั้นตอนปล่อยเป็นเวอร์ชัน + rollback ของ POC บน Render อยู่ที่ **§14** (กติกา UQ-20 ด้านล่างยังใช้ — §14.4 ยืนยันกับโค้ด runner จริงแล้ว) · ส่วนสำหรับ production จริง: ยังไม่เขียน — ต้องรอเลือกโฮสต์ (ขั้นตอน deploy, migrate, health check, rollback ผูกกับโฮสต์) · กติกา rollback ที่ผู้ใช้ตัดสินแล้ว (UQ-20 · MR-12): ถอยโค้ด = ต้องถอยฐานด้วย — กู้จาก `pg_dump` ที่ทำก่อน migrate แล้ว deploy รุ่นเก่า หรือ roll forward · ห้ามลบแถว `schema_migrations` ด้วยมือ (ดู §7.2) · เช็กลิสต์ก่อน/หลัง deploy อยู่ที่ §7
 
-**Deploy History**: ไม่มี — ยังไม่เคย deploy
+**Deploy History**: **อัปเดต 2026-12-22**: มี deploy จริงแล้ว 1 ครั้ง (server POC บน Render free · `v0.1.0` ตามข้อเสนอ §14.1 · commit `1fd96ae`) — แถวสุดท้ายของตารางนี้ และตารางเวอร์ชันใน §14.7 · แถวก่อนหน้านั้นยังเป็นเพียงการเตรียม
 
 | วันที่ (ตามคำสั่งของ session — ผู้ใช้ยังไม่ได้ยืนยัน) | ขั้น | สถานะ | หลักฐาน |
 |---|---|---|---|
 | 2026-12-12 | **เตรียม** T-2602 (build dev client ลงเครื่อง) + เขียนรายการตรวจ T-2603 — §11 · §12 · เพิ่มแถว `RELEASE_MODE` / `GAME_MODE_WHOAMI` / `MATCH_MODE` ใน §7.1 | **เตรียมแล้ว · ยังไม่ได้ build · ยังไม่ได้ deploy** · ไม่มี migration · ไม่มีการล็อกอิน/ส่งอะไรออกนอกเครื่อง | `npx expo config --type public` ผ่าน · `npx expo-doctor` 19/20 (ดู §11.4) |
+| 2026-12-22 | **deploy server POC** เวอร์ชัน `v0.1.0` (ชื่อตามข้อเสนอ §14.1) · commit `1fd96ae` "Add Render free-plan blueprint for POC" บน `main` · Render แผนฟรี · Singapore · Manual Deploy (`autoDeployTrigger: "off"`) | **deploy แล้วโดยผู้ใช้** · ผลตามที่ผู้ใช้รายงาน: เปิด `/admin` ได้ · seed คลังคำแล้ว · **git tag `v0.1.0` ยังไม่ได้สร้าง** จนกว่าผู้ใช้จะรันคำสั่งใน §14.1 · migration 0001–0005 รันบนฐานว่าง (ไม่ต้องสำรอง) · **`devops` ไม่ได้ตรวจ URL จริงเอง** (ไม่ได้เรียก `/api/health` หรือ `/admin` — ผลทั้งหมดมาจากผู้ใช้) | คำสั่งผู้ใช้ 2026-12-22 · รายละเอียดการตั้ง §13 |
 
 **Unverified Behaviour**: เมื่อถึงรอบ deploy จริง `devops` ต้องเอารายการจาก `review.md` `## Unverified Behaviour` ใส่ต่อหน้าผู้ใช้และขอการรับทราบก่อน (ตามสัญญา devops)
 
@@ -370,7 +371,7 @@ GOOGLE_IOS_CLIENT_ID=<ถ้ามี>
 
 ## 13. T-2302 (ช่วง POC) — Render แผนฟรี
 
-> **สถานะ: เตรียมแล้ว · ยังไม่ได้ deploy** · ไม่มีบัญชี/ล็อกอิน/การกดใด ๆ บน Render หรือ GitHub โดย agent · เขียนโดย `devops` · วันที่ 2026-12-22 ตามที่ผู้ใช้ระบุในคำสั่ง
+> **สถานะ (อัปเดต 2026-12-22): ผู้ใช้ deploy แล้ว** (ผลตามที่ผู้ใช้รายงาน — ดู §14.7) · ข้อความ "ยังไม่ได้ deploy" ในส่วนที่เหลือของ §13 คือสถานะตอนเขียน ณ ตอนเตรียม · ไม่มีบัญชี/ล็อกอิน/การกดใด ๆ บน Render หรือ GitHub โดย agent · เขียนโดย `devops` · วันที่ 2026-12-22 ตามที่ผู้ใช้ระบุในคำสั่ง
 > ส่วนนี้เพิ่มต่อท้าย ไม่แก้ §1–§12 · สำหรับช่วง POC ส่วนนี้ใช้แทนการเลือกโฮสต์ของ §5–§6 (ตัวเลือก A = Render) · เช็กลิสต์ §7 ยังใช้ตอนเปิด open beta / production จริง
 
 ### 13.1 การตัดสินของผู้ใช้ (2026-12-22)
@@ -449,7 +450,7 @@ Dashboard → `futdiva-server` → **Environment** → แถว `ADMIN_KEY` →
 
 ### 13.8 วิธีถอย / ลบ
 
-- **ถอยโค้ด**: Dashboard → `futdiva-server` → **Events/Deploys** → Rollback เป็น deploy ก่อนหน้า (ถ้าไม่มีปุ่ม ให้ Manual Deploy commit เก่า) · **ฐานไม่ถอยตาม** (กติกา UQ-20 §9) — migration ที่รันแล้วอยู่ต่อ · ช่วง POC ฐานทิ้งได้: ลบฐานแล้วสร้างใหม่ได้ (ฟรี 1 ฐานต่อ workspace จึงต้องลบตัวเก่าก่อน)
+- **ถอยโค้ด** (**รายละเอียดที่ตรวจกับเอกสาร Render และโค้ด runner แล้วอยู่ที่ §14.3–§14.4**): Dashboard → `futdiva-server` → **Events/Deploys** → Rollback เป็น deploy ก่อนหน้า (ถ้าไม่มีปุ่ม ให้ Manual Deploy commit เก่า) · **ฐานไม่ถอยตาม** (กติกา UQ-20 §9) — migration ที่รันแล้วอยู่ต่อ · ช่วง POC ฐานทิ้งได้: ลบฐานแล้วสร้างใหม่ได้ (ฟรี 1 ฐานต่อ workspace จึงต้องลบตัวเก่าก่อน)
 - **ลบทั้งหมด**: ลบ web service `futdiva-server` และ database `futdiva-db` ที่หน้า **Settings** ของแต่ละตัว (ข้อมูลหายถาวร · แผนฟรีไม่มี backup) · ผลของการลบ Blueprint ต่อทรัพยากรที่สร้างไปแล้ว **ไม่ได้ตรวจ** — ลบรายตัวเพื่อความแน่ใจ
 - **ปิดชั่วคราว**: Suspend service ที่หน้า Settings (คาดว่าฐานยังนับอายุ 30 วัน — ไม่ได้ตรวจ)
 - **หมุนกุญแจ**: เปลี่ยน `ADMIN_KEY` ที่หน้า Environment · เปลี่ยน `JWT_SECRET` = เตะผู้เล่นทุกคนออก · เปลี่ยน `APPLE_NONCE_SECRET` ดู §7.5
@@ -468,9 +469,204 @@ Dashboard → `futdiva-server` → **Environment** → แถว `ADMIN_KEY` →
 
 ### 13.10 Environments · Deploy History (ส่วน POC Render)
 
-**Environments**: ยังไม่มี — ยังไม่ได้ Apply Blueprint · ชื่อที่จะเกิด: web `futdiva-server` · database `futdiva-db` (Singapore · Free)
-**Deploy History**: ไม่มี — **ยังไม่เคย deploy** (เติมหลังผู้ใช้ Apply จริง + ตรวจ `/api/health` และ `/admin` บน URL จริง)
+**Environments** (อัปเดต 2026-12-22: ผู้ใช้ Apply Blueprint แล้ว — ผลตามที่ผู้ใช้รายงาน · ข้อความเดิมด้านล่างคือตอนเตรียม): ชื่อที่จะเกิด/เกิดแล้ว: web `futdiva-server` · database `futdiva-db` (Singapore · Free)
+**Deploy History**: ข้อความเดิม "ยังไม่เคย deploy" ถูกแทนที่แล้ว — ผู้ใช้ deploy ครั้งแรกวันที่ 2026-12-22 (ดูแถวใหม่ใน §9 และ §14.7) · การตรวจ `/api/health` และ `/admin` บน URL จริงโดย `devops` **ยังไม่ได้ทำ**
 
 | วันที่ | ขั้น | สถานะ | หลักฐาน |
 |---|---|---|---|
 | 2026-12-22 | **เตรียม** `render.yaml` + ลองบูตจากฐานว่างบนเครื่อง | **เตรียมแล้ว · ยังไม่ได้ deploy** · ไม่ได้ล็อกอิน/สร้างอะไรบน Render หรือ GitHub | ผลลองใน 13.2 |
+
+---
+
+## 14. การปล่อยเป็นเวอร์ชันและการถอยกลับ (rollback)
+
+> เขียนโดย `devops` · วันที่ 2026-12-22 ตามที่ผู้ใช้ระบุ · เหตุ: ผู้ใช้สั่งว่า "ต่อจากนี้จะอัปเดตเป็นแต่ละ version เผื่อพังจะได้ rollback กลับได้"
+> **สถานะ: เป็นเอกสาร/ข้อเสนอ — ยังไม่ได้สร้าง git tag ใด ๆ · ยังไม่ได้ลองกด Rollback บน Render จริง** · agent ไม่ได้ล็อกอิน Render/GitHub ไม่ได้ deploy ไม่ได้แก้โค้ด
+> ส่วนนี้เพิ่มต่อท้าย ไม่แก้ §1–§13 (ยกเว้นแถว/บรรทัดชี้มาที่นี่ใน §9 และ §13)
+
+### 14.0 อ่านข้อนี้ข้อเดียวก็พอ ถ้าไม่มีเวลา
+
+1. **โค้ดถอยกลับได้ แต่ฐานข้อมูลไม่ถอยตาม** — migration เดินหน้าอย่างเดียว ไม่มีคำสั่งถอย
+2. ถ้าเวอร์ชันที่ปล่อย **ไม่มี migration ใหม่** → ถอยกลับได้ง่าย (ปุ่ม Rollback หรือ Deploy commit เก่า) ฐานเหมือนเดิมอยู่แล้ว
+3. ถ้าเวอร์ชันที่ปล่อย **มี migration ใหม่** → ถอยกลับไปเวอร์ชันก่อนหน้า **จะล้ม** (ตรวจจากโค้ด runner จริง §14.4: โค้ดเก่าเจอ migration ที่ไม่มีไฟล์ แล้วปฏิเสธไม่ start) — ตัวที่ live อยู่ไม่ล้มตาม แต่ถอยไม่ได้ ต้องไปข้างหน้า (แก้แล้วปล่อยเวอร์ชันใหม่) หรือกู้ฐานจากไฟล์สำรอง
+4. **แผนฟรีไม่มี backup อัตโนมัติ** → ก่อนปล่อยเวอร์ชันที่มี migration ต้อง `pg_dump` เองเสมอ (§14.5) ไม่มีไฟล์สำรอง = ไม่ปล่อย
+5. ชื่อเวอร์ชัน (`v0.1.0` ...) เป็น **ข้อเสนอ** คุณเปลี่ยนได้ (§14.1)
+
+### 14.1 ชื่อเวอร์ชัน (ข้อเสนอ — ผู้ใช้เปลี่ยนได้)
+
+**รูปแบบ**: git tag `vMAJOR.MINOR.PATCH` ติดบน commit ที่ deploy ขึ้น Render (เช่น `v0.1.0`) · ช่วง POC ใช้เลขนำหน้าเป็น `0` (`v0.x.y`) แปลว่า "ยังทดลอง"
+
+| เปลี่ยนเลขไหน | เมื่อไร | ตัวอย่าง |
+|---|---|---|
+| **PATCH** (`v0.1.0` → `v0.1.1`) | แก้บั๊ก/ปรับข้อความ **ไม่มี migration ใหม่ และไม่เปลี่ยนสัญญา API ที่แอปใช้** | แก้ข้อความ error · แก้คำนวณผิด |
+| **MINOR** (`v0.1.1` → `v0.2.0`) | ฟีเจอร์ใหม่ **หรือมีไฟล์ migration ใหม่ (ไม่ว่าเล็กแค่ไหน)** | เพิ่มกรอบใหม่ (เพิ่ม migration) · เพิ่ม endpoint |
+| **MAJOR** (`v0.x` → `v1.0.0`) | ตอนเปิดใช้จริงครั้งแรก (open beta / production) หรือเปลี่ยนอะไรที่ **แอปรุ่นเก่าใช้ต่อไม่ได้** | ย้ายขึ้น production · ลบ endpoint เก่า |
+
+เหตุผลที่ผูก "มี migration" ไว้กับ MINOR: เลข MINOR ขึ้น = สัญญาณว่า **ถอยกลับข้ามเวอร์ชันนี้ไม่ได้ง่าย** (§14.4) ต้องสำรองฐานก่อน
+
+**กติกาเสริม**: tag ที่ push ขึ้น GitHub แล้ว **ห้ามย้าย/ลบ** — ถ้า deploy เวอร์ชันนั้นล้ม ให้บันทึกว่า "ล้ม" ใน §14.7 แล้วขึ้นเลขถัดไป (เช่น `v0.2.1`) · Render ใช้ **commit SHA** ในการเลือกว่าจะ deploy อะไร (เอกสาร Render ไม่ได้บอกว่ารับชื่อ tag) — tag คือชื่อที่คนอ่านง่ายของ SHA นั้น จึงต้องจดคู่กันใน §14.7
+
+**tag แรก (ผู้ใช้รันเอง ที่ `C:\football-blacksheep` — agent ไม่รัน git)** — ติดบน commit ที่ deploy อยู่ตอนนี้ (`1fd96ae` = `1fd96aef51ce69eedfbbbb2369e185f5357870a5`):
+
+```powershell
+git tag -a v0.1.0 1fd96ae -m "POC: server บน Render free-plan (deploy ครั้งแรก 2026-12-22)"
+git push origin v0.1.0
+git rev-list -n 1 v0.1.0
+```
+
+บรรทัดสุดท้ายต้องพิมพ์ `1fd96aef51ce69eedfbbbb2369e185f5357870a5` — ถ้าไม่ตรง หยุดแล้วแจ้งทีม (ยังไม่ push ก็ลบ tag ได้ด้วย `git tag -d v0.1.0`)
+
+**เวอร์ชันแอปมือถือเป็นคนละเลขกับ server — ต้องแยกกัน**
+- แอป: `version: '1.0.0'` ที่ `mobile/app.config.ts:164` (เลขที่ผู้ใช้เห็นในสโตร์) · เลข build ของสโตร์ EAS จัดการให้ (`mobile/eas.json`: `appVersionSource: "remote"`) · **ตอนนี้ไม่มี server เลขไหนผูกกับเลขนี้** และไม่ควรผูก
+- เหตุผล: (1) server ปล่อยได้ทันทีเมื่อกด deploy แต่แอปต้องผ่านรีวิวสโตร์ และผู้ใช้ **อัปเดตไม่พร้อมกัน** (2) แอปรุ่นเดียวต้องคุยกับ server หลายรุ่นได้ และ server รุ่นเดียวต้องคุยกับแอปหลายรุ่นได้ (3) ถ้าใช้เลขเดียวกัน ทุกครั้งที่แก้ server เล็ก ๆ จะดูเหมือนต้องส่งแอปใหม่
+- ถ้าวันหนึ่งต้องบอกว่า "server รุ่นนี้ใช้กับแอปรุ่นไหนได้" ให้จดเป็นตารางความเข้ากันได้ (server `v0.x.y` ↔ แอป `≥ a.b.c`) ใน §14.7 ไม่ใช่รวมเป็นเลขเดียว · ตอนนี้ยังไม่มีแอปที่ปล่อยจริง จึงยังไม่มีอะไรให้จด
+
+### 14.2 ขั้นตอนปล่อยเวอร์ชันใหม่ของ server (ผู้ใช้ทำเอง ทีละข้อ)
+
+> ทำตอนไม่มีคนเล่น: deploy/รีสตาร์ตทำให้ **ห้องเกมที่อยู่ในหน่วยความจำหายหมด** (§13.3)
+
+1. **ตรวจว่าผ่าน**: QA ผ่านแล้วและเทสต์/lint ผ่าน (ตามรอบงานปกติ) · ก่อน deploy ครั้งแรกที่ `devops` เป็นคนดูแล ต้องเอารายการ `## Unverified Behaviour` ของ `review.md` มาแจ้งคุณและขอการรับทราบ (**ยังไม่ได้ทำ** ในรอบ `v0.1.0` — ค้างไว้ตาม §13.9)
+2. **commit แล้ว push ขึ้น `main`** (คุณรัน git เอง)
+3. **เช็กว่ามี migration ใหม่ไหม** — เทียบกับ tag ล่าสุดที่ปล่อยไปแล้ว (ตัวอย่างหลัง `v0.1.0` มีแล้ว):
+   ```powershell
+   git diff --name-only v0.1.0 HEAD -- server/src/db/migrations
+   ```
+   ไม่มีบรรทัดออกมา = ไม่มี migration ใหม่ → ข้ามข้อ 4 (เลขเพิ่มแค่ PATCH) · มีไฟล์ `.sql` ใหม่ → ทำข้อ 4 และเพิ่มเลข MINOR
+4. **ถ้ามี migration ใหม่ — สำรองฐานก่อน** ตาม §14.5 (เปิดให้ IP ของคุณ → `pg_dump` → ตรวจไฟล์ → ปิด IP) · **ไม่มีไฟล์สำรองที่ตรวจแล้ว = หยุด ไม่ deploy**
+5. **ตั้ง tag แล้ว push** (ตัวอย่าง): `git tag -a v0.2.0 -m "สรุปสั้น ๆ ว่ามีอะไรใหม่"` แล้ว `git push origin v0.2.0` · จด SHA เต็ม: `git rev-list -n 1 v0.2.0`
+6. **Render** → `futdiva-server` → **Manual Deploy** → **Deploy a specific commit** → เลือก commit จากรายการ หรือวาง SHA จากข้อ 5 → **Deploy Commit** (เอกสาร Render: วิธีนี้ปิด auto-deploy ให้ — เราปิดอยู่แล้ว)
+7. **ดู Logs** ของ service: ต้องไม่มีบรรทัด error และไม่ขึ้นข้อความ `ปฏิเสธทั้งชุด` · ต้องเห็นการรัน migration (ฐานที่มีข้อมูลแล้วจะขึ้น `สถานะฐาน: tracked` และไฟล์ค้างที่รัน หรือ `ไม่มีไฟล์ค้าง`) แล้วขึ้น `NODE_ENV=production` และ `กำลังทำงาน` · แล้วเปิด `https://<URL ของ service>/api/health` ต้องได้ `{"status":"ok",...,"commit":"<7 ตัวแรกของ commit ที่เลือก deploy>"}` (เวอร์ชันหลัง `v0.1.0`) และ `/admin` เปิดได้ (เปิดครั้งแรกหลังเงียบ 15 นาทีรอราว 1 นาที)
+8. **บันทึกแถวใน §14.7** (เวอร์ชัน · commit · วันที่ที่คุณบอก · ผล · มี migration/ไฟล์สำรองหรือไม่) — บอก `devops` ให้เขียนก็ได้
+9. **ถ้าล้ม** → §14.3 (ถอย) และ §14.4 (ทำไมบางครั้งถอยไม่ได้)
+
+> **เช็กว่ากำลังรันเวอร์ชันไหน** (แก้ 2026-12-22 · มีผลตั้งแต่เวอร์ชันถัดจาก `v0.1.0`): `GET /api/health` ส่ง `commit` = 7 ตัวแรกของ commit ที่ deploy อยู่ (มาจาก `RENDER_GIT_COMMIT` ที่ Render ใส่ให้เอง · รันบนเครื่อง = `null`) → เทียบกับคอลัมน์ commit ในตาราง §14.7 · `v0.1.0` (`1fd96ae`) ยังไม่มีฟิลด์นี้ — ดูจากหน้า **Deploys** ของ Render · ไม่ส่งชื่อ tag (Render ไม่รู้ tag) · โค้ด `server/src/api/routes/index.js` + `server/src/config/env.js#parseGitCommit` · เทสต์ `tests/security-headers.test.js` [health] · ยังไม่ผ่าน QA
+
+### 14.3 ถอยกลับ (rollback) บน Render — ข้อเท็จจริงที่ยืนยันแล้ว (อ่านเอกสาร Render ด้วย curl วันที่ 2026-12-22)
+
+แหล่ง: [render.com/docs/rollbacks](https://render.com/docs/rollbacks) · [render.com/docs/free](https://render.com/docs/free) · [render.com/docs/deploys](https://render.com/docs/deploys) · [render.com/docs/infrastructure-as-code](https://render.com/docs/infrastructure-as-code) · [render.com/docs/blueprint-spec](https://render.com/docs/blueprint-spec) · [render.com/docs/postgresql-backups](https://render.com/docs/postgresql-backups) · [render.com/docs/postgresql-creating-connecting](https://render.com/docs/postgresql-creating-connecting) · [render.com/docs/environment-variables](https://render.com/docs/environment-variables)
+
+| คำถาม | คำตอบ (ตามเอกสาร) | สถานะ |
+|---|---|---|
+| มีปุ่ม Rollback ไหม | มี — หน้า **Deploys** ของ service มีปุ่ม **Rollback** ข้าง deploy ที่เคยสำเร็จและถูกแทนไปแล้ว → กด → ยืนยัน **Rollback to this deploy** (ถ้าปุ่มจางหรือไม่มี = deploy นั้นไม่ผ่านเงื่อนไข หรือสิทธิ์ใน workspace ไม่พอ) | ยืนยันจากเอกสาร · **ยังไม่ได้กดจริง** |
+| ใช้กับแผนฟรีได้ไหม | ได้ — หน้า free ระบุ "Rollbacks" ในรายการฟีเจอร์ที่ web service แผนฟรีรองรับ | ยืนยันจากเอกสาร |
+| rollback ทำอะไร | เป็น deploy พิเศษที่ **ใช้ build เดิม ไม่ build ใหม่** (เร็วกว่า) · ใช้ค่าของ deploy เป้าหมายสำหรับ: build, **start command**, health check path, **environment variables** · ไม่ย้อน "ค่าที่บันทึกไว้ใน service" — deploy ปกติครั้งถัดไปจะกลับไปใช้ค่าที่บันทึกปัจจุบัน | ยืนยันจากเอกสาร |
+| เก็บย้อนได้กี่ deploy | จำกัดตามแผน **workspace**: Hobby เก็บ build ล่าสุด 5 + ตัวที่ live · Pro 15 · Scale 30 · **และ build ของ free web service หมดอายุ 7 วันหลังสร้าง** (ยกเว้นตัวที่ live อยู่) → ปุ่ม Rollback ย้อนได้เฉพาะ deploy ภายใน 7 วันและไม่เกินจำนวนที่เก็บ | ยืนยันจากเอกสาร · **แผน workspace ของคุณคืออะไร — ไม่ทราบ** |
+| rollback แล้วล้ม | deploy ล่าสุดที่สำเร็จยัง live อยู่ (เหมือน deploy ล้มทั่วไป) · rollback ซ้อนได้ ("rollback ของ rollback") | ยืนยันจากเอกสาร |
+| auto-deploy หลัง rollback | rollback **ปิด auto-deploy** ของ service (เราปิดอยู่แล้วตาม `autoDeployTrigger: "off"`) | ยืนยันจากเอกสาร |
+| ทางสำรองเมื่อ rollback ไม่ได้ (เกิน 7 วัน / ปุ่มจาง) | **Manual Deploy → Deploy a specific commit** วาง SHA ของ tag เก่า → build ใหม่จากโค้ดนั้น (ไม่จำกัด 7 วัน · ยังใช้ได้ตราบที่ commit อยู่บน GitHub — จึงห้ามลบ tag/commit) | ยืนยันจากเอกสาร (เป็น deploy ปกติ จึงใช้ค่าที่บันทึกปัจจุบัน — เป็นการอนุมานจากเอกสาร ไม่ได้ลอง) |
+
+**ข้อควรระวังที่เอกสารบอกและผลต่อเรา**
+- **env vars ถูกย้อนตาม deploy เป้าหมาย**: ถ้าคุณ **หมุน `ADMIN_KEY` / `JWT_SECRET` / `APPLE_NONCE_SECRET` หลังจาก deploy ที่จะถอยไป** ปุ่ม Rollback จะ **นำค่าเก่ากลับมา** (รวมกุญแจที่คุณตั้งใจเลิกใช้) — หลังหมุนกุญแจ ให้ถอยด้วย "Deploy a specific commit" แทน (ใช้ค่าปัจจุบัน) หรือหมุนซ้ำหลัง rollback
+- **start command ก็ย้อนตาม** — ถ้าเวอร์ชันเก่าเคยใช้ start command คนละแบบ rollback จะใช้ของเก่า
+
+**Blueprint (`render.yaml`) ชนกับการแก้ในหน้าเว็บ** (เอกสาร infrastructure-as-code): Blueprint ค่าตั้งต้น **Auto Sync = เปิด** — เมื่อ push ที่แก้ Blueprint ขึ้น branch ที่เชื่อมไว้ Render อัปเดตทรัพยากรตามไฟล์ · **ค่าที่ไฟล์ระบุ จะทับค่าที่คุณแก้ในหน้าเว็บ** (เช่น `ipAllowList: []` ของฐาน, `SEED_ON_BOOT: "false"`) · ผลที่ตามมา: (ก) IP ที่คุณเปิดชั่วคราวให้ฐานอาจถูกปิดกลับเอง · (ข) ถ้าคุณเปลี่ยน `SEED_ON_BOOT` เป็น `true` ที่หน้า Environment แล้วภายหลังมีการ sync Blueprint ค่าจะกลับเป็น `false` · ถ้าไม่อยากให้ sync เอง ตั้ง **Auto Sync = No** ที่หน้า Settings ของ Blueprint แล้วกด Manual sync เอง · **ยังไม่ยืนยัน**: push ที่ไม่ได้แตะ `render.yaml` (เช่น แค่ push tag/โค้ด) จะทำให้ sync หรือไม่ — เอกสารพูดถึง "push Blueprint changes" เท่านั้น
+
+### 14.4 สิ่งสำคัญที่สุด: โค้ดถอยได้ แต่ฐานข้อมูลไม่ถอยตาม
+
+**ข้อเท็จจริงจากโค้ด** (อ่าน `server/src/db/migrate.js` · `server/scripts/db-migrate.js` · `server/src/index.js` จริง และ **รัน `buildPlan` ตัวจริงจำลองกรณีนี้** — ไม่ได้ต่อฐานใด ๆ)
+
+1. **migration เดินหน้าอย่างเดียว**: runner มีแค่โหมดรัน / `--status` / `--dry-run` / `--baseline` — ไม่มีโหมดถอย · แต่ละไฟล์รันครั้งเดียวต่อฐาน บันทึก `id` + checksum ลงตาราง `schema_migrations` · ไฟล์ที่บันทึกแล้วห้ามแก้ (checksum จับ) · แต่ละไฟล์รันในทรานแซกชันเดียว: ไฟล์ที่ล้มจะ ROLLBACK ทั้งไฟล์ แต่ไฟล์ก่อนหน้าที่สำเร็จแล้วอยู่ต่อ
+2. **โค้ดเก่าเจอฐานที่รัน migration ใหม่ไปแล้ว = ปฏิเสธ ไม่ start**:
+   - `server/src/db/migrate.js:391-394` — ทุกแถวใน `schema_migrations` ต้องมีไฟล์ในโฟลเดอร์ `migrations/` ของโค้ดนั้น ถ้าไม่มีจะเป็นปัญหา `unknown_applied`: `schema_migrations มี id "…" แต่ไม่มีไฟล์ …sql ในโฟลเดอร์ migrations`
+   - `server/src/db/migrate.js:641-643` — มีปัญหาข้อเดียว = `ปฏิเสธทั้งชุด — ไม่รันอะไรเลย` → exit code **2** (`EXIT.REFUSED`)
+   - start command ของ Blueprint คือ `node server/scripts/db-migrate.js && …` → exit 2 → `&&` หยุด → **server ไม่ start**
+   - ชั้นที่สอง (ไม่ต้องพึ่ง start command): `server/src/index.js:16-32` — ด่านตอนบูตเรียก `getStatus()` ตัวเดียวกัน (`migrate.js:781-796`) บน production มีปัญหา = `process.exit(1)` ไม่เริ่ม server
+   - **ไม่มีธง/env ที่ข้ามด่านนี้** (ตั้งใจ: MR-12 "โค้ดที่ต้องการ schema ใหม่ไม่ขึ้นบนฐานที่ยังไม่ migrate" และด้านกลับกัน) · เปลี่ยน start command ที่หน้า Settings ก็ไม่ช่วย เพราะชั้นที่สองยังบล็อก
+   - ผลทดลอง (รัน `buildPlan` จริงด้วยไฟล์ 0001–0005 + แถว `0006_future_table` ที่ไม่มีไฟล์): ได้ปัญหา `unknown_applied` ข้อเดียว และไม่มีไฟล์ค้าง
+3. **สิ่งที่เกิดจริงเมื่อ "ถอยข้าม migration"**
+
+| สถานการณ์ | ผล |
+|---|---|
+| เวอร์ชันที่ปล่อย **ไม่มี** migration ใหม่ แล้ว Rollback / Deploy commit เก่า | **ได้** — ฐานเหมือนเดิม โค้ดเก่าเจอฐานที่ตรงกับไฟล์ครบ |
+| เวอร์ชันที่ปล่อย **มี** migration ใหม่ แล้ว Rollback / Deploy commit เก่า | **ล้ม** (exit 2 ข้างบน) · deploy นั้นล้ม · **ตัวที่ live อยู่ยังรับงานต่อ** (เอกสาร Render: deploy ล้ม = ตัวล่าสุดที่สำเร็จยัง live) · **ข้อมูลไม่เสียหาย** — แต่ย้อนโค้ดไม่ได้ |
+| deploy ใหม่ **migrate ผ่านแล้ว แต่ start ล้ม** (เช่น โค้ดใหม่พัง) | ตัวเก่ายังรันอยู่ แต่ฐานเป็นของใหม่แล้ว → ตัวเก่าใช้ต่อได้เฉพาะถ้า migration นั้น "เพิ่มอย่างเดียว" · ⚠ **อนุมาน ยังไม่ยืนยัน**: แผนฟรี หลับหลัง 15 นาทีไม่มีคนเรียก และ "อาจรีสตาร์ตเมื่อไรก็ได้" (§13.3) — ถ้าตัวเก่าถูกปลุก/รีสตาร์ต มันจะรัน start command ใหม่ เจอฐานที่ใหม่กว่า → **บูตไม่ขึ้น** → ต้องรีบแก้ไปข้างหน้า (ปล่อยเวอร์ชันที่แก้แล้ว) ไม่ควรปล่อยไว้ |
+
+4. **ทางออกเมื่อปล่อยเวอร์ชันที่มี migration แล้วต้องการ "ถอย"** (เรียงตามที่แนะนำ):
+   1. **ไปข้างหน้า (roll forward)** — แก้ปัญหาในโค้ด แล้วปล่อยเวอร์ชันถัดไป (ถ้าต้องเปลี่ยนฐานกลับ ทำด้วย migration ไฟล์ใหม่ เช่น ย้อน 0005 ด้วยไฟล์ที่ตั้ง `is_active = true`) — ตรงกับกติกา UQ-20/MR-12 ใน §9 · **เป็นทางหลัก**
+   2. **กู้ฐานจากไฟล์สำรอง แล้ว deploy โค้ดเก่า** (§14.5) — ข้อมูลที่เกิดหลังเวลาที่สำรอง **หายทั้งหมด** (ผู้ใช้ใหม่ เหรียญ ฯลฯ) · ตาราง `schema_migrations` จะย้อนกลับพร้อมกัน ทำให้โค้ดเก่าเห็นฐานที่ตรงกับตัวเอง · ใช้เมื่อ roll forward ไม่ทันและยอมเสียข้อมูลช่วงนั้น (ช่วง POC ยอมได้)
+   3. **ห้าม**: ลบแถว `schema_migrations` ด้วยมือให้ runner "ลืม" migration — ฐานจะยังมีตาราง/คอลัมน์ใหม่อยู่ แต่ runner และโค้ดเก่าไม่รู้เรื่อง (กติกา §7.2/§9)
+5. **กติกาที่ควรทำตั้งแต่ตอนเขียน migration** (`system-analyst` / `backend-engineer` — บันทึกไว้ที่นี่เพื่อให้ผู้ใช้ถามได้ ไม่ได้แก้อะไรในโค้ด):
+   - **เพิ่มก่อน ลบทีหลัง (expand → contract)**: เวอร์ชันที่ปล่อยทำ migration แบบ **เพิ่มอย่างเดียว** (ตาราง/คอลัมน์ใหม่ที่ยอมให้ว่าง หรือมีค่าตั้งต้น · แถวข้อมูลใหม่) · ส่วนที่ลบ/เปลี่ยนชื่อ/เข้มข้นขึ้น ทำในเวอร์ชันถัด ๆ ไปหลังมั่นใจแล้วว่าไม่ถอย — migration ที่ผ่านมา (0003 0004 0005) เป็นแบบนี้อยู่แล้ว · **ประโยชน์จริงของกติกานี้ ณ ตอนนี้** คือ เมื่อ deploy ล้มหลัง migrate ผ่าน ตัวเก่าที่ยังรันอยู่ยังใช้ฐานใหม่ได้ (แถวที่ 3 ของตารางข้างบน) — **ไม่ได้ทำให้โค้ดเก่า start กับฐานใหม่ได้** เพราะ runner ตรวจจากไฟล์ ไม่ใช่จากว่า migration เพิ่มอย่างเดียวหรือไม่
+   - **ทุก deploy ที่มี migration = MINOR + สำรองฐานก่อน** (§14.1, §14.2)
+   - migration ที่ติดป้าย `-- migrate:irreversible` (ลบข้อมูลจริง) บนฐานที่มีข้อมูลแล้ว: runner ปฏิเสธ (exit 3) เพราะ start command ของ Blueprint ไม่ใส่ธงโดยเจตนา → deploy ล้ม · ต้องรันเองจากเครื่องคุณด้วย External URL + `--allow-irreversible <id> --confirm-production` + `pg_dump` (§13.9) · ปัจจุบันยังไม่มีไฟล์ไหนติดป้ายนี้ (ตรวจ `server/src/db/migrations/*.sql` แล้ว)
+   - **ถ้าอยากให้ "ถอยข้าม migration ได้จริง" ต้องแก้โค้ด runner** (เช่น ให้โค้ดเก่ายอมรับ migration ที่ไม่รู้จักโดยตั้งธงชัดเจน) — **ไม่ได้ทำ** เพราะเป็นการผ่อนด่าน MR-12 ที่ `system-analyst` ออกแบบไว้ และไม่ใช่งาน devops · รายงานให้ผู้ใช้ตัดสินแล้ว ถ้าต้องการให้ส่งต่อ `system-analyst` → `backend-engineer`
+6. **ก่อนเปิด open beta**: แผนเสียเงินของ Render Postgres มีระบบกู้คืน/backup ของมันเอง (แผนฟรี "ไม่มีระบบกู้คืน" ตามเอกสาร) — รายละเอียดช่วงเวลาที่กู้ได้ดู [postgresql-backups](https://render.com/docs/postgresql-backups) · ไม่ได้ตรวจราคา/ช่วงเวลาของแต่ละแผนในรอบนี้
+
+### 14.5 สำรองฐานด้วย `pg_dump` ก่อนปล่อยเวอร์ชันที่มี migration (แผนฟรีไม่มี backup)
+
+**ตรวจเครื่องคุณแล้ว (2026-12-22)**: มี PostgreSQL 17.4 ที่ `C:\Program Files\PostgreSQL\17\bin\` — `pg_dump.exe` · `pg_restore.exe` · `psql.exe` (รัน `--version` ของสองตัวแรกได้) · ฐานบน Render เป็น PG 17 ตรงเวอร์ชัน ใช้ได้
+
+**ก. เปิดให้เครื่องคุณต่อฐานชั่วคราว** (Blueprint ตั้ง `ipAllowList: []` = ปิดการต่อจากภายนอกทั้งหมด)
+1. หา IP สาธารณะของเครื่องคุณเอง (เว็บ "what is my IP" ก็ได้ — agent ไม่ได้ส่ง IP ของคุณไปที่ใด)
+2. Render → **`futdiva-db`** → หน้า **Info** → ส่วน **Networking** → เพิ่มบล็อก IP รูปแบบ CIDR (เช่น `203.0.113.4/32` = เครื่องเดียว) → บันทึก
+3. คัดลอก **External Database URL** จากหน้า Info เดียวกัน (มีรหัสผ่านอยู่ในนั้น — **ห้ามส่งในแชต/แปะในไฟล์/ถ่ายหน้าจอ**)
+   - เอกสาร Render: การต่อจากภายนอกเข้ารหัสเสมอ และ Render ปฏิเสธ `sslmode=disable` — ไม่ต้องเติมอะไรเอง
+
+**ข. สำรอง** — เปิด PowerShell **หน้าต่างใหม่** (ตัวแปรหายเมื่อปิดหน้าต่าง) แล้วรันทีละบรรทัด:
+
+```powershell
+$pg = "C:\Program Files\PostgreSQL\17\bin"
+$out = "C:\football-blacksheep\backups\futdiva_before_v0.2.0.dump"
+New-Item -ItemType Directory -Force "C:\football-blacksheep\backups" | Out-Null
+$env:RENDER_DB_URL = Read-Host "วาง External Database URL แล้วกด Enter"
+& "$pg\pg_dump.exe" --dbname=$env:RENDER_DB_URL -n public --no-owner --no-privileges --format=custom --file=$out
+```
+
+- แก้ชื่อไฟล์ให้ตรงเวอร์ชันที่กำลังจะปล่อย (ตัวอย่างใช้ `v0.2.0`) · ไม่มีค่าลับในคำสั่ง — URL อยู่ในตัวแปรของหน้าต่างนั้นเท่านั้น (ไม่อยู่ใน history ของ PowerShell เพราะรับผ่าน `Read-Host`) · โฟลเดอร์ `backups/` อยู่ใน `.gitignore` แล้ว (`.gitignore:31`) — **ห้าม commit ไฟล์สำรอง** เพราะมีข้อมูลผู้ใช้
+- ใช้ `--file=` ไม่ใช้ `>` เพราะ `>` ใน Windows PowerShell 5.1 เขียนไฟล์เป็น UTF-16 ทำให้ไฟล์เสีย
+- `-n public --no-owner` ตามตัวอย่างในเอกสาร Render · ตาราง `schema_migrations` อยู่ใน `public` จึงถูกสำรองด้วย
+
+**ค. ตรวจว่าไฟล์ใช้ได้ (ข้ามไม่ได้)**
+
+```powershell
+Get-Item $out | Select-Object Name, Length
+& "$pg\pg_restore.exe" --list $out | Select-String "schema_migrations|TABLE public users|TABLE public entities"
+```
+
+ต้องได้ขนาดไฟล์มากกว่า 0 (ไม่ใช่หลายไบต์) และเห็นบรรทัดของ `schema_migrations` · `users` · `entities` · ไม่เห็น/error = **สำรองไม่ผ่าน ห้าม deploy** · แนะนำเก็บไฟล์สำเนาอีกที่หนึ่ง (เครื่องนี้เสีย = ไฟล์หาย)
+
+**ง. ปิด IP กลับทันทีหลังเสร็จ**
+- Render → `futdiva-db` → Info → Networking → **ลบบล็อก IP ที่เพิ่ม** (ให้เหลือว่าง = ภายในอย่างเดียว) · เคลียร์ตัวแปร: `Remove-Item Env:RENDER_DB_URL` หรือปิดหน้าต่าง PowerShell
+- ถ้าลืม: การ sync Blueprint ครั้งถัดไปอาจปิดให้ (§14.3) — แต่ **อย่าพึ่งสิ่งนี้** ลบเองทุกครั้ง · ฐานที่เปิด IP ไว้ยังต้องมีรหัสผ่านถึงจะต่อได้ แต่ไม่ควรเปิดทิ้ง
+
+**จ. คืนข้อมูล (restore) — ใช้เมื่อ §14.4 ข้อ 4.2 เท่านั้น** (ทำลายข้อมูลปัจจุบันทั้งหมดในฐาน)
+1. หยุดการเขียนก่อน: Render → `futdiva-server` → Settings → **Suspend** (กันผู้ใช้เขียนระหว่างกู้)
+2. เปิด IP ให้เครื่องคุณ (ข้อ ก.) แล้วในหน้าต่าง PowerShell ใหม่:
+   ```powershell
+   $pg = "C:\Program Files\PostgreSQL\17\bin"
+   $in = "C:\football-blacksheep\backups\futdiva_before_v0.2.0.dump"
+   $env:RENDER_DB_URL = Read-Host "วาง External Database URL แล้วกด Enter"
+   & "$pg\pg_restore.exe" --dbname=$env:RENDER_DB_URL --verbose --clean --if-exists --no-owner --no-privileges $in
+   ```
+   (`--clean --if-exists` ลบของเดิมก่อนสร้างใหม่ — รูปแบบเดียวกับตัวอย่าง restore ในเอกสาร Render · เอกสารเตือนให้ restore ลงฐานว่างเป็นหลัก)
+3. ตรวจ: `& "$pg\psql.exe" --dbname=$env:RENDER_DB_URL -c "SELECT id FROM schema_migrations ORDER BY id"` ต้องเห็นรายการ migration เท่ากับตอนสำรอง
+4. ปิด IP (ข้อ ง.) → **Resume** service → Manual Deploy → Deploy a specific commit = commit ของ tag เก่า → ตรวจ Logs/health (§14.2 ข้อ 7) → บันทึก §14.7
+- **ไม่ได้ลองขั้นตอน restore นี้กับ Render จริง** และไม่ได้ลองวนรอบ dump→restore บนเครื่อง · ถ้าอยากมั่นใจก่อนต้องใช้จริง ให้ขอ `devops` ลองกับฐานชั่วคราวบนเครื่อง (ไม่แตะ Render) · ฐานฟรี **ถูกลบเมื่อครบ 30 วัน+14 วันผ่อนผัน** (§13.3) — ถ้าสร้างวันที่ 2026-12-22 ครบ 30 วันประมาณ **2027-01-21** (คำนวณจากวันที่ผู้ใช้บอก — ดูวันที่สร้างจริงที่หน้า Info ของฐาน)
+
+### 14.6 ถอยแอปมือถือ (สั้น ๆ)
+
+- แอปที่ปล่อยลงสโตร์ไปแล้ว **ถอยแบบ server ไม่ได้** — ผู้ใช้ถือแอปรุ่นนั้นไว้ในเครื่อง ต้องให้เขาอัปเดตเอง · ทางแก้คือปล่อยรุ่นใหม่ (แก้แล้ว) หรือหยุดการทยอยปล่อย (staged rollout) ที่สโตร์
+- **ผลต่อ server**: server เวอร์ชันใหม่ต้อง **รองรับแอปรุ่นเก่าที่ยังอยู่ในมือคน** (อย่าเปลี่ยน/ลบ endpoint หรือรูปแบบข้อมูลที่แอปรุ่นเก่าใช้ในรุ่น MINOR/PATCH — ถ้าจำเป็นต้องลบ เป็นงาน MAJOR และต้องมีทางบังคับอัปเดตแอปก่อน) · **ไม่ได้ตรวจ** ว่าตอนนี้แอปและ server มีกลไกบังคับอัปเดต (min version) หรือไม่
+- ตอนนี้ยังไม่มีแอปที่ปล่อยจริง (T-2602 / T-2712 / T-2711 ค้าง) จึงยังไม่มีอะไรต้องถอย · **EAS Update** (ส่งโค้ด JS ใหม่ให้แอปโดยไม่ผ่านสโตร์) ยังไม่ได้ใช้ — บันทึกเป็นเรื่องต่อไป ตัดสินใจทีหลังเมื่อมีแอปรุ่นจริง
+
+### 14.7 Deploy History ของ server (ตามเวอร์ชัน)
+
+> วันที่ทุกค่ามาจากผู้ใช้ · เติมแถวใหม่ต่อท้ายทุกครั้งที่ปล่อย · ห้ามย้าย/ลบแถวเก่า · "ผล" ที่ `devops` ไม่ได้ตรวจเองต้องเขียนว่า "ผู้ใช้รายงาน"
+
+| เวอร์ชัน | commit | วันที่ | ที่ไหน | มี migration ใหม่ | ไฟล์สำรองก่อน deploy | ผล | git tag |
+|---|---|---|---|---|---|---|---|
+| `v0.1.0` (ข้อเสนอ) | `1fd96ae` (`1fd96aef51ce69eedfbbbb2369e185f5357870a5`) | 2026-12-22 | Render free · Singapore · `futdiva-server` + `futdiva-db` | 0001–0005 ทั้งหมด (ฐานว่าง — ไม่ต้องสำรอง) | ไม่มี (ฐานใหม่) | ผู้ใช้รายงาน: เปิด `/admin` ได้ · seed คลังคำแล้ว · **`devops` ไม่ได้ตรวจเอง** · ค้างตรวจ: ตั้ง `SEED_ON_BOOT` กลับเป็น `false` แล้วหรือยัง (§13.6) | **ยังไม่ได้สร้าง** — รอผู้ใช้รันคำสั่งใน §14.1 |
+
+**ตารางความเข้ากันได้ server ↔ แอป**: ยังไม่มี (ยังไม่มีแอปที่ปล่อยจริง)
+
+### 14.8 ความเสี่ยงที่เหลือ / ที่ยังไม่ยืนยัน
+
+- **ไม่ได้กด Rollback หรือ Deploy a specific commit บน Render จริง** — ทุกอย่างใน §14.3 มาจากเอกสาร Render ที่อ่านวันนี้ · เอกสารอาจเปลี่ยน
+- **แผน workspace ของคุณไม่ทราบ** → จำนวน build ที่ย้อนได้ (5/15/30) ยังไม่ยืนยัน · จริง ๆ ย้อนด้วยปุ่มได้ไม่เกิน 7 วันอยู่แล้ว (free web service)
+- **ถอยข้าม migration ไม่ได้ด้วยโค้ดปัจจุบัน** (§14.4) — เป็นผลของด่าน MR-12 ที่ตั้งใจไว้ ไม่ใช่ข้อบกพร่อง แต่ต้องรู้ก่อนปล่อยเวอร์ชันแรกที่มี migration · ไม่ได้แก้
+- **ตัวเก่าที่ live หลัง migrate ผ่านแต่ start ล้ม** อาจบูตไม่ขึ้นเมื่อถูกปลุก/รีสตาร์ต (อนุมาน ยังไม่ยืนยัน) · ถ้าเจอ ให้รีบ roll forward
+- **ไฟล์สำรองมีข้อมูลผู้ใช้จริง** และอยู่ในเครื่องคุณเครื่องเดียว — เก็บให้ปลอดภัย (ไม่ใส่ git ไม่ส่งแชต)
+- **กระบวนการสำรอง/คืนข้อมูลยังไม่เคยลองวนรอบจริง** (dump → restore) — ไม่ได้ลองกับ Render และไม่ได้ลองบนเครื่อง
+- **Blueprint Auto Sync เปิดอยู่** (ค่าตั้งต้น): การ push ที่แก้ `render.yaml` ทับค่าที่แก้ในหน้าเว็บได้ (เช่น `SEED_ON_BOOT`, `ipAllowList`) และ **อาจ redeploy** service (เอกสาร: "Render automatically redeploys any affected services … you can also disable this") ทั้งที่ตั้ง `autoDeployTrigger: "off"` — ไม่ได้ตรวจว่าสองค่านี้ทำงานร่วมกันอย่างไร · แนะนำตั้ง Auto Sync = No ที่ Settings ของ Blueprint ถ้าอยากควบคุมเอง
+- **`/api/health` ไม่บอกเวอร์ชัน** → ตรวจเวอร์ชันที่รันอยู่ได้จากหน้า Deploys ของ Render เท่านั้น (§14.2)
+- ข้อค้างเดิมจาก §13.9 ยังอยู่ครบ (`TRUST_PROXY` สมมติฐาน · `npm audit` 9 รายการรวม `proxy-addr` critical · `Unverified Behaviour` ยังไม่ได้แจ้งก่อน deploy)

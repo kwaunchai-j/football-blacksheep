@@ -65,9 +65,59 @@ async function createWithApple({ appleId, email, displayName }) {
   return rows[0];
 }
 
-async function findById(id) {
-  const { rows } = await query(`SELECT ${PUBLIC_COLUMNS} FROM users WHERE id = $1`, [id]);
+// client = ทรานแซกชันของผู้เรียก (ไม่ส่ง = ใช้ pool) — ใช้ตอนต้องอ่านแถวที่เพิ่งแก้ในทรานแซกชันเดียวกัน (GA-5 · GA-6)
+async function findById(id, client = { query }) {
+  const { rows } = await client.query(`SELECT ${PUBLIC_COLUMNS} FROM users WHERE id = $1`, [id]);
   return rows[0] || null;
+}
+
+// ===== การอัปเกรด/รวมบัญชี guest (design.md GA-5 · GA-6 · plan.md T-1403 · T-1404) — รับ client ของทรานแซกชันเท่านั้น =====
+// การเพิ่ม token_version / ตั้ง is_active=false ไม่อยู่ที่นี่ (auth/sessionRevocation.js ที่เดียว · MA-16)
+
+// ล็อกแถว (FOR UPDATE) แล้วอ่านสถานะที่ใช้ตัดสินว่ารวม/อัปเกรดได้ไหม — ผู้เรียกต้องล็อกทีละแถวตามลำดับ id น้อยไปมาก (GA-6 กัน deadlock)
+async function lockForMerge(client, id) {
+  const { rows } = await client.query(
+    `SELECT ${PUBLIC_COLUMNS}, merged_into_user_id FROM users WHERE id = $1 FOR UPDATE`,
+    [id]
+  );
+  return rows[0] || null;
+}
+
+// GA-5: แถว guest เดิม → member ในคำสั่งเดียว (CHECK users_identity_check ต้องการ identity + guest_device_hash NULL พร้อมกัน)
+// ฝั่ง provider ที่ไม่ใช้ส่ง null · เงื่อนไข account_kind='guest' ที่นี่เป็นด่านสุดท้ายกันแปลงแถวสมาชิก
+// ชน UNIQUE ของ google_id/apple_id (23505) = มีคนสร้างสมาชิกด้วย identity นี้ไปก่อน — ผู้เรียกจับแล้วเปลี่ยนเป็นเส้นรวมบัญชี
+async function convertGuestToMember(client, id, { googleId = null, appleId = null, email = null, displayName = null }) {
+  const { rowCount } = await client.query(
+    `UPDATE users
+        SET google_id = $2, apple_id = $3, email = $4, display_name = $5,
+            account_kind = 'member', guest_device_hash = NULL, updated_at = now()
+      WHERE id = $1 AND account_kind = 'guest' AND is_active AND merged_into_user_id IS NULL`,
+    [id, googleId, appleId, email ?? null, displayName ?? null]
+  );
+  return rowCount === 1;
+}
+
+// GA-6: ร่องรอยการรวมบนแถว guest — is_active=false และ token_version ทำที่ tx.revoke(guestId, { deactivate: true }) (ห้ามทำที่นี่)
+async function markGuestMerged(client, guestId, memberId) {
+  const { rowCount } = await client.query(
+    `UPDATE users SET merged_into_user_id = $2, guest_device_hash = NULL, updated_at = now()
+      WHERE id = $1 AND account_kind = 'guest' AND merged_into_user_id IS NULL`,
+    [guestId, memberId]
+  );
+  return rowCount === 1;
+}
+
+// GA-6: ย้ายของใน user_items ของ guest ไปสมาชิก — ชิ้นที่สมาชิกมีอยู่แล้วทิ้ง ไม่คืนเหรียญ (UQ-12) แล้วลบแถวของ guest
+// คืนจำนวนชิ้นที่ย้ายได้จริง / ที่ทิ้ง
+async function moveItemsToMember(client, guestId, memberId) {
+  const moved = await client.query(
+    `INSERT INTO user_items (user_id, item_code, qty, updated_at)
+       SELECT $2, item_code, qty, now() FROM user_items WHERE user_id = $1
+       ON CONFLICT (user_id, item_code) DO NOTHING`,
+    [guestId, memberId]
+  );
+  const removed = await client.query('DELETE FROM user_items WHERE user_id = $1', [guestId]);
+  return { moved: moved.rowCount, dropped: removed.rowCount - moved.rowCount };
 }
 
 // เปลี่ยนรูปโปรไฟล์ — 'letter' (ref null) หรือ 'preset' (ref = อีโมจิในลิสต์) · CHECK users_avatar_kind_check คุมค่าที่ระดับฐาน
@@ -131,6 +181,10 @@ module.exports = {
   createWithGoogle,
   createWithApple,
   findById,
+  lockForMerge,
+  convertGuestToMember,
+  markGuestMerged,
+  moveItemsToMember,
   setAvatar,
   setEquippedFrame,
   setPublicName,

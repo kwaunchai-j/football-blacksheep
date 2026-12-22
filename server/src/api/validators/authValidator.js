@@ -13,9 +13,17 @@ function requireToken(value, message) {
   return token;
 }
 
-// POST /api/auth/google { idToken, guestToken? } — guestToken เป็นงาน T-1403 ยังไม่ถูกอ่าน
+// guestToken (design.md GA-5 · GA-7 · T-1403) — token ของ guest ที่แอปแนบมากับ login · **ไม่ใช่ข้อมูลบังคับและไม่เคยทำให้ login ล้ม**:
+// ไม่ใช่สตริง · ว่าง · ยาวเกินไป → null (= login ปกติโดยไม่รวม) · ความถูกต้องของ token ตัดสินทีหลังที่ authService.resolveGuestForUpgrade
+function parseGuestToken(value) {
+  if (typeof value !== 'string') return null;
+  const token = asTrimmedString(value);
+  return token && token.length <= MAX_TOKEN_LENGTH ? token : null;
+}
+
+// POST /api/auth/google { idToken, guestToken? }
 function parseGoogleLogin(body = {}) {
-  return { idToken: requireToken(body.idToken, 'ไม่พบข้อมูลยืนยันตัวตนจาก Google') };
+  return { idToken: requireToken(body.idToken, 'ไม่พบข้อมูลยืนยันตัวตนจาก Google'), guestToken: parseGuestToken(body.guestToken) };
 }
 
 // ชื่อจริงจาก Apple (มีแค่ครั้งแรกที่ผู้ใช้ยอมให้) — รับเป็นสตริง หรือ { givenName, familyName } ตามที่ expo-apple-authentication ส่งมา
@@ -32,13 +40,13 @@ function parseFullName(raw) {
   return cleaned;
 }
 
-// POST /api/auth/apple { identityToken, rawNonce, fullName?, guestToken? } — guestToken เป็นงาน T-1403 ยังไม่ถูกอ่าน
+// POST /api/auth/apple { identityToken, rawNonce, fullName?, guestToken? }
 function parseAppleLogin(body = {}) {
   const identityToken = requireToken(body.identityToken, 'ไม่พบข้อมูลยืนยันตัวตนจาก Apple');
   // ไม่ trim rawNonce — ค่าที่ client ใช้คำนวณ sha256 ต้องถูกเทียบแบบไบต์ต่อไบต์
   const rawNonce = typeof body.rawNonce === 'string' ? body.rawNonce : '';
   if (!rawNonce || rawNonce.length > MAX_NONCE_LENGTH) throw new ValidationError('ไม่พบ rawNonce ของการเข้าสู่ระบบด้วย Apple');
-  return { identityToken, rawNonce, fullName: parseFullName(body.fullName) };
+  return { identityToken, rawNonce, fullName: parseFullName(body.fullName), guestToken: parseGuestToken(body.guestToken) };
 }
 
 // device secret ของ guest = สุ่ม 256 บิตจากแอป (design.md GA-2) เขียนเป็น hex (64 ตัว) · base64 (44) · base64url (43)

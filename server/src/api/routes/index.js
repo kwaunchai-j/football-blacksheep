@@ -14,6 +14,7 @@ const adminStatsRoutes = require('./adminStatsRoutes');
 const headsupRoutes = require('./headsupRoutes');
 const appRoutes = require('./appRoutes');
 const { features } = require('../../config/features');
+const { env } = require('../../config/env');
 
 // แผนผัง REST API ทั้งหมดของระบบอยู่ในไฟล์นี้ไฟล์เดียว
 //
@@ -25,7 +26,8 @@ const { features } = require('../../config/features');
 // เทียบกับรายการยกเว้น — เส้นใหม่ที่ลืมใส่ requireAuth จะทำให้เทสต์ล้ม
 const router = Router();
 
-router.get('/health', (req, res) => res.json({ status: 'ok', uptime: process.uptime() }));
+// commit = 7 ตัวแรกของ commit ที่ deploy อยู่ (null เมื่อรันบนเครื่อง) — เทียบกับ tag ในตาราง Deploy History (deploy.md §14.7)
+router.get('/health', (req, res) => res.json({ status: 'ok', uptime: process.uptime(), commit: env.gitCommit }));
 router.use('/auth', authRoutes);
 router.use('/app', appRoutes);
 // ความสามารถที่ปิดในโหมดปล่อยนี้ **ไม่ถูกเมานต์** → 404 เหมือนเส้นที่ไม่มีอยู่ (design.md RM-4 ก · config/features.js)

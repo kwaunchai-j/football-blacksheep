@@ -10,7 +10,8 @@
     "db:migrate": "node scripts/db-migrate.js",
     "db:init": "node scripts/db-init.js",
     "db:seed": "node scripts/db-seed.js",
-    "season:rollover": "node scripts/season-rollover.js"
+    "season:rollover": "node scripts/season-rollover.js",
+    "reports:purge-context": "node scripts/reports-purge-context.js"
   },
   "dependencies": {
     "dotenv": "^16.4.5",

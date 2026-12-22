@@ -17,6 +17,13 @@ function parseInteger(value, fallback) {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+// commit ที่กำลังรัน — Render ใส่ RENDER_GIT_COMMIT (SHA เต็ม) ให้เองตอน build/รัน · ใช้ดูว่าเวอร์ชันไหนขึ้นอยู่ (deploy.md §14)
+// รับเฉพาะ hex 7–40 ตัว แล้วตัดเหลือ 7 ตัว · ค่าอื่น/ไม่มี = null (รันบนเครื่อง) — ไม่สะท้อนค่า env ที่ไม่ใช่ SHA ออกไปทาง /api/health
+function parseGitCommit(value) {
+  const raw = String(value || '').trim();
+  return /^[0-9a-f]{7,40}$/i.test(raw) ? raw.slice(0, 7).toLowerCase() : null;
+}
+
 // ค่าที่ตั้งผิดแล้วระบบพังเงียบๆ ต้องดังตั้งแต่ตอนโหลด config ไม่ใช่ตอนบูตเซิร์ฟเวอร์
 // เพราะสคริปต์ cron (season-rollover) ไม่ได้เรียก validateEnv() — มันแค่ require ไฟล์นี้แล้วยิงฐานข้อมูลเลย
 function parsePositiveInteger(value, fallback, name) {
@@ -117,6 +124,7 @@ const env = {
   // จำนวนชั้นของ reverse proxy (nginx/cloudflare) ที่อยู่หน้าแอป
   // ต้องตั้งให้ถูก ไม่งั้น rate limit อ่าน IP ผิด (เห็นเป็น IP ของ proxy ทุกคน = แบนยกเข่ง)
   trustProxy: parseInteger(process.env.TRUST_PROXY, 0),
+  gitCommit: parseGitCommit(process.env.RENDER_GIT_COMMIT), // ส่งออกทาง GET /api/health เท่านั้น
 
   // ----- ระบบสมาชิก -----
   jwtSecret: process.env.JWT_SECRET || '',
@@ -274,4 +282,4 @@ function validateEnv(logger) {
   if (!env.ads.rewardedEnabled) logger.info('โฆษณาแลกเหรียญปิดอยู่ (ADS_REWARDED_ENABLED ไม่ได้เปิด) — ปุ่มดูโฆษณาจะไม่แสดง');
 }
 
-module.exports = { env, validateEnv };
+module.exports = { env, validateEnv, parseGitCommit };
