@@ -4,15 +4,25 @@
 // 401 ที่ส่ง token ไปแล้ว = server บอกว่า token นี้ใช้ไม่ได้ (หมดอายุ · token_version เก่าหลัง logout/ปิดบัญชี/รวมบัญชี MA-16)
 // → เรียก onUnauthorized(tokenที่ส่งไป) ให้ชั้น session ทิ้ง token แล้วพาไปหน้า login · server ตอบ 401 ข้อความเดียวกันทุกกรณี
 // เส้นที่เป็น "ทางได้ token" (login) ต้องเรียกด้วย `auth: false` — ไม่แนบ Bearer และ 401 ของมัน (id token ผิด/nonce ผิด) ไม่แตะ session
+//
+// `code` ใน body ของ error (GA-12) ติดไปกับ ApiError · คำขอที่แนบ token แล้วได้ `ACCOUNT_DISABLED` = บัญชีถูกปิด → แจ้งเหตุผลให้ชั้น session (review.md #137)
+// ทุกคำขอมีเพดานเวลา (review.md #128): เกิน = ApiError เครือข่าย จอจึงกดลองใหม่ได้ ไม่หมุนค้างตลอด — ตั้งไว้ยาวกว่าเวลาตื่นของ server แผนฟรี (~1 นาที)
 
 export class ApiError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  /** รหัสจาก server (เช่น ACCOUNT_DISABLED) — ไม่มี = undefined */
+  readonly code?: string;
+  constructor(status: number, message: string, code?: string) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.code = code;
   }
 }
+
+export const ACCOUNT_DISABLED_CODE = 'ACCOUNT_DISABLED';
+/** เพดานเวลาของคำขอหนึ่งครั้ง — ต้องยาวพอให้ server ที่กำลังตื่น (~1 นาที) ตอบทัน */
+export const API_TIMEOUT_MS = 90_000;
 
 export const NETWORK_ERROR_MESSAGE = 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ กรุณาลองใหม่';
 const FALLBACK_ERROR_MESSAGE = 'เกิดข้อผิดพลาด';
@@ -41,8 +51,8 @@ export type ImageSource = { uri: string; headers: Record<string, string> };
 export type ApiClientConfig = {
   baseUrl: string;
   getToken: () => string | null;
-  /** ถูกเรียกเมื่อคำขอที่แนบ token ได้ 401 — ส่ง token ที่แนบไปให้ผู้รับเทียบกับ token ปัจจุบันเอง (กัน token ใหม่ถูกล้างเพราะคำขอเก่า) */
-  onUnauthorized?: (tokenSent: string) => void;
+  /** ถูกเรียกเมื่อคำขอที่แนบ token ได้ 401 (หรือ code ACCOUNT_DISABLED) — ส่ง token ที่แนบไปให้ผู้รับเทียบกับ token ปัจจุบันเอง (กัน token ใหม่ถูกล้างเพราะคำขอเก่า) */
+  onUnauthorized?: (tokenSent: string, code?: string) => void;
   fetchImpl?: typeof fetch;
 };
 
@@ -64,24 +74,40 @@ export function createApiClient({ baseUrl, getToken, onUnauthorized, fetchImpl }
       finalHeaders.Authorization = `Bearer ${tokenSent}`;
     }
 
+    // ยกเลิกได้สองทาง: ผู้เรียก (signal) หรือครบเพดานเวลา — อย่างหลังรายงานเป็น "เชื่อมต่อไม่ได้" เหมือนเครือข่ายล่ม
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    if (signal?.aborted) abort();
+    else signal?.addEventListener('abort', abort);
+    const timer = setTimeout(abort, API_TIMEOUT_MS);
+
     let res: Response;
+    let data: { error?: unknown; code?: unknown } | undefined;
     try {
       res = await doFetch(`${base}${path.startsWith('/') ? path : `/${path}`}`, {
         method,
         headers: finalHeaders,
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal,
+        signal: controller.signal,
       });
+      data = (await res.json().catch(() => ({}))) as typeof data;
+      if (controller.signal.aborted) throw new Error('aborted');
     } catch (err) {
       if (signal?.aborted) throw err;
       throw new ApiError(0, NETWORK_ERROR_MESSAGE);
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', abort);
     }
 
-    const data = (await res.json().catch(() => ({}))) as { error?: unknown } | undefined;
     if (!res.ok) {
-      if (res.status === 401 && tokenSent) onUnauthorized?.(tokenSent);
+      const code = typeof data?.code === 'string' ? data.code : undefined;
+      if (tokenSent && (res.status === 401 || code === ACCOUNT_DISABLED_CODE)) {
+        if (code) onUnauthorized?.(tokenSent, code);
+        else onUnauthorized?.(tokenSent);
+      }
       const message = typeof data?.error === 'string' && data.error ? data.error : FALLBACK_ERROR_MESSAGE;
-      throw new ApiError(res.status, message);
+      throw new ApiError(res.status, message, code);
     }
     return data as T;
   }

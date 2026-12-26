@@ -11,7 +11,7 @@ const ROOT = require('path').join(__dirname, '..');
 const { io: ioClient } = require('socket.io-client');
 const createApp = require(ROOT + '/server/src/app');
 const createRealtimeServer = require(ROOT + '/server/src/realtime');
-const { query, closePool } = require(ROOT + '/server/src/db/pool');
+const { query, closePool, withTransaction } = require(ROOT + '/server/src/db/pool');
 const authService = require(ROOT + '/server/src/auth/authService');
 const { signAuthToken } = require(ROOT + '/server/src/auth/tokens');
 const walletRepository = require(ROOT + '/server/src/db/repositories/walletRepository');
@@ -256,16 +256,125 @@ async function cleanup() {
     const L = await member('l'), M2 = await member('m2'), N = await member('n');
     const sL = open(await connect(port, L.token)), sM = open(await connect(port, M2.token)), sN = open(await connect(port, N.token));
     sL.emit('joinQueue', { pid: `qa-mm-l-${rid}` }); await race(sL, ['queueUpdate']);
+    const left = race(sL, ['queueLeft'], 3000);
     const own = race(sL, ['roomCreated', 'gameError']);
     sL.emit('createRoom', { pid: `qa-mm-l-${rid}`, mode: 'blacksheep', clueRounds: 1 });
     check('fixture: L สร้างห้องเองขณะยังอยู่ในคิว', (await own).event === 'roomCreated');
+    check('สร้างห้องแล้วถูกถอนจากคิวทันที (queueLeft · review.md #129)', (await left).event === 'queueLeft');
     sM.emit('joinQueue', { pid: `qa-mm-m2-${rid}` }); await race(sM, ['queueUpdate']);
-    const fL = race(sL, ['matchFound'], 1500), fM = race(sM, ['matchFound', 'matchFailed'], 6000), fN = race(sN, ['matchFound', 'matchFailed'], 6000);
+    const early = race(sM, ['matchFound', 'matchFailed'], 1500);
+    sN.emit('joinQueue', { pid: `qa-mm-n-${rid}` });
+    check('L ไม่ถูกนับในคิวแล้ว: สองคนที่เหลือยังรอต่อ ไม่จับคู่และไม่ล้ม', (await early).event === '__timeout');
+    // ด่านสำรองของการแข่งกัน: แถวคิวของคนที่อยู่ในห้องแล้วยังหลงอยู่ตอนครบคน → ไม่ดึงออกจากห้อง · คนอื่นได้ matchFailed
+    sN.emit('leaveQueue'); await race(sN, ['queueLeft']);
+    const matchmaking = require(ROOT + '/server/src/game/matchmaking'); // server อยู่ในกระบวนการเดียวกัน
+    matchmaking.enqueue({ userId: L.id, pid: `qa-mm-l-${rid}`, socketId: sL.id, publicName: L.public_name, avatar: null });
+    check('fixture: ใส่แถวคิวค้างของ L กลับเข้าไป', matchmaking.snapshot().length === 2);
+    const fL = race(sL, ['matchFound'], 1500), fM = race(sM, ['matchFailed', 'matchFound'], 6000), fN = race(sN, ['matchFailed', 'matchFound'], 6000);
     sN.emit('joinQueue', { pid: `qa-mm-n-${rid}` });
     const [rL, rM, rN] = await Promise.all([fL, fM, fN]);
     check('L ที่อยู่ในห้องแล้วไม่ได้ matchFound · อีกสองคนได้ matchFailed', rL.event === '__timeout' && rM.event === 'matchFailed' && rN.event === 'matchFailed', JSON.stringify([rL.event, rM.event, rN.event]));
     check('ไม่มีใครถูกหัก', (await balanceOf(M2.id)) === (PAID ? 10 : Number(M2.coin_balance)) && (await balanceOf(L.id)) === (PAID ? 10 : Number(L.coin_balance)));
     sL.emit('leaveRoom'); await sleep(200);
+
+    // ── 8) leaveQueue จาก socket เก่าที่ถูกรับช่วงแล้ว (review.md #145) ──
+    console.log('\n[8] leaveQueue จาก socket เก่า/ใหม่');
+    for (const s of [sM, sN]) { s.emit('leaveQueue'); await race(s, ['queueLeft']); }
+    const U = await member('u');
+    const sU1 = open(await connect(port, U.token)), sU2 = open(await connect(port, U.token));
+    const rowOfU = () => matchmaking.snapshot().find((q) => String(q.userId) === String(U.id));
+    sU1.emit('joinQueue', { pid: `qa-mm-u-${rid}` }); await race(sU1, ['queueUpdate']);
+    const taken = race(sU1, ['queueLeft']);
+    sU2.emit('joinQueue', { pid: `qa-mm-u-${rid}` }); await race(sU2, ['queueUpdate']);
+    await taken;
+    sU1.emit('leaveQueue'); await race(sU1, ['queueLeft']);
+    check('socket เก่ากดออกคิว → แถวของ socket ใหม่ยังอยู่', rowOfU()?.socketId === sU2.id, JSON.stringify(rowOfU()));
+    const sU3 = open(await connect(port, U.token));
+    sU3.emit('leaveQueue'); await race(sU3, ['queueLeft']);
+    check('socket ที่ต่อใหม่ (ไม่เคยเข้าคิว) กดออกคิว → ถอนแถวของบัญชีได้ตามเดิม', !rowOfU(), JSON.stringify(rowOfU()));
+
+    // ── 9) คำสั่งซ้อนระหว่างหักเหรียญ (review.md #145) — ล็อกแถวผู้ใช้ในฐานให้การหักค้างจริง ──
+    // beta ไม่มีการหัก จึงไม่มีช่วงรอนี้
+    if (PAID) {
+      console.log('\n[9] คำสั่งซ้อนระหว่างหักเหรียญ');
+      const trio = async (tag) => {
+        const users = [await member(`${tag}1`), await member(`${tag}2`), await member(`${tag}3`)];
+        const list = [];
+        for (const u of users) list.push(open(await connect(port, u.token)));
+        return { users, list };
+      };
+      const entries = async (id) => (await query("select count(*)::int c from coin_transactions where user_id = $1 and reason = 'match_entry'", [id])).rows[0].c;
+      // ล็อกแถวของคนแรกไว้ → คนที่สามเข้าคิว → การหักค้างรอล็อก · คืนฟังก์ชันปล่อยล็อก
+      const holdCharge = async (t, inside = async (_c) => {}) => {
+        let release;
+        const gate = new Promise((r) => { release = r; });
+        let locked;
+        const isLocked = new Promise((r) => { locked = r; });
+        const tx = withTransaction(async (client) => {
+          await client.query('select id from users where id = $1 for update', [t.users[0].id]);
+          locked();
+          await gate;
+          await inside(client);
+        });
+        await isLocked;
+        for (let i = 0; i < 3; i += 1) {
+          t.list[i].emit('joinQueue', { pid: `qa-mm-${t.users[i].id}` });
+          if (i < 2) await race(t.list[i], ['queueUpdate']);
+        }
+        await sleep(500);
+        return async () => { release(); await tx; };
+      };
+
+      const host = await member('rt');
+      const sHost = open(await connect(port, host.token));
+      sHost.emit('createRoom', { pid: `qa-mm-${host.id}`, mode: 'blacksheep', clueRounds: 1 });
+      const hostRoom = (await race(sHost, ['roomCreated'])).payload;
+
+      const t = await trio('c');
+      const found = t.list.map((s) => race(s, ['matchFound', 'matchFailed'], 15000));
+      const release = await holdCharge(t);
+      const [s1, s2] = t.list;
+      const [u1, u2] = t.users;
+      const busy = async (sock, event, payload) => { const p = race(sock, ['gameError', 'queueUpdate', 'roomCreated', 'roomJoined'], 3000); sock.emit(event, payload); return p; };
+      const refused = (r) => r.event === 'gameError' && /กำลังจับคู่/.test(r.payload?.message || '');
+      const dup = await busy(s1, 'joinQueue', { pid: `qa-mm-${u1.id}` });
+      const s2b = open(await connect(port, u2.token));
+      const dup2 = await busy(s2b, 'joinQueue', { pid: `qa-mm-${u2.id}-b` });
+      const made = await busy(s1, 'createRoom', { pid: `qa-mm-${u1.id}`, mode: 'blacksheep', clueRounds: 1 });
+      const joined = await busy(s2, 'joinRoom', { code: hostRoom.code, pid: `qa-mm-${u2.id}` });
+      check('ระหว่างหักเหรียญ: เข้าคิวซ้ำ (socket เดิม/socket ใหม่ของบัญชีเดิม) ถูกปฏิเสธ', refused(dup) && refused(dup2), JSON.stringify([dup, dup2]));
+      check('ระหว่างหักเหรียญ: สร้างห้อง/เข้าห้องจาก socket ที่กำลังจับคู่ถูกปฏิเสธ', refused(made) && refused(joined), JSON.stringify([made, joined]));
+      const back = race(s2, ['rejoinFailed', 'rejoined'], 3000);
+      s2.emit('rejoinRoom', { code: hostRoom.code, pid: `qa-mm-${host.id}`, rejoinToken: 'changeme' }); // ค่าหลอกของเทสต์ ไม่ใช่ความลับ
+      const rj = await back;
+      check('ระหว่างหักเหรียญ: rejoinRoom จาก socket ที่กำลังจับคู่ถูกปฏิเสธก่อนแตะห้อง', rj.event === 'rejoinFailed' && /กำลังจับคู่/.test(rj.payload?.message || ''), JSON.stringify(rj));
+      check('ไม่มีแถวคิวค้าง', matchmaking.snapshot().length === 0, JSON.stringify(matchmaking.snapshot()));
+      await release();
+      const results = await Promise.all(found);
+      check('ปล่อยล็อกแล้วทั้งสามคนได้ matchFound', results.every((r) => r.event === 'matchFound'), JSON.stringify(results.map((r) => r.event)));
+      await sleep(300);
+      const paid = await Promise.all(t.users.map((u) => entries(u.id)));
+      const left = await Promise.all(t.users.map((u) => balanceOf(u.id)));
+      check('หักคนละครั้งเดียว (10 → 8) · ไม่มีแถวคิวค้าง', paid.every((c) => c === 1) && left.every((b) => b === 8) && matchmaking.snapshot().length === 0, JSON.stringify([paid, left]));
+      s1.emit('leaveRoom'); await sleep(200);
+      const after = await busy(s1, 'joinQueue', { pid: `qa-mm-${u1.id}` });
+      check('ตั้งเกมเสร็จแล้วเข้าคิวใหม่ได้', after.event === 'queueUpdate', JSON.stringify(after));
+      s1.emit('leaveQueue'); await race(s1, ['queueLeft']);
+      for (const s of t.list) s.emit('leaveRoom');
+      await sleep(200);
+
+      // การหักล้ม (เหรียญหายระหว่างรอ) → ด่านต้องถูกปลดด้วย
+      const f = await trio('f');
+      const failed = f.list.map((s) => race(s, ['matchFound', 'matchFailed'], 15000));
+      const releaseFail = await holdCharge(f, async (client) => { await client.query('update users set coin_balance = 0 where id = $1', [f.users[0].id]); });
+      await releaseFail();
+      const out = await Promise.all(failed);
+      const retry = race(f.list[1], ['queueUpdate', 'gameError']);
+      f.list[1].emit('joinQueue', { pid: `qa-mm-${f.users[1].id}` });
+      const again = await retry;
+      check('การหักล้ม: matchFailed ทุกคน แล้วเข้าคิวใหม่ได้', out.every((r) => r.event === 'matchFailed') && again.event === 'queueUpdate', JSON.stringify([out.map((r) => r.event), again]));
+      f.list[1].emit('leaveQueue'); await race(f.list[1], ['queueLeft']);
+    }
   } finally {
     for (const s of socks) { try { s.close(); } catch (_) { /* ปิดไปแล้ว */ } }
     server.close();

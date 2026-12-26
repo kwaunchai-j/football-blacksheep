@@ -3,7 +3,13 @@
 // เก็บใน AsyncStorage เหมือน token ของ guest: อายุเท่าห้อง · server ตรวจ token ทุกครั้ง ค่าที่ค้างแล้วหมดอายุแค่ได้ `rejoinFailed`
 import { ROOM_SESSION_KEY, type KeyValueStore } from '../auth/storage';
 
-export type SavedRoom = { code: string; nickname: string; rejoinToken: string };
+export type SavedRoom = {
+  code: string;
+  nickname: string;
+  rejoinToken: string;
+  /** จำนวนรอบใบ้ที่หัวห้องตั้ง (จาก server ตอนเข้าห้อง) — `rejoined` ช่วงใบ้/โหวตส่งจำนวนที่ถูกเพิ่มแล้ว ใช้แทนไม่ได้ · ของที่เก็บไว้ก่อนหน้านี้ไม่มี */
+  clueRounds?: number;
+};
 
 export type RoomSessionStore = {
   save(room: SavedRoom): Promise<void>;
@@ -25,9 +31,9 @@ export function createRoomSessionStore(local: KeyValueStore): RoomSessionStore {
       try {
         const raw = await local.getItem(ROOM_SESSION_KEY);
         if (!raw) return null;
-        const { code, nickname, rejoinToken } = JSON.parse(raw) as Partial<SavedRoom>;
+        const { code, nickname, rejoinToken, clueRounds } = JSON.parse(raw) as Partial<SavedRoom>;
         if (typeof code !== 'string' || !code || typeof nickname !== 'string' || !nickname || typeof rejoinToken !== 'string' || !rejoinToken) return null;
-        return { code, nickname, rejoinToken };
+        return typeof clueRounds === 'number' && clueRounds > 0 ? { code, nickname, rejoinToken, clueRounds } : { code, nickname, rejoinToken };
       } catch {
         return null;
       }

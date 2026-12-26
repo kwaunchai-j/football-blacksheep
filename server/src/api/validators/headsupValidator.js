@@ -1,5 +1,5 @@
 const { ValidationError } = require('../../shared/errors');
-const { asTrimmedString } = require('./common');
+const { asTrimmedString, toNumber } = require('./common');
 
 const HAIR_STYLES = ['spiky', 'short', 'afro', 'long', 'mohawk'];
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -24,16 +24,16 @@ function parseCategoryBody(body = {}, { requireCode }) {
   if (subtitle.length > 60) throw new ValidationError('คำอธิบายสั้นต้องไม่เกิน 60 ตัวอักษร');
 
   const isFree = body.isFree === true;
-  const priceCoins = isFree ? null : Number(body.priceCoins);
+  const priceCoins = isFree ? null : toNumber(body.priceCoins);
   if (!isFree && (!Number.isInteger(priceCoins) || priceCoins < 1 || priceCoins > 100000)) {
     throw new ValidationError('หมวดที่เสียเหรียญต้องระบุราคา 1–100000 เหรียญ');
   }
 
   const hairStyle = asTrimmedString(body.hairStyle) || 'short';
   if (!HAIR_STYLES.includes(hairStyle)) throw new ValidationError('ทรงผมไม่ถูกต้อง');
-  const shirtNo = body.shirtNo === undefined ? 10 : Number(body.shirtNo);
+  const shirtNo = body.shirtNo === undefined ? 10 : toNumber(body.shirtNo);
   if (!Number.isInteger(shirtNo) || shirtNo < 1 || shirtNo > 99) throw new ValidationError('เลขเสื้อต้องเป็น 1–99');
-  const sortOrder = body.sortOrder === undefined ? 0 : Number(body.sortOrder);
+  const sortOrder = body.sortOrder === undefined ? 0 : toNumber(body.sortOrder);
   if (!Number.isInteger(sortOrder) || sortOrder < -1000 || sortOrder > 1000) throw new ValidationError('ลำดับไม่ถูกต้อง');
 
   let entityIds;
@@ -59,7 +59,7 @@ function parseDeckBody(body = {}) {
   if (codes.length === 0 || codes.some((c) => !/^[a-z0-9]{1,24}$/.test(c))) throw new ValidationError('กรุณาเลือกหมวด');
   // เล่นได้ครั้งละ 1 หมวด (ผู้ใช้ตัดสิน 2026-12-19) — ฟิลด์ยังเป็นอาร์เรย์ `categories` ตามสัญญาเดิม
   if (codes.length > 1) throw new ValidationError('เลือกได้ครั้งละ 1 หมวด');
-  const count = body.count === undefined ? 40 : Number(body.count);
+  const count = body.count === undefined ? 40 : toNumber(body.count);
   if (!Number.isInteger(count) || count < 1 || count > MAX_DECK) throw new ValidationError(`จำนวนต้องเป็น 1–${MAX_DECK}`);
   // seconds บังคับ: ต้องเป็นจำนวนเต็ม 30/60/90 (ไม่แปลงจากสตริง) — server ใช้คำนวณ minSec ของ deckToken
   if (!ALLOWED_SECONDS.includes(body.seconds)) throw new ValidationError('เวลาเล่นต้องเป็น 30, 60 หรือ 90 วินาที');

@@ -124,6 +124,28 @@ async function cleanup() {
     const badQ = [];
     for (const qs of ['limit=0', 'limit=501', 'limit=abc', 'offset=-1', 'active=maybe', 'entityType=nope', 'difficulty=x']) badQ.push((await api('GET', `/api/entities?${qs}`)).status);
     check('limit/offset/active/entityType/difficulty ผิดรูป → 400', badQ.every((s) => s === 400), JSON.stringify(badQ));
+    // review.md #120 (ชนิดเดียวกับ #65): ค่าที่ express/qs แปลงเป็น object/array ต้องได้ 400 ไม่ใช่ 500 — ทุกพารามิเตอร์ที่ผ่าน asTrimmedString
+    const shapeQ = [];
+    for (const qs of ['limit[toString]=1', 'limit[valueOf]=1', 'limit[]=5&limit[]=6', 'offset[toString]=1', 'q[toString]=1', 'active[toString]=1', 'entityType[toString]=1', 'difficulty[toString]=1', 'category[toString]=1']) {
+      for (const base of ['/api/entities', '/api/entity-pairs', '/api/quiz-questions']) shapeQ.push([`${base}?${qs}`, (await api('GET', `${base}?${qs}`)).status]);
+    }
+    check('#120: limit/offset/q/active/… เป็น object หรือ array (3 เส้นรายการ × 9 รูปแบบ) → ไม่มี 5xx', shapeQ.every(([, s]) => s < 500), JSON.stringify(shapeQ.filter(([, s]) => s >= 500)));
+    check('#120: object ที่ toString ผิดรูปบน limit → 400 (ไม่ใช่ถูกมองเป็นไม่ส่ง limit)', (await api('GET', '/api/entities?limit[toString]=1')).status === 400);
+    // review.md #124: อักขระ NUL ในพารามิเตอร์ → ฐานข้อมูลปฏิเสธ (22021) = 500 · ต้องไม่ถึงฐาน · และตัวเลขใน body ที่เป็น object ผิดรูปต้องได้ 400
+    const nulQ = [];
+    for (const qs of ['q=%00', 'q=ab%00cd', 'category=%00', 'entityType=%00', 'difficulty=%00']) {
+      for (const base of ['/api/entities', '/api/entity-pairs', '/api/quiz-questions']) nulQ.push([`${base}?${qs}`, (await api('GET', `${base}?${qs}`)).status]);
+    }
+    check('#124: NUL ใน q/category/entityType/difficulty (3 เส้นรายการ × 5 รูปแบบ) → ไม่มี 5xx', nulQ.every(([, s]) => s < 500), JSON.stringify(nulQ.filter(([, s]) => s >= 500)));
+    const nulQ2 = await api('GET', `/api/entities?q=${encodeURIComponent(P)}%00`);
+    check('#124: NUL ท้ายคำค้น = ตัดทิ้ง ค้นเหมือนไม่มี NUL (ไม่ใช่ error)', nulQ2.status === 200 && nulQ2.body.total === 5, JSON.stringify([nulQ2.status, nulQ2.body?.total]));
+    const hsBad = [];
+    for (const body of [
+      { code: 'nulprice', nameTh: 'ทดสอบ', isFree: false, priceCoins: { valueOf: 1, toString: 1 } }, // ทั้งสองเมธอดเรียกไม่ได้ → Number() โยน TypeError
+      { code: 'nulshirt', nameTh: 'ทดสอบ', isFree: true, shirtNo: { valueOf: 1, toString: 1 } },
+      { code: 'nulsort', nameTh: 'ทดสอบ', isFree: true, sortOrder: { valueOf: 1, toString: 1 } },
+    ]) hsBad.push((await api('POST', '/api/headsup/admin/categories', body)).status);
+    check('#124: priceCoins/shirtNo/sortOrder เป็น object/array ผิดรูป → 400 (ไม่ใช่ 500)', hsBad.every((s) => s === 400), JSON.stringify(hsBad));
     const meta = await api('GET', '/api/entities/meta');
     check('meta: entityTypes · difficulties · categories (มีหมวดทดสอบ นับ 5)', meta.status === 200 && meta.body.entityTypes.includes('player') && meta.body.difficulties.join() === 'ง่าย,ยาก' && meta.body.categories.find((c) => c.category === `${P}-cat`)?.count === 5, JSON.stringify(meta.body).slice(0, 200));
 

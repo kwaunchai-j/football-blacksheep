@@ -10,12 +10,19 @@ export default function GameProvider({
   services,
   children,
 }: {
-  services: Pick<Services, 'socket' | 'getPid' | 'roomSession' | 'session'>;
+  services: Pick<Services, 'socket' | 'getPid' | 'roomSession' | 'session' | 'user'>;
   children: ReactNode;
 }) {
   const store = useMemo(
-    () => createGameStore({ socket: services.socket, getPid: services.getPid, roomSession: services.roomSession, session: services.session }),
-    [services.socket, services.getPid, services.roomSession, services.session],
+    () =>
+      createGameStore({
+        socket: services.socket,
+        getPid: services.getPid,
+        roomSession: services.roomSession,
+        session: services.session,
+        onBetaFrameGranted: () => void services.user.refresh(),
+      }),
+    [services.socket, services.getPid, services.roomSession, services.session, services.user],
   );
   useEffect(() => store.start(), [store]);
   const state = useSyncExternalStore(store.subscribe, store.get, store.get);

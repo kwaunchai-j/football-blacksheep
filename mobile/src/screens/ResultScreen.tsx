@@ -8,6 +8,7 @@ import Plate, { plateInk } from '../components/Plate';
 import RankList, { type RankRow } from '../components/RankList';
 import ReadyFooter from '../components/ReadyFooter';
 import RoomFrame from '../components/RoomFrame';
+import RoomResync from '../components/RoomResync';
 import SectionTitle from '../components/SectionTitle';
 import { useFrameCatalogMap } from '../frames/catalog';
 import { frameAssetFor } from '../game/avatars';
@@ -36,7 +37,7 @@ export default function ResultScreen({ services }: { services: Pick<Services, 'f
   const villagersWon = result?.outcome === 'villagers_win';
   const resultKey = result ? `${result.outcome}|${result.blacksheepNickname}|${result.deadline}` : null;
 
-  if (!result) return null;
+  if (!result) return <RoomResync screen="result" />;
 
   const meta = OUTCOME_META[result.outcome] ?? { title: String(result.outcome ?? ''), sub: '', color: 'success' };
   const pointsByName = new Map<string, number>((result.pointsAwarded ?? []).map((p: { nickname: string; points: number }) => [p.nickname, p.points]));

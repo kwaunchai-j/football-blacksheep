@@ -6,6 +6,7 @@ import PlayerAvatar from '../components/PlayerAvatar';
 import Plate, { PlateFill, plateInk } from '../components/Plate';
 import ReportPlayerButton from '../components/ReportPlayerButton';
 import RoomFrame from '../components/RoomFrame';
+import RoomResync from '../components/RoomResync';
 import SectionTitle from '../components/SectionTitle';
 import { useFrameCatalogMap } from '../frames/catalog';
 import { frameAssetFor } from '../game/avatars';
@@ -26,7 +27,7 @@ export default function ClueScreen({ services }: { services: Pick<Services, 'fra
   const { colors } = useTheme();
   const { clue, turnTimeoutMs, pid, players } = useGameState();
   const assetUrls = useFrameCatalogMap(services.frames);
-  if (!clue) return null;
+  if (!clue) return <RoomResync screen="clue" />;
 
   const avatarOf = (id: string) => players.find((p) => p.id === id)?.avatar ?? null;
   const total = Math.max(clue.roundsRequired || 0, 0);

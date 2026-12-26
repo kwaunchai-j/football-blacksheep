@@ -64,7 +64,7 @@ describe('game store — rooms (T-2101 · PN-12 · RC-1)', () => {
     fake.fire('roomCreated', roomPayload({ mode: 'quiz' }));
     await flush();
     expect(store.get()).toMatchObject({ screen: 'lobby', code: 'AB12C', mode: 'quiz', isHost: true, myNickname: 'สมชาย', pending: null });
-    expect(await roomSession.load()).toEqual({ code: 'AB12C', nickname: 'สมชาย', rejoinToken: 'RT-1' });
+    expect(await roomSession.load()).toEqual({ code: 'AB12C', nickname: 'สมชาย', rejoinToken: 'RT-1', clueRounds: 3 });
   });
 
   it('joinRoom upper-cases and trims the 5-char code; bad codes never reach the server', async () => {

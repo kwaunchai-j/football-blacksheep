@@ -18,8 +18,13 @@ class ValidationError extends AppError {
 }
 
 class UnauthorizedError extends AppError {
-  constructor(message) {
+  // code (ไม่บังคับ) ใส่ใน body ของ HTTP response เหมือน ForbiddenError — เช่น 'ACCOUNT_DISABLED' (design.md MA-18)
+  constructor(message, code) {
     super(message, 401);
+    if (code) {
+      this.code = code;
+      this.exposeCode = true;
+    }
   }
 }
 
@@ -30,8 +35,13 @@ class NotFoundError extends AppError {
 }
 
 class ForbiddenError extends AppError {
-  constructor(message) {
+  // code (ไม่บังคับ) = รหัสที่ client ใช้ตัดสินใจ — ถูกใส่ใน body ของ HTTP response ด้วย (errorHandler) เช่น 'ACCOUNT_DISABLED' (design.md GA-12)
+  constructor(message, code) {
     super(message, 403);
+    if (code) {
+      this.code = code;
+      this.exposeCode = true;
+    }
   }
 }
 

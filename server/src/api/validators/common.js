@@ -1,4 +1,5 @@
 const { ValidationError } = require('../../shared/errors');
+const { stripControlChars } = require('../../shared/textClean');
 
 const PG_INT_MAX = 2147483647;
 const MAX_PAGE_SIZE = 500;
@@ -10,8 +11,22 @@ function parseIdParam(value) {
   return id;
 }
 
+// ค่าจาก query/body → สตริง · object ที่ toString ผิดรูป (`?limit[toString]=1` → { toString: '1' }) ทำให้ String() โยน TypeError = 500 (review.md #120 · ชนิดเดียวกับ #65)
+// → 400 "ค่าที่ส่งมาไม่ถูกต้อง" แทน · ค่าอื่นทำงานเหมือนเดิมทุกอย่าง
 function asTrimmedString(value) {
-  return String(value ?? '').trim();
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'object') {
+    let text;
+    try { text = String(value); } catch (_) { throw new ValidationError('ค่าที่ส่งมาไม่ถูกต้อง'); }
+    return stripControlChars(text).trim();
+  }
+  return stripControlChars(value).trim(); // NUL → ฐานข้อมูลปฏิเสธ = 500 (review.md #124)
+}
+
+// ตัวเลขจาก body — object/array ที่ valueOf ผิดรูปทำให้ Number() โยน TypeError = 500 (review.md #124) → NaN ให้ผู้เรียกตอบ 400 ตามปกติ
+function toNumber(value) {
+  if (value !== null && typeof value === 'object') return Number.NaN;
+  return Number(value);
 }
 
 // เลขล้วน 1…ค่าสูงสุดของ INT — "12abc" "-1" "1e9" ไม่ผ่าน และเลขเกินช่วงไม่หลุดไปให้ฐานตอบ 500
@@ -68,6 +83,7 @@ function assertMaxLength(value, max, label) {
 module.exports = {
   parseIdParam,
   asTrimmedString,
+  toNumber,
   parsePositiveId,
   parseOffset,
   parsePaging,

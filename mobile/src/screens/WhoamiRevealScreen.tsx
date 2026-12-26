@@ -5,6 +5,7 @@ import GameScreen from '../components/GameScreen';
 import PlayerAvatar from '../components/PlayerAvatar';
 import RankList from '../components/RankList';
 import ReadyFooter from '../components/ReadyFooter';
+import RoomResync from '../components/RoomResync';
 import SectionTitle from '../components/SectionTitle';
 import { useFrameCatalogMap } from '../frames/catalog';
 import { frameAssetFor } from '../game/avatars';
@@ -22,7 +23,7 @@ export default function WhoamiRevealScreen({ services }: { services: Pick<Servic
   const { colors } = useTheme();
   const { whoamiReveal, players, pid } = useGameState();
   const assetUrls = useFrameCatalogMap(services.frames);
-  if (!whoamiReveal) return null;
+  if (!whoamiReveal) return <RoomResync screen="whoamiReveal" />;
 
   const me = players.find((p) => p.id === pid)?.nickname ?? null;
   const reveals: Reveal[] = whoamiReveal.reveals ?? [];

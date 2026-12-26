@@ -18,7 +18,7 @@
   const METRIC_LABELS = {
     'live.onlineAccounts': 'ออนไลน์ตอนนี้', 'live.onlineSockets': 'การเชื่อมต่อที่เปิดอยู่', 'live.playersInRooms': 'คนอยู่ในห้อง', 'live.rooms': 'ห้องที่เปิดอยู่',
     'accounts.total': 'บัญชีทั้งหมด', 'accounts.members': 'สมาชิก', 'accounts.guests': 'guest', 'accounts.deactivated': 'บัญชีที่ปิดใช้งาน', 'accounts.newToday': 'บัญชีใหม่วันนี้',
-    newAccountsPerDay: 'บัญชีใหม่ต่อวัน', 'games.total': 'เกมทั้งหมด', 'games.today': 'เกมวันนี้', gamesPerDay: 'เกมต่อวัน',
+    newAccountsPerDay: 'บัญชีใหม่ต่อวัน', 'games.total': 'ห้องที่เริ่มเล่นทั้งหมด', 'games.today': 'ห้องที่เริ่มเล่นวันนี้', gamesPerDay: 'ห้องที่เริ่มเล่นต่อวัน',
   };
 
   const sum = (list, pick) => list.reduce((n, x) => n + (Number(pick(x)) || 0), 0);
@@ -95,12 +95,12 @@
     return section('การเล่น', '',
       h('div', { class: 'acc' },
         h('div', null,
-          h('div', { class: 'sub' }, 'เกมที่เริ่มวันนี้'), h('span', { class: 'num' }, ui.fmt.num(s.games.today)),
-          kv('จากห้อง', `${ui.fmt.num(today.rooms)} ห้อง`), kv('7 วันล่าสุด', ui.fmt.num(sum(rows.slice(-7), (r) => r.games))), kv('ทั้งหมด', ui.fmt.num(s.games.total)),
-          h('div', { class: 'sub' }, 'นับเกมที่เริ่ม ทุกโหมดรวมกัน (ยังแยกโหมดไม่ได้) · ห้องเดียวเล่นต่อหลายเกมนับหลายเกม')),
+          h('div', { class: 'sub' }, 'ห้องที่เริ่มเล่นวันนี้'), h('span', { class: 'num' }, ui.fmt.num(s.games.today)),
+          kv('รหัสห้องไม่ซ้ำ', `${ui.fmt.num(today.rooms)} ห้อง`), kv('7 วันล่าสุด', ui.fmt.num(sum(rows.slice(-7), (r) => r.games))), kv('ทั้งหมด', ui.fmt.num(s.games.total)),
+          h('div', { class: 'sub' }, 'นับต่อห้อง ไม่ใช่ต่อเกม: ห้องนับ 1 ตอนเริ่มเกมแรก เล่นต่อกี่เกมในห้องเดิมก็ไม่นับเพิ่ม · ทุกโหมดรวมกัน (ยังแยกโหมดไม่ได้)')),
         h('div', null,
-          h('div', { class: 'sub' }, `เกมที่เริ่มต่อวัน · ${rows.length} วัน`),
-          chart('เกมที่เริ่มรายวัน', rows, (r) => [r.games], (r) => `${ui.fmt.day(r.day)} · ${r.games} เกม จาก ${r.rooms} ห้อง`, true))));
+          h('div', { class: 'sub' }, `ห้องที่เริ่มเล่นต่อวัน · ${rows.length} วัน`),
+          chart('ห้องที่เริ่มเล่นรายวัน', rows, (r) => [r.games], (r) => `${ui.fmt.day(r.day)} · ${r.games} ห้อง`, true))));
   }
 
   function definitions(metrics) {
@@ -139,7 +139,7 @@
     };
     const n = ui.fmt.num;
     return section('เนื้อหาพร้อมเล่นไหม', '',
-      skewed ? ui.banner(`เฉลยกระจุกที่ข้อ ${top[0].toUpperCase()}: ${['a', 'b', 'c', 'd'].map((k) => `${k.toUpperCase()} ${dist[k]}`).join(' · ')} จาก ${total} ข้อ แอปไม่สลับตัวเลือก ผู้เล่นจะเดาได้`, '', [ui.link('ดูคำถาม', () => Admin.go('quiz'))]) : null,
+      skewed ? ui.banner(`เฉลยกระจุกที่ข้อ ${top[0].toUpperCase()}: ${['a', 'b', 'c', 'd'].map((k) => `${k.toUpperCase()} ${dist[k]}`).join(' · ')} จาก ${total} ข้อ (เกมสลับตำแหน่งตัวเลือกตอนเล่น ผู้เล่นจึงเดาจากตำแหน่งไม่ได้)`, '', [ui.link('ดูคำถาม', () => Admin.go('quiz'))]) : null,
       h('table', { class: 't' },
         h('thead', null, h('tr', null, ['โหมด', 'เปิดใช้', 'ง่าย', 'กลาง', 'ยาก', 'เกมต้องการ'].map((t) => h('th', { scope: 'col' }, t)))),
         h('tbody', null,

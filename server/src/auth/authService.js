@@ -4,7 +4,11 @@ const walletRepository = require('../db/repositories/walletRepository');
 const { env } = require('../config/env');
 const { features } = require('../config/features');
 const logger = require('../shared/logger');
-const { ForbiddenError } = require('../shared/errors');
+const { UnauthorizedError, ForbiddenError } = require('../shared/errors');
+
+// 403 ของบัญชีที่ถูกปิด (design.md GA-12 · MD-10) — ข้อความเดิมของ guest · code ให้แอปแยกจาก 403 อื่น
+const ACCOUNT_DISABLED_MESSAGE = 'บัญชีนี้ถูกปิดการใช้งาน';
+const ACCOUNT_DISABLED_CODE = 'ACCOUNT_DISABLED';
 const { publicAvatar } = require('../shared/avatar');
 const { verifyAuthToken } = require('./tokens');
 const guestUpgrade = require('./guestUpgrade');
@@ -64,51 +68,66 @@ async function resolveGuestForUpgrade(guestToken) {
   return user;
 }
 
-// มีสมาชิกด้วย identity นี้อยู่แล้ว + มี guest → รวม (GA-6) · ไม่เข้าเงื่อนไขตอนล็อกแถว (null) → login ปกติเป็นสมาชิกคนนั้น
-async function mergeOrPlainLogin(guest, existing) {
-  return (await guestUpgrade.mergeGuestIntoMember(guest, existing)) || existing;
+// สมาชิกที่ถูกปิด → 403 ACCOUNT_DISABLED (design.md GA-12) — ด่านเดียวของทุกทางที่คืนสมาชิกที่มีอยู่ (หาเจอตรง ๆ · หาเจอหลังชน UNIQUE · หาเจอหลังรวมไม่เข้าเงื่อนไข)
+// ต้องเรียก **ก่อน** แตะแถว guest เสมอ: ไม่ล็อก ไม่รวม ไม่อัปเกรด ไม่ออก token ที่ใช้ไม่ได้ ไม่ให้โบนัส · ใช้ทั้ง beta และ full
+function assertMemberActive(member) {
+  if (!member.is_active) throw new ForbiddenError(ACCOUNT_DISABLED_MESSAGE, ACCOUNT_DISABLED_CODE);
+  return member;
+}
+
+// มีสมาชิกด้วย identity นี้อยู่แล้ว + มี guest → รวม (GA-6) · ไม่เข้าเงื่อนไขตอนล็อกแถว (null) → login ปกติเป็นสมาชิกคนนั้น ('none')
+async function mergeOrPlainLogin(guest, existing, find) {
+  const merged = await guestUpgrade.mergeGuestIntoMember(guest, existing);
+  if (merged) return { user: merged, guestMerge: 'merged' };
+  // ไม่รวม: สมาชิกอาจถูกปิดคั่นกลางระหว่างเช็กกับล็อกแถว → อ่านสถานะล่าสุดอีกครั้งก่อนตอบ (ไม่ออก token ที่ใช้ไม่ได้)
+  return { user: assertMemberActive((await find()) || existing), guestMerge: 'none' };
 }
 
 // หา-หรือ-สร้างสมาชิก โดยอ้างด้วย id ของผู้ให้บริการอย่างเดียว (google_id / apple_id) — ห้ามจับคู่ด้วยอีเมล (MA-9)
 // คำขอล็อกอินครั้งแรกสองอันพร้อมกัน: ตัวหลังชน UNIQUE (23505) → หาแถวที่อีกตัวเพิ่งสร้าง แทนที่จะตอบ 500
 // guest (มีเมื่อแนบ guestToken ที่ใช้ได้ใน full): ไม่มีสมาชิกด้วย identity นี้ → อัปเกรดแถว guest เป็นสมาชิก (GA-5 · `upgrade`)
 // · มีแล้ว → รวม guest เข้าสมาชิกนั้น (GA-6) · ทั้งสองทางไม่เข้าเงื่อนไข → ไหลเข้าเส้น login ปกติข้างล่าง
+// คืน { user, guestMerge } (GA-12): 'upgraded' = แถว guest กลายเป็นสมาชิก · 'merged' = รวมเข้าสมาชิกเดิมแล้ว (commit แล้วเท่านั้น) · 'none' = ที่เหลือทั้งหมด
 async function findOrCreateMember({ find, create, upgrade, guest = null }) {
   let existing = await find();
-  if (guest && existing) return mergeOrPlainLogin(guest, existing);
+  if (existing) assertMemberActive(existing);
+  if (guest && existing) return mergeOrPlainLogin(guest, existing, find);
   if (guest && !existing) {
     try {
       const upgraded = await upgrade(guest);
-      if (upgraded) return upgraded;
+      if (upgraded) return { user: upgraded, guestMerge: 'upgraded' };
     } catch (err) {
       // identity นี้ถูกสร้างเป็นสมาชิกไปแล้วระหว่างทาง (ชน UNIQUE) → กลายเป็นกรณีรวมเข้าสมาชิกที่มีอยู่
       if (err.code !== '23505') throw err;
       existing = await find();
       if (!existing) throw err;
-      return mergeOrPlainLogin(guest, existing);
+      assertMemberActive(existing);
+      return mergeOrPlainLogin(guest, existing, find);
     }
     existing = await find(); // upgrade ได้ null (guest ถูกใช้ไปก่อน) — อาจมีสมาชิกที่คำขอคู่ขนานเพิ่งสร้าง
+    if (existing) assertMemberActive(existing);
   }
-  if (existing) return existing;
+  if (existing) return { user: existing, guestMerge: 'none' };
   let user;
   try {
     user = await create();
   } catch (err) {
     if (err.code === '23505') {
       const winner = await find();
-      if (winner) return winner;
+      if (winner) return { user: assertMemberActive(winner), guestMerge: 'none' };
     }
     throw err;
   }
   await grantSignupBonus(user);
-  return user;
+  return { user, guestMerge: 'none' };
 }
 
 // เข้าสู่ระบบด้วย Google — สมัครสมาชิกอัตโนมัติถ้ายังไม่เคยมีบัญชี (ไม่มีขั้นตอนสมัครแยกต่างหาก)
 // picture จาก Google ถูกทิ้งโดยเจตนา — ระบบไม่อ่าน ไม่เก็บ ไม่แสดงรูปจากบัญชี Google (design.md AV-2 · เคาะ 2026-09-12)
 // email / displayName เป็น null ได้
 // guest = แถวจาก resolveGuestForUpgrade (ไม่ส่ง = login ปกติ)
-async function loginWithGoogle({ googleId, email = null, displayName = null }, guest = null) {
+// signInWith* คืน { user, guestMerge } (ที่ controller ใช้) · loginWith* คืนแค่แถวผู้ใช้ (รูปเดิมที่เทสต์/สคริปต์เรียกใช้)
+function signInWithGoogle({ googleId, email = null, displayName = null }, guest = null) {
   return findOrCreateMember({
     find: () => userRepository.findByGoogleId(googleId),
     create: () => userRepository.createWithGoogle({ googleId, email, displayName }),
@@ -116,16 +135,22 @@ async function loginWithGoogle({ googleId, email = null, displayName = null }, g
     guest,
   });
 }
+async function loginWithGoogle(claims, guest = null) {
+  return (await signInWithGoogle(claims, guest)).user;
+}
 
 // เข้าสู่ระบบด้วย Apple (design.md MA-8/MA-9) — apple_id = claim `sub` · Google กับ Apple ที่อีเมลเดียวกัน = สองบัญชีแยกกัน
 // email มีแค่ครั้งแรกและอาจเป็น relay · displayName มาจาก fullName ที่แอปส่งมา (มีแค่ครั้งแรกเช่นกัน) ห้ามแสดงที่ไหน (F-2)
-async function loginWithApple({ appleId, email = null, displayName = null }, guest = null) {
+function signInWithApple({ appleId, email = null, displayName = null }, guest = null) {
   return findOrCreateMember({
     find: () => userRepository.findByAppleId(appleId),
     create: () => userRepository.createWithApple({ appleId, email, displayName }),
     upgrade: (g) => guestUpgrade.upgradeGuestToMember(g, { appleId, email, displayName }),
     guest,
   });
+}
+async function loginWithApple(claims, guest = null) {
+  return (await signInWithApple(claims, guest)).user;
 }
 
 // ตัวผูกเครื่องของ guest — ในฐานมีแค่ค่านี้ ไม่มีค่าดิบของ secret (design.md GA-2)
@@ -148,20 +173,38 @@ async function loginAsGuest(hash, existing = null) {
     }
   }
   // บัญชีที่ถูกปิด (MD-10): ตอบ 403 ไม่ออก token ที่ใช้ไม่ได้ และไม่สร้างแถวใหม่ให้ secret เดิม
-  if (!user.is_active) throw new ForbiddenError('บัญชีนี้ถูกปิดการใช้งาน');
+  if (!user.is_active) throw new ForbiddenError(ACCOUNT_DISABLED_MESSAGE, ACCOUNT_DISABLED_CODE);
   return user;
 }
 
 // ยืนยันว่า token ที่ถอดออกมาแล้วยังตรงกับสถานะปัจจุบันของบัญชีในฐานข้อมูล
 // (บัญชีอาจถูกปิด หรือ token_version ถูกเพิ่มไปแล้วหลังกด "ออกจากระบบทุกเครื่อง")
 // claim `kind` ไม่ถูกอ่านที่นี่ — สิทธิ์ตัดสินจาก user.account_kind ที่ได้จากฐานเท่านั้น (MA-4)
-async function resolveUserFromClaims(claims) {
+async function findClaimedUser(claims) {
   if (!claims?.sub) return null;
   // sub ต้องเป็นเลขจำนวนเต็มบวก — token ที่เซ็นถูกต้องก็ไม่ควรพา query ไปเจอค่าแปลก ๆ
   if (!/^[1-9][0-9]{0,17}$/.test(String(claims.sub))) return null;
-  const user = await userRepository.findById(claims.sub);
-  if (!user || !user.is_active || user.token_version !== claims.tv) return null;
-  return user;
+  return userRepository.findById(claims.sub);
 }
 
-module.exports = { loginWithGoogle, loginWithApple, loginAsGuest, guestDeviceHash, resolveGuestForUpgrade, resolveUserFromClaims, toPublicUser };
+function isSessionValid(user, claims) {
+  return Boolean(user && user.is_active && user.token_version === claims.tv);
+}
+
+async function resolveUserFromClaims(claims) {
+  const user = await findClaimedUser(claims);
+  return isSessionValid(user, claims) ? user : null;
+}
+
+// ของ requireAuth (REST) เท่านั้น — เหมือน resolveUserFromClaims แต่บอกสาเหตุเมื่อ **บัญชีถูกปิด** (design.md MA-18):
+// token ใช้ไม่ได้/หาแถวไม่เจอ → null · ถูกปิด (ไม่ใช่ guest ที่ถูกรวม) → 401 ACCOUNT_DISABLED · นอกนั้น null/แถว ตามเดิม
+// ต้องเช็กการปิด **ก่อน** token_version — การปิดบัญชีเพิ่มเวอร์ชันเสมอ token ที่ออกก่อนปิดจึงไม่ตรงทุกใบ
+async function authenticateClaims(claims) {
+  const user = await findClaimedUser(claims);
+  if (user && !user.is_active && !user.merged_into_user_id) {
+    throw new UnauthorizedError(ACCOUNT_DISABLED_MESSAGE, ACCOUNT_DISABLED_CODE);
+  }
+  return isSessionValid(user, claims) ? user : null;
+}
+
+module.exports = { signInWithGoogle, signInWithApple, loginWithGoogle, loginWithApple, loginAsGuest, guestDeviceHash, resolveGuestForUpgrade, resolveUserFromClaims, authenticateClaims, toPublicUser };

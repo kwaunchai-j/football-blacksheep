@@ -6,6 +6,8 @@ import { GUEST_TOKEN_KEY, MEMBER_TOKEN_KEY, type KeyValueStore } from './storage
 import type { AccountKind } from '../api/auth';
 
 export type SessionState = { token: string; kind: AccountKind } | null;
+/** ทำไม session ถึงถูกล้าง — มีค่าเฉพาะเหตุที่ต้องบอกผู้ใช้ (token หมดอายุ/logout ปกติ = null) */
+export type SessionEndReason = 'account_disabled';
 type Listener = (state: SessionState) => void;
 
 export type SessionStore = {
@@ -22,8 +24,12 @@ export type SessionStore = {
   /**
    * token ที่ส่งไปแล้วถูกปฏิเสธ (HTTP 401 · socket `unauthorized`) → ล้าง session **เฉพาะเมื่อ token นั้นยังเป็นปัจจุบัน**
    * (คำขอเก่าที่ตอบช้าห้ามล้าง token ใหม่ที่เพิ่ง login) · คืน true เมื่อมีการล้างจริง
+   * `reason` ที่มาทีหลังของ token ที่เพิ่งถูกล้างไป (server ตอบเหตุผลช้ากว่าการเด้ง) ยังถูกบันทึก — review.md #137
    */
-  invalidate(tokenRejected: string): Promise<boolean>;
+  invalidate(tokenRejected: string, reason?: SessionEndReason): Promise<boolean>;
+  /** เหตุผลของการล้างครั้งล่าสุด — หน้า login แสดงข้อความตามนี้ · หายเมื่อ login/logout ใหม่ */
+  endReason(): SessionEndReason | null;
+  clearEndReason(): void;
   /**
    * #66 (GA-5): ระหว่างรอผล login/อัปเกรด การปฏิเสธ token เก่าจะ **ไม่ล้าง session ทันที** (กันหน้า login กระพริบ) —
    * เก็บไว้ก่อน · ถ้า login สำเร็จ (save token ใหม่) ถือว่าหมดความหมาย · ถ้า login ล้มเหลวแล้วปล่อย hold ก็ค่อยล้างถ้า token เดิมยังเป็นปัจจุบัน
@@ -37,7 +43,9 @@ export function createSessionStore({ secure, local }: { secure: KeyValueStore; l
   let state: SessionState = null;
   const listeners = new Set<Listener>();
   let holds = 0;
-  let pendingRejected: string | null = null;
+  let pendingRejected: { token: string; reason: SessionEndReason | null } | null = null;
+  let lastRejected: string | null = null;
+  let endReason: SessionEndReason | null = null;
 
   const emit = () => {
     for (const l of [...listeners]) l(state);
@@ -63,6 +71,8 @@ export function createSessionStore({ secure, local }: { secure: KeyValueStore; l
 
   async function save(token: string, kind: AccountKind) {
     state = { token, kind };
+    endReason = null;
+    lastRejected = null;
     emit();
     if (kind === 'member') {
       await secure.setItem(MEMBER_TOKEN_KEY, token);
@@ -73,12 +83,15 @@ export function createSessionStore({ secure, local }: { secure: KeyValueStore; l
     }
   }
 
-  async function clear() {
+  async function wipe(reason: SessionEndReason | null, rejected: string | null) {
     state = null;
     pendingRejected = null;
+    endReason = reason;
+    lastRejected = rejected;
     emit();
     await Promise.all([secure.removeItem(MEMBER_TOKEN_KEY), local.removeItem(GUEST_TOKEN_KEY)]);
   }
+  const clear = () => wipe(null, null);
 
   return {
     load,
@@ -87,14 +100,28 @@ export function createSessionStore({ secure, local }: { secure: KeyValueStore; l
     get: () => state,
     getToken: () => state?.token ?? null,
     readGuestToken: () => safeGet(local, GUEST_TOKEN_KEY),
-    async invalidate(tokenRejected) {
-      if (!state || state.token !== tokenRejected) return false;
-      if (holds > 0) {
-        pendingRejected = tokenRejected;
+    async invalidate(tokenRejected, reason) {
+      if (!state) {
+        if (reason && tokenRejected === lastRejected && endReason !== reason) {
+          endReason = reason;
+          emit();
+        }
         return false;
       }
-      await clear();
+      if (state.token !== tokenRejected) return false;
+      if (holds > 0) {
+        pendingRejected = { token: tokenRejected, reason: reason ?? pendingRejected?.reason ?? null };
+        return false;
+      }
+      await wipe(reason ?? null, tokenRejected);
       return true;
+    },
+    endReason: () => endReason,
+    clearEndReason() {
+      lastRejected = null;
+      if (!endReason) return;
+      endReason = null;
+      emit();
     },
     hold() {
       holds += 1;
@@ -104,9 +131,9 @@ export function createSessionStore({ secure, local }: { secure: KeyValueStore; l
         released = true;
         holds -= 1;
         if (holds > 0 || !pendingRejected) return;
-        const t = pendingRejected;
+        const { token, reason } = pendingRejected;
         pendingRejected = null;
-        if (state?.token === t) await clear();
+        if (state?.token === token) await wipe(reason, token);
       };
     },
     subscribe(listener) {

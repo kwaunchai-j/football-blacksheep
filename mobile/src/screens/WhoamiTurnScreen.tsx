@@ -5,6 +5,7 @@ import Button from '../components/Button';
 import CountdownTimer from '../components/CountdownTimer';
 import GameScreen from '../components/GameScreen';
 import GuessPicker, { type Entity } from '../components/GuessPicker';
+import RoomResync from '../components/RoomResync';
 import SectionTitle from '../components/SectionTitle';
 import { useGameActions, useGameState } from '../game/gameContexts';
 import { SHAPE, type Theme, type ThemeColors } from '../theme';
@@ -35,7 +36,7 @@ export default function WhoamiTurnScreen() {
 
   const myTurn = Boolean(whoami && whoami.currentTurnId === pid && !whoami.pendingQuestion);
 
-  if (!whoami) return null;
+  if (!whoami) return <RoomResync screen="whoamiTurn" />;
 
   const finished: string[] = whoami.finishedPids ?? [];
   const pending = (whoami.pendingQuestion ?? null) as Pending | null;

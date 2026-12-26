@@ -4,6 +4,7 @@ import Button from '../components/Button';
 import PlayerAvatar from '../components/PlayerAvatar';
 import { PlateFill } from '../components/Plate';
 import RoomFrame from '../components/RoomFrame';
+import RoomResync from '../components/RoomResync';
 import { useFrameCatalogMap } from '../frames/catalog';
 import { frameAssetFor } from '../game/avatars';
 import { useGameActions, useGameState } from '../game/gameContexts';
@@ -14,13 +15,14 @@ import { useThemedStyles } from '../useTheme';
 // จอโหวตของโหมดแกะดำ (T-2101 · B-805) — เลือกคนที่ไม่ใช่ตัวเอง หรือ "ข้ามโหวตรอบนี้" · โหวตแล้วปิดปุ่มทั้งหมดและเน้นอันที่เลือก
 // หน้าตาตามฉบับอนุมัติ 2026-12-08 (T-2804 · `uxui/redesign-v2.html` จอ "โหวต"): แถบบนบอกจำนวนที่โหวตแล้ว · แถวผู้เล่นเป็นแผ่นเอียง (ที่เลือก = กรอบฟ้า + ✓) · "ข้ามโหวตรอบนี้" ติดล่าง · **ไม่มีขั้นกดยืนยัน** (UX-35 ขั้นยืนยันโหวต ยังไม่ได้สร้าง — แตะชื่อแล้วส่งทันทีเหมือนเดิม)
 //   สถานะ: ยังไม่เลือก · โหวตแล้ว (ที่เหลือจาง) · ข้ามโหวต · ชื่อ/คำใบ้ยาว (ขึ้นบรรทัดใหม่ ไม่ตัด) · ผู้เล่นไม่มีคำใบ้ (—)
+// เวลาโหวต (review.md #130): ตัวจับเวลาตัวเดียวกับจอใบ้คำ ตำแหน่งเดียวกัน · คนที่โหวตแล้วยังเห็น · ครบเวลา server นับคนที่ไม่โหวตเป็นข้ามโหวต
 // สถานะ optimistic: store ตั้ง votedFor ทันทีที่ส่งสำเร็จ (ส่งไม่ได้ตอนหลุดเชื่อมต่อ = ไม่ตั้ง + แจ้งเตือน) · ผลโหวตตัดสินที่ server (MA-13)
 export default function VotingScreen({ services }: { services: Pick<Services, 'frames'> }) {
   const styles = useThemedStyles(makeStyles);
   const { voting, votedFor, pid } = useGameState();
   const { submitVote } = useGameActions();
   const assetUrls = useFrameCatalogMap(services.frames);
-  if (!voting) return null;
+  if (!voting) return <RoomResync screen="voting" />;
 
   const hasVoted = votedFor !== null || voting.hasVoted;
   const choices = voting.players.filter((p) => p.id !== pid);
@@ -36,6 +38,7 @@ export default function VotingScreen({ services }: { services: Pick<Services, 'f
       title="ใครคือแกะดำ?"
       subtitle={`โหวตแล้ว ${voting.votesIn} จาก ${voting.totalPlayers} คน`}
       subtitleTestID="votes-in"
+      timer={voting.voteTimeoutMs && voting.deadline ? { deadline: voting.deadline, totalMs: voting.voteTimeoutMs, size: 48 } : undefined}
       gap={8}
       foot={
         <>

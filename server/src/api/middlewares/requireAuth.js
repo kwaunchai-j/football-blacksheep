@@ -4,7 +4,8 @@ const { UnauthorizedError } = require('../../shared/errors');
 
 // ด่านยืนยันตัวตนของ REST ทุกเส้นที่ไม่อยู่ในรายการยกเว้นของ design.md MA-11
 // อ่าน token จาก header `Authorization: Bearer <token>` เท่านั้น (ไม่มี cookie แล้ว — MA-4) แล้วเทียบกับฐานทุกครั้ง:
-// token ปลอม/หมดอายุ · บัญชีถูกปิด · token_version เก่า → 401 เหมือนกันหมด (ไม่บอกว่าผิดเพราะอะไร)
+// token ปลอม/หมดอายุ · token_version เก่า · guest ที่ถูกรวม → 401 เหมือนกันหมด (ไม่บอกว่าผิดเพราะอะไร)
+// ข้อยกเว้นเดียว: บัญชีถูกปิด → 401 code ACCOUNT_DISABLED ให้แอปบอกผู้ใช้ได้ (design.md MA-18 · ลำดับเช็กอยู่ที่ authService.authenticateClaims)
 // สำเร็จ → แปะ req.user (แถวจากฐาน รวม account_kind) ให้ controller · ไม่มี token → 401 ทันที ไม่มี "ปล่อยผ่านเป็น guest" อีกแล้ว
 //
 // ตัวนี้แค่บอกว่า "มี token ที่ใช้ได้" — **ไม่ได้แปลว่าเป็นสมาชิก**: บัญชี guest ผ่านด่านนี้เช่นกัน
@@ -14,7 +15,7 @@ const { UnauthorizedError } = require('../../shared/errors');
 async function requireAuth(req, res, next) {
   try {
     const claims = verifyAuthToken(readBearerToken(req.get('authorization')));
-    const user = claims ? await authService.resolveUserFromClaims(claims) : null;
+    const user = claims ? await authService.authenticateClaims(claims) : null;
     if (!user) return next(new UnauthorizedError('กรุณาเข้าสู่ระบบก่อน'));
     req.user = user;
     return next();

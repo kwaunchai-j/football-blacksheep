@@ -47,7 +47,7 @@ export default function LobbyScreen({ services }: { services: Pick<Services, 'fe
 
   const canStart = players.length >= MIN_PLAYERS && players.length <= MAX_PLAYERS;
   const modeText = (mode && MODE_LABEL[mode]) || MODE_LABEL.blacksheep;
-  const subtitle = [mode === 'blacksheep' ? `${clueRoundsSetting} รอบใบ้` : null, difficulty === 'hard' ? 'ระดับยาก' : 'ระดับมาตรฐาน'].filter(Boolean).join(' · ');
+  const subtitle = [mode === 'blacksheep' && clueRoundsSetting ? `${clueRoundsSetting} รอบใบ้` : null, difficulty === 'hard' ? 'ระดับยาก' : 'ระดับมาตรฐาน'].filter(Boolean).join(' · ');
 
   return (
     <ScreenFrame

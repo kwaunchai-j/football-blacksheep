@@ -16,6 +16,8 @@ const {
 } = require('./constants');
 
 const MODE_CLOSED_MESSAGE = 'โหมดนี้ยังไม่เปิด';
+// กลับเข้าที่นั่งที่ไม่ใช่ของบัญชีนี้ (และไม่ใช่ที่นั่งของ guest ที่รวมเข้าบัญชีนี้) — ข้อความเดียวกับ rejoin ที่ข้อมูลไม่ครบ (GA-13)
+const REJOIN_DENIED_MESSAGE = 'ไม่สามารถกลับเข้าห้องได้';
 
 // จัดการ "วงจรชีวิตของห้อง" — สร้าง/เข้า/กลับเข้า/ออก และสั่งเริ่มรอบตามโหมดของห้อง
 // กติกาเฉพาะโหมดไม่ได้อยู่ในคลาสนี้ (อยู่ใน game/modes/*) และคลาสนี้ก็ไม่รู้จัก socket.io ด้วย
@@ -101,19 +103,59 @@ class RoomManager {
   // ถูก broadcast ไปกับ playerList อยู่แล้ว ถ้าเช็คแค่ pid ใครก็ยึดที่นั่ง (และคำลับ) ของคนอื่นได้
   // คืนค่า null ถ้าไม่พบห้อง / ไม่เคยอยู่ในห้อง (หมด grace period) / token ไม่ตรง
   // โยน GameError "โหมดนี้ยังไม่เปิด" ถ้าเป็นห้องของโหมดที่ปิด (RM-18) — เช็กหลัง token ตรงแล้ว คนนอกไม่ได้ข้อมูลเพิ่ม
-  rejoinRoom(code, pid, socketId, rejoinToken) {
+  //
+  // เจ้าของที่นั่ง (design.md GA-13 · security.md #64): account = { userId, seatOwnerMergedInto } ที่ handler อ่านจากฐานมาก่อนแล้ว
+  //   · userId = บัญชีของ socket ที่ขอกลับเข้า (U) · seatOwnerMergedInto = users.merged_into_user_id ของเจ้าของที่นั่ง (S) ณ ตอนอ่าน (GA-14)
+//     · seatOwnerLookedUp = id ของ S ที่อ่านค่านั้นมา — ถ้าเจ้าของที่นั่งเปลี่ยนคั่นกลางระหว่างอ่านฐานกับตรวจ ค่าที่อ่านมาใช้ไม่ได้ (ถือว่าไม่ถูกรวม)
+  //   · S = U → ตามเดิม · S ≠ U แต่ S ถูกรวมเข้า U → เปลี่ยนเจ้าของที่นั่งเป็น U (ชื่อในห้องคงเดิม) · นอกนั้น → GameError (handler ส่ง rejoinFailed · ที่นั่งไม่ถูกแตะ)
+  //   · ที่นั่งไม่มีเจ้าของ (userId ว่าง) → ตามเดิม · ไม่ส่ง account = ไม่ตรวจเจ้าของ (ใช้เฉพาะจุดที่ไม่มี socket ผู้ใช้ — handler จริงส่งเสมอ)
+  // ตรวจ+เปลี่ยนเจ้าของทั้งหมดเป็น sync ในการเรียกเดียว (ฐานข้อมูลอ่านก่อนเรียก) — ผูก connection ก็ต่อเมื่อผ่านทุกด่านแล้วเท่านั้น
+  rejoinRoom(code, pid, socketId, rejoinToken, account) {
     const room = this.getRoom(code);
     if (!room || !room.has(pid)) return null;
-    if (!safeCompare(rejoinToken, room.players.get(pid).rejoinToken)) return null;
+    const seat = room.players.get(pid);
+    if (!safeCompare(rejoinToken, seat.rejoinToken)) return null;
+    const transfer = account ? this.planSeatOwner(room, pid, seat, account) : null;
     this.assertModeOpen(room.mode);
+    if (transfer) this.transferSeat(room, seat, transfer);
     room.connections.set(pid, socketId);
     return room;
   }
 
+  // คืน { from, to } ถ้าต้องเปลี่ยนเจ้าของที่นั่ง · null ถ้าไม่ต้อง · โยน GameError ถ้าไม่ให้กลับเข้า (ไม่แก้อะไรทั้งสิ้น)
+  planSeatOwner(room, pid, seat, { userId, seatOwnerMergedInto, seatOwnerLookedUp }) {
+    const owner = seat.userId;
+    if (owner === null || owner === undefined) return null;
+    const me = userId === null || userId === undefined ? null : String(userId);
+    if (me === null) throw new GameError(REJOIN_DENIED_MESSAGE);
+    if (String(owner) === me) return null;
+    const sameOwnerAsLookup = seatOwnerLookedUp !== null && seatOwnerLookedUp !== undefined && String(seatOwnerLookedUp) === String(owner);
+    const merged = !sameOwnerAsLookup || seatOwnerMergedInto === null || seatOwnerMergedInto === undefined ? null : String(seatOwnerMergedInto);
+    if (merged !== me) throw new GameError(REJOIN_DENIED_MESSAGE);
+    // หนึ่งบัญชีหนึ่งที่นั่งต่อห้อง (เหมือน joinRoom) — U นั่งที่อื่นในห้องนี้อยู่แล้ว = ไม่ให้ย้ายมาซ้อน
+    for (const [otherPid, p] of room.players) {
+      if (otherPid !== pid && p.userId !== null && p.userId !== undefined && String(p.userId) === me) throw new GameError(REJOIN_DENIED_MESSAGE);
+    }
+    return { from: String(owner), to: userId };
+  }
+
+  // เปลี่ยนเจ้าของที่นั่งจาก guest ที่ถูกรวมเป็นสมาชิก: userId ของที่นั่ง + ตัวนับรายงานของห้อง (key = บัญชีผู้รายงาน · MD-9 ไม่รีเซ็ตเพราะเปลี่ยนบัญชี)
+  // nickname/avatar ไม่เปลี่ยนจนออกจากห้อง (คนอื่นเห็นชื่อเดิมตลอดเกม)
+  transferSeat(room, seat, { from, to }) {
+    seat.userId = to;
+    const key = String(to);
+    const carried = room.reportCounts.get(from) || 0;
+    if (carried > 0) room.reportCounts.set(key, (room.reportCounts.get(key) || 0) + carried);
+    room.reportCounts.delete(from);
+  }
+
   // เรียกทันทีตอน socket disconnect เพื่อ mark ว่าออฟไลน์ชั่วคราว โดยยังไม่ตัดผู้เล่นออกจากเกม
-  markDisconnected(code, pid) {
+  // socketId: socket ที่เพิ่งหลุด — ถ้าที่นั่งผูกกับ socket อื่นไปแล้ว (กลับเข้าห้องด้วย socket ใหม่ก่อนที่ socket เก่าจะหมดเวลา) การหลุดของตัวเก่าห้ามแตะที่นั่ง
+  // คืน null = ไม่มีอะไรต้องทำ (review.md #121) · ไม่ส่ง socketId = ผู้เรียกรู้อยู่แล้วว่าที่นั่งยังเป็นของ socket ที่ตายนั้น (เช่น คิวจับคู่ที่ socket ตายก่อนผูก)
+  markDisconnected(code, pid, socketId) {
     const room = this.getRoom(code);
     if (!room) return null;
+    if (socketId !== undefined && room.connections.get(pid) !== socketId) return null;
     room.connections.delete(pid);
     return room;
   }
@@ -138,18 +180,15 @@ class RoomManager {
       room.hostId = room.players.keys().next().value;
     }
 
-    if (MID_ROUND_STATUSES.includes(room.status) && room.playerCount() < MIN_PLAYERS) {
+    // ยกเลิกรอบมีทางเดียว: คนเหลือไม่พอ (ข้อความตั้งต้น) หรือโหมดบอกว่าเล่นต่อไม่ได้ (abortMessage · GP-1)
+    const tooFew = MID_ROUND_STATUSES.includes(room.status) && room.playerCount() < MIN_PLAYERS;
+    const effects = tooFew ? {} : getMode(room.mode).handlePlayerRemoved(room, pid);
+    if (tooFew || effects.abortMessage) {
       room.resetRoundState();
-      return { room, deleted: false, roundAborted: true, removedPlayer };
+      return { room, deleted: false, roundAborted: true, abortMessage: effects.abortMessage, removedPlayer };
     }
 
-    return {
-      room,
-      deleted: false,
-      roundAborted: false,
-      removedPlayer,
-      ...getMode(room.mode).handlePlayerRemoved(room, pid),
-    };
+    return { room, deleted: false, roundAborted: false, removedPlayer, ...effects };
   }
 
   // ---------- วงจรของรอบเกม ----------

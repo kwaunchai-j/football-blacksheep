@@ -55,6 +55,7 @@ const SERVER_EVENTS = {
   CLUE_TIMED_OUT: 'clueTimedOut',
   CLUE_PHASE_COMPLETE: 'cluePhaseComplete',
   VOTE_PROGRESS: 'voteProgress',
+  VOTE_RETURNED: 'voteReturned', // คนที่คุณโหวตออกจากห้อง โหวตใหม่ได้ — ส่งเฉพาะเจ้าตัว { message }
   VOTING_INCONCLUSIVE: 'votingInconclusive',
   ROUND_RESULT: 'roundResult',
   // โหมดทายคำถาม

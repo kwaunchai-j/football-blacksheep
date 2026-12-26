@@ -1,7 +1,9 @@
 const { blacksheepMode, quizMode, whoamiMode } = require('../game/modes');
+const { TIMER } = require('./timers');
 const {
   ROOM_STATUS,
   CLUE_TURN_TIMEOUT_MS,
+  VOTE_TIMEOUT_MS,
   READY_TIMEOUT_MS,
   QUIZ_QUESTION_TIMEOUT_MS,
   WHOAMI_MAX_TURNS,
@@ -28,12 +30,18 @@ function clueTurnPayload(room) {
   };
 }
 
-// คำที่ได้ต่างกันรายบุคคล — แกะดำได้คำของแกะดำ ที่เหลือได้คำของคนหมู่มาก
-function gameStartedPayload(room, pid) {
-  const turnId = blacksheepMode.currentTurnId(room);
+// หมวดและคำของเจ้าตัว (ส่งให้เจ้าตัวเท่านั้น) — แกะดำได้คำของแกะดำ ที่เหลือได้คำของคนหมู่มาก · ฟิลด์ชุดเดียวกันทั้งสองฝ่าย
+function wordFields(room, pid) {
   return {
     category: room.entityPair.category,
     yourWord: pid === room.blacksheepId ? room.entityPair.blacksheepWord : room.entityPair.majorityWord,
+  };
+}
+
+function gameStartedPayload(room, pid) {
+  const turnId = blacksheepMode.currentTurnId(room);
+  return {
+    ...wordFields(room, pid),
     turnOrder: room.turnOrder.map((id) => room.nicknameOf(id)),
     currentTurnNickname: room.nicknameOf(turnId),
     currentTurnId: turnId,
@@ -104,8 +112,26 @@ function whoamiSecretPayload(room, pid) {
 
 // ===== กลับเข้าห้อง (reconnect) =====
 
+// ช่วงของเกมที่ client โชว์ตัวนับเวลา → ตัวจับเวลาของช่วงนั้น (ช่วงอื่นไม่ส่ง remainingMs)
+const TIMER_BY_STATUS = {
+  [ROOM_STATUS.CLUE]: TIMER.CLUE,
+  [ROOM_STATUS.VOTING]: TIMER.VOTE,
+  [ROOM_STATUS.QUESTION]: TIMER.QUIZ_QUESTION,
+  [ROOM_STATUS.REVEAL]: TIMER.READY,
+  [ROOM_STATUS.WHOAMI_TURN]: TIMER.WHOAMI_TURN,
+  [ROOM_STATUS.WHOAMI_REVEAL]: TIMER.READY,
+};
+
 // ประกอบหน้าจอปัจจุบันของห้องให้ client ที่เพิ่งกลับมา ให้ตรงกับที่คนอื่นเห็นอยู่
-function rejoinPayload(room, pid) {
+// remainingMs = เวลาที่เหลือจริงของช่วงปัจจุบัน (ค่า timeoutMs/turnTimeoutMs/readyTimeoutMs ยังเป็นเวลาเต็มเหมือนเดิม · review.md #135)
+function rejoinPayload(room, pid, timers) {
+  const type = TIMER_BY_STATUS[room.status];
+  const remainingMs = type && timers ? timers.remainingMs(type, room.code) : null;
+  const state = rejoinState(room, pid);
+  return remainingMs === null ? state : { ...state, remainingMs };
+}
+
+function rejoinState(room, pid) {
   const base = {
     code: room.code,
     mode: room.mode,
@@ -120,8 +146,7 @@ function rejoinPayload(room, pid) {
     case ROOM_STATUS.CLUE:
       return {
         ...base,
-        category: room.entityPair.category,
-        yourWord: pid === room.blacksheepId ? room.entityPair.blacksheepWord : room.entityPair.majorityWord,
+        ...wordFields(room, pid),
         ...clueTurnPayload(room),
         isYourTurn: blacksheepMode.currentTurnId(room) === pid,
         turnTimeoutMs: CLUE_TURN_TIMEOUT_MS,
@@ -130,10 +155,15 @@ function rejoinPayload(room, pid) {
     case ROOM_STATUS.VOTING:
       return {
         ...base,
+        // โหวตไม่ชี้ขาดจะกลับไปให้คำใบ้ต่อโดย votingInconclusive ไม่ส่งของพวกนี้อีก — คนที่เพิ่งกลับเข้าห้องต้องได้ครบตั้งแต่ตอนนี้ (review.md #140)
+        ...wordFields(room, pid),
+        turnTimeoutMs: CLUE_TURN_TIMEOUT_MS,
+        clueRoundsRequired: room.clueRoundsRequired,
         clues: room.clues,
         hasVoted: room.votes.has(pid),
         votesIn: room.votes.size,
         totalPlayers: room.turnOrder.length,
+        voteTimeoutMs: VOTE_TIMEOUT_MS,
       };
 
     case ROOM_STATUS.REVEAL:
@@ -146,7 +176,7 @@ function rejoinPayload(room, pid) {
       return { ...base, reveal: room.quizLastReveal };
 
     case ROOM_STATUS.QUIZ_OVER:
-      return { ...base, scoreboard: room.scoreboard() };
+      return { ...base, ...(room.quizFinalStandings || quizMode.finalStandings(room)) };
 
     case ROOM_STATUS.WHOAMI_TURN:
       return { ...base, ...whoamiSecretPayload(room, pid), ...whoamiTurnPayload(room) };

@@ -48,6 +48,7 @@ if (PROBE) {
 
     const a = await connect(1);
     const b = await connect(2);
+    const c = await connect(99); // เจ้าของที่นั่ง h1 (hostUserId 99) — rejoin ต้องมาจากบัญชีเจ้าของที่นั่ง (GA-13) ไม่งั้นถูกปฏิเสธด้วยเหตุอื่นที่ไม่ใช่ที่ทดสอบ
 
     // createRoom whoami
     a.emit('createRoom', { pid: 'probe-a1', mode: 'whoami', clueRounds: 1 });
@@ -67,15 +68,15 @@ if (PROBE) {
     b.emit('joinRoom', { code: 'ZZWHO1', pid: 'probe-b1' });
     const joined = await race(b, ['roomJoined', 'gameError']);
     out.join = { event: joined.event, message: joined.payload?.message, playersAfter: stale.players.size };
-    b.emit('rejoinRoom', { code: 'ZZWHO1', pid: 'h1', rejoinToken: HOST_REJOIN });
-    const rejoined = await race(b, ['rejoined', 'rejoinFailed', 'gameError']);
+    c.emit('rejoinRoom', { code: 'ZZWHO1', pid: 'h1', rejoinToken: HOST_REJOIN });
+    const rejoined = await race(c, ['rejoined', 'rejoinFailed', 'gameError']);
     out.rejoin = { event: rejoined.event, message: rejoined.payload?.message };
-    b.emit('rejoinRoom', { code: 'ZZWHO1', pid: 'h1', rejoinToken: WRONG_REJOIN });
-    const wrong = await race(b, ['rejoined', 'rejoinFailed', 'gameError']);
+    c.emit('rejoinRoom', { code: 'ZZWHO1', pid: 'h1', rejoinToken: WRONG_REJOIN });
+    const wrong = await race(c, ['rejoined', 'rejoinFailed', 'gameError']);
     out.rejoinWrongToken = { event: wrong.event, message: wrong.payload?.message };
 
     console.log('RESULT ' + JSON.stringify(out));
-    a.close(); b.close(); server.close();
+    a.close(); b.close(); c.close(); server.close();
     process.exit(0);
   })().catch((e) => { console.error('probe ล้ม:', e); process.exit(2); });
 } else {

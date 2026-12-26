@@ -5,6 +5,7 @@ const { features } = require('../../config/features');
 const { awardBetaFrames } = require('../eventFrames');
 const logger = require('../../shared/logger');
 const { GameError } = require('../../shared/errors');
+const { stripControlChars } = require('../../shared/textClean');
 const { shuffle } = require('../random');
 const {
   ROOM_STATUS,
@@ -66,7 +67,7 @@ function askQuestion(room, askerId, targetId, questionText) {
   if (room.pendingQuestion) throw new GameError('มีคำถามค้างรอคำตอบอยู่');
   if (currentTurnId(room) !== askerId) throw new GameError('ยังไม่ถึงตาคุณ');
   if (targetId !== nextTargetId(room)) throw new GameError('ต้องถามคนถัดไปในเทิร์นเท่านั้น');
-  const trimmed = (questionText || '').trim();
+  const trimmed = stripControlChars(questionText || '').trim();
   if (!trimmed) throw new GameError('กรุณาพิมพ์คำถาม');
   if (trimmed.length > MAX_WHOAMI_QUESTION_LENGTH) throw new GameError('คำถามยาวเกินไป');
 

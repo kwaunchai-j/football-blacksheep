@@ -12,15 +12,16 @@ const userRepository = require('../../db/repositories/userRepository');
 // ทุกเส้น login คืน { token, user } (design.md MA-4) — client เก็บ token แล้วส่ง Authorization: Bearer ทุกคำขอ
 // ไม่มี Set-Cookie อีกต่อไป · guestToken ที่ client แนบมา: ใน full อัปเกรด/รวม guest เข้าบัญชี (GA-5 · GA-6 · T-1403/T-1404) · ใน beta ถูกเมิน (RM-5)
 // ตรวจ guestToken **หลัง** ยืนยัน token ของ Google/Apple สำเร็จเท่านั้น — คำขอที่ปลอมไม่ทำให้ฐานถูกอ่านเพิ่ม
-function loginResponse(user) {
-  return { token: signAuthToken(user), user: authService.toPublicUser(user) };
+// guestMerge (design.md GA-12 · เฉพาะ /google และ /apple): 'upgraded' | 'merged' | 'none' — แอปลบ device secret/token ของ guest เฉพาะสองค่าแรก (GA-8)
+function loginResponse(user, guestMerge) {
+  return { token: signAuthToken(user), user: authService.toPublicUser(user), ...(guestMerge ? { guestMerge } : {}) };
 }
 
 const googleLogin = asyncHandler(async (req, res) => {
   const { idToken, guestToken } = parseGoogleLogin(req.body);
   const claims = await verifyGoogleCredential(idToken);
-  const user = await authService.loginWithGoogle(claims, await authService.resolveGuestForUpgrade(guestToken));
-  res.json(loginResponse(user));
+  const { user, guestMerge } = await authService.signInWithGoogle(claims, await authService.resolveGuestForUpgrade(guestToken));
+  res.json(loginResponse(user, guestMerge));
 }, 'เข้าสู่ระบบด้วย Google ไม่สำเร็จ');
 
 // POST /api/auth/guest { deviceSecret } (design.md GA-2 · MA-4 · plan.md T-1401) — สองขั้น เพราะเพดาน GA-3 นับเฉพาะการสร้างใหม่
@@ -53,8 +54,8 @@ const appleLogin = asyncHandler(async (req, res) => {
   const claims = await verifyAppleIdentityToken({ identityToken, rawNonce });
   if (!markAppleNonceUsed(rawNonce)) throw new UnauthorizedError(NONCE_REJECTED);
   const guest = await authService.resolveGuestForUpgrade(guestToken);
-  const user = await authService.loginWithApple({ appleId: claims.appleId, email: claims.email, displayName: fullName }, guest);
-  res.json(loginResponse(user));
+  const { user, guestMerge } = await authService.signInWithApple({ appleId: claims.appleId, email: claims.email, displayName: fullName }, guest);
+  res.json(loginResponse(user, guestMerge));
 }, 'เข้าสู่ระบบด้วย Apple ไม่สำเร็จ');
 
 // ออกจากระบบ = เพิ่ม token_version → token ทุกใบของบัญชีนี้ (ทุกเครื่อง) ใช้ไม่ได้ทันที (design.md MA-4/MA-11)

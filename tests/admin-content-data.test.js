@@ -209,6 +209,7 @@ function fakeRoom(code, mode, players = 1) {
     const qRowNew = (await quizQuestionRepository.findRandomMany(ALL)).find((q) => q.id === qa.id);
     check('[ทายคำถาม] แก้ข้อความ ตัวเลือก และเฉลยผ่าน API → ตัวสุ่มคืนค่าใหม่ทั้งหมด', qEdit.status === 200 && qRowNew.question_th === `${P} คำถาม sel แก้แล้ว` && qRowNew.choice_a === 'ใหม่ A' && qRowNew.correct_choice === 'd', JSON.stringify(qRowNew));
     // startRound สุ่ม 8 ข้อจากทั้งหมด — ถ้าคลังใหญ่กว่า 8 เป็นการสุ่ม จึงลองซ้ำจนเจอ (เจอแน่ในไม่กี่ครั้ง) ส่วน "ไม่เจอ" ลองจำนวนครั้งตามขนาดคลัง
+    const shownChoices = (q) => ['a', 'b', 'c', 'd'].map((c) => q[`choice_${c}`]).sort().join();
     const startsSeeing = async (code, qid, maxTries) => {
       const room = fakeRoom(code, 'quiz', 1);
       for (let i = 1; i <= maxTries; i++) {
@@ -221,7 +222,7 @@ function fakeRoom(code, mode, players = 1) {
     const nActive = (await activeQuestionIds()).length;
     const tries = Math.min(600, 40 * Math.ceil(nActive / 8) + 40);
     const seen = await startsSeeing(`${P}-qz1`, qa.id, tries);
-    check('[ทายคำถาม] startRound จริงของโหมดแจกข้อที่เพิ่งแก้ พร้อมค่าใหม่ (ข้อความ · ตัวเลือก · เฉลย)', Boolean(seen) && seen.q.question_th === `${P} คำถาม sel แก้แล้ว` && seen.q.correct_choice === 'd', `ลอง ${tries} ครั้ง`);
+    check('[ทายคำถาม] startRound จริงของโหมดแจกข้อที่เพิ่งแก้ พร้อมค่าใหม่ (ข้อความ · ตัวเลือก · เฉลย)', Boolean(seen) && seen.q.question_th === `${P} คำถาม sel แก้แล้ว` && shownChoices(seen.q) === ['ใหม่ A', 'ข', 'ค', 'ง'].sort().join() && seen.q[`choice_${seen.q.correct_choice}`] === 'ง', `ลอง ${tries} ครั้ง`); // server สลับตำแหน่งตัวเลือกตอนเริ่มเกม (GP-3)
     await api('PUT', `/api/quiz-questions/${qa.id}`, { ...quiz('sel', { questionTh: `${P} คำถาม sel แก้แล้ว`, choiceA: 'ใหม่ A', correctChoice: 'd' }), isActive: false });
     check('[ทายคำถาม] ปิดข้อนี้ผ่าน API → ตัวสุ่มไม่คืน · startRound ซ้ำหลายรอบไม่แจกข้อนี้อีก', !(await activeQuestionIds()).includes(qa.id) && (await startsSeeing(`${P}-qz2`, qa.id, tries)) === null);
     await api('PUT', `/api/quiz-questions/${qa.id}`, { ...quiz('sel', { questionTh: `${P} คำถาม sel แก้แล้ว`, choiceA: 'ใหม่ A', correctChoice: 'd' }), isActive: true });

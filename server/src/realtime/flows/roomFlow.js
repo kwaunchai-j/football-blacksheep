@@ -25,6 +25,8 @@ function scheduleDisconnectTimer(ctx, code, pid) {
 
 // เรียกเมื่อผู้เล่นหลุดการเชื่อมต่อเกิน RECONNECT_GRACE_MS โดยไม่กลับมาทัน — ตัดออกจากห้องจริง
 async function finalizeDisconnect(ctx, code, pid) {
+  // ที่นั่งนี้มี socket ต่ออยู่ตอนนี้ = ผู้เล่นกลับมาแล้ว (ตัวจับเวลาของการหลุดครั้งก่อนหลงเหลือ) — ห้ามตัดออก (review.md #121)
+  if (ctx.rooms.getRoom(code)?.connections.has(pid)) return;
   await applyRemovalOutcome(ctx, code, ctx.rooms.removePlayer(code, pid));
 }
 
@@ -40,8 +42,11 @@ async function applyRemovalOutcome(ctx, code, outcome) {
   const {
     room,
     roundAborted,
+    abortMessage,
     cluePhaseUpdate,
     cluePhaseJustEnded,
+    votingUpdated,
+    voteReturnedTo,
     votingNowComplete,
     readyNowComplete,
     quizQuestionNowComplete,
@@ -52,7 +57,7 @@ async function applyRemovalOutcome(ctx, code, outcome) {
   if (roundAborted) {
     ctx.timers.clearRoundTimers(code);
     ctx.io.to(code).emit(SERVER_EVENTS.ROUND_ABORTED, {
-      message: `ผู้เล่นออกจากห้องจนเหลือน้อยกว่า ${MIN_PLAYERS} คน รอบนี้ถูกยกเลิก`,
+      message: abortMessage || `ผู้เล่นออกจากห้องจนเหลือน้อยกว่า ${MIN_PLAYERS} คน รอบนี้ถูกยกเลิก`,
     });
   } else if (cluePhaseUpdate) {
     blacksheepFlow.broadcastAfterClueTurn(ctx, room, false);
@@ -60,13 +65,18 @@ async function applyRemovalOutcome(ctx, code, outcome) {
     blacksheepFlow.broadcastAfterClueTurn(ctx, room, true);
   }
 
-  if (votingNowComplete) {
+  if (votingUpdated) {
+    // เฉพาะเจ้าตัว — ห้ามบอกคนอื่นว่าใครโหวตใคร (review.md #141) · คนที่หลุดอยู่จะเห็น hasVoted: false ตอนกลับเข้าห้อง
+    for (const pid of voteReturnedTo) {
+      const socketId = room.socketIdOf(pid);
+      if (socketId) ctx.io.to(socketId).emit(SERVER_EVENTS.VOTE_RETURNED, { message: 'คนที่คุณโหวตออกจากห้องแล้ว เลือกใหม่ได้เลย' });
+    }
     ctx.io.to(code).emit(SERVER_EVENTS.VOTE_PROGRESS, {
       votesIn: room.votes.size,
       totalPlayers: room.turnOrder.length,
     });
-    await blacksheepFlow.finishRound(ctx, code);
   }
+  if (votingNowComplete) await blacksheepFlow.finishRound(ctx, code);
 
   if (readyNowComplete) {
     clearReadyTimer(ctx, code);

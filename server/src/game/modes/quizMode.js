@@ -5,6 +5,7 @@ const { features } = require('../../config/features');
 const { awardBetaFrames } = require('../eventFrames');
 const logger = require('../../shared/logger');
 const { GameError } = require('../../shared/errors');
+const { shuffle } = require('../random');
 const {
   ROOM_STATUS,
   QUIZ_CHOICES,
@@ -15,6 +16,18 @@ const {
 // โหมดทายคำถามฟุตบอล: ทุกคนเห็นคำถามเดียวกัน ตอบถูก + ตอบไวกว่า = ได้แต้มมากกว่า
 
 const REVEAL_STATUS = null; // โหมดนี้ไม่มีเฟส "กดพร้อมเล่นรอบถัดไป"
+
+// สลับตำแหน่งตัวเลือกของคำถามหนึ่งข้อ (review.md #77 · ผู้ใช้เคาะ 2026-12-24) — คืนสำเนาใหม่ ไม่แก้ object ต้นทาง
+// ทำครั้งเดียวตอนเริ่มเกม สำเนาอยู่ในห้องนั้น: ทั้งห้อง (รวมคนที่กลับเข้ามา) เห็นลำดับเดียวกัน · correct_choice ย้ายตามตำแหน่งใหม่
+function shuffleChoices(question) {
+  const copy = { ...question };
+  shuffle(QUIZ_CHOICES).forEach((from, i) => {
+    const to = QUIZ_CHOICES[i];
+    copy[`choice_${to}`] = question[`choice_${from}`];
+    if (from === question.correct_choice) copy.correct_choice = to;
+  });
+  return copy;
+}
 
 async function startRound(room) {
   const questions = await quizQuestionRepository.findRandomMany(QUIZ_QUESTION_COUNT, room.contentDifficulty());
@@ -29,7 +42,7 @@ async function startRound(room) {
   // แก้ Open Issue #31 — persistOutcome ต้องใช้คะแนนของเกมนี้เท่านั้น ไม่ใช่คะแนนสะสมทั้งห้อง
   room.snapshotScoresForRound();
 
-  room.quizQuestions = questions;
+  room.quizQuestions = questions.map(shuffleChoices);
   room.quizIndex = 0;
   room.quizAnswers = new Map();
   room.quizQuestionStartedAt = Date.now();
@@ -85,7 +98,7 @@ function resolveQuestion(room) {
     correctChoice: correct,
     category: question.category,
     results,
-    scoreboard: room.scoreboard(),
+    scoreboard: room.roundScoreboard(), // คะแนนของเกมนี้ ให้ตรงกับจอจบ (review.md #126)
   };
   room.quizLastReveal = reveal;
   room.status = ROOM_STATUS.QUESTION_REVEAL;
@@ -121,6 +134,19 @@ function handlePlayerRemoved(room, pid) {
   };
 }
 
+// ผู้ชนะของเกมนี้ — นิยามเดียวที่ทั้งสถิติ (persistOutcome) และจอจบ (finalStandings) ใช้ร่วมกัน (review.md #126 · #31):
+// คะแนนสูงสุดของเกมนี้ = ชนะ · เสมอกันที่สูงสุด = ชนะร่วม · สูงสุดเป็น 0 = ไม่มีใครชนะ · นับเฉพาะคนที่ยังอยู่ในห้อง
+function winnerIds(room) {
+  const ids = room.playerIds();
+  const topScore = Math.max(0, ...ids.map((id) => room.pointsThisRound(id)));
+  return topScore > 0 ? ids.filter((id) => room.pointsThisRound(id) === topScore) : [];
+}
+
+// ข้อมูลจอจบเกม (quizFinished · rejoin ตอน quiz_over): scoreboard = คะแนนของเกมนี้ · winners = แถวรูปเดียวกันของผู้ชนะ
+function finalStandings(room) {
+  return { scoreboard: room.roundScoreboard(), winners: room.roundScoreboard(winnerIds(room)) };
+}
+
 // สถิติเป็นข้อมูลรอง — เขียนไม่สำเร็จก็ไม่ควรทำให้เกมที่กำลังเล่นอยู่พัง (เหตุผลเดียวกับ blacksheepMode#persistOutcome)
 //
 // บันทึกสถิติของโหมดนี้ลง season_game_results/player_season_stats (เล่นเกมจบไม่ได้เหรียญแล้ว — CF-10 · เคาะ 2026-11-25)
@@ -136,14 +162,14 @@ async function persistOutcome(room) {
     const ids = room.playerIds();
     // ใช้คะแนนของ "เกมนี้เท่านั้น" (Open Issue #31) — ห้ามอ่าน room.scores ตรงๆ ที่นี่ เพราะเป็นคะแนนสะสม
     // ตลอดเซสชันของห้อง ถ้าห้องนี้เคยเล่นเกมก่อนหน้ามาแล้ว room.scores จะรวมของเกมก่อนด้วย
-    const topScore = Math.max(0, ...ids.map((id) => room.pointsThisRound(id)));
+    const winners = new Set(winnerIds(room));
     // seasonStats ปิด (beta) = ข้ามทั้งก้อน ไม่ใช่ error ต่อผู้เล่น (T-2718)
     if (!features.seasonStats) return;
     await playerRepository.recordGameResults(
       room.gameId,
       ids.map((id) => ({
         userId: room.players.get(id)?.userId ?? null,
-        won: topScore > 0 && room.pointsThisRound(id) === topScore,
+        won: winners.has(id),
         wasBlacksheep: false,
         blacksheepWon: false,
       }))
@@ -157,7 +183,10 @@ module.exports = {
   REVEAL_STATUS,
   startRound,
   currentQuestion,
+  shuffleChoices,
   submitAnswer,
+  winnerIds,
+  finalStandings,
   persistOutcome,
   resolveQuestion,
   advanceQuestion,

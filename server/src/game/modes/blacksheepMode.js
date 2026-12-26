@@ -6,6 +6,7 @@ const { awardBetaFrames } = require('../eventFrames');
 const logger = require('../../shared/logger');
 const { GameError } = require('../../shared/errors');
 const { censorText } = require('../../shared/nameFilter');
+const { stripControlChars } = require('../../shared/textClean');
 const { shuffle, pickRandom } = require('../random');
 const {
   ROOM_STATUS,
@@ -70,7 +71,7 @@ function currentTurnId(room) {
 function submitClue(room, pid, clue) {
   if (room.status !== ROOM_STATUS.CLUE) throw new GameError('ยังไม่ถึงรอบให้คำใบ้');
   if (currentTurnId(room) !== pid) throw new GameError('ยังไม่ถึงตาคุณ');
-  const trimmed = (clue || '').trim();
+  const trimmed = stripControlChars(clue || '').trim(); // NUL ทำให้เขียนรายงานลงฐานไม่ได้ (review.md #124)
   if (!trimmed) throw new GameError('กรุณาพิมพ์คำใบ้');
   if (trimmed.length > MAX_CLUE_LENGTH) throw new GameError('คำใบ้ยาวเกินไป');
 
@@ -112,6 +113,13 @@ function submitVote(room, voterId, targetId) {
   if (targetId !== 'skip' && !room.has(targetId)) throw new GameError('ผู้เล่นที่โหวตไม่อยู่ในห้องแล้ว');
   room.votes.set(voterId, targetId);
   return { allVoted: room.votes.size >= room.turnOrder.length };
+}
+
+// หมดเวลาโหวต: คนที่ยังไม่โหวต (รวมคนที่หลุดรอกลับ) นับเป็น "ข้ามโหวต" แล้วสรุปผลด้วยกติกาเดิม (review.md #130)
+function skipMissingVotes(room) {
+  for (const pid of room.turnOrder) {
+    if (!room.votes.has(pid)) room.votes.set(pid, 'skip');
+  }
 }
 
 function tallyVotes(room) {
@@ -163,8 +171,8 @@ async function resolveRound(room) {
 
   room.status = ROOM_STATUS.REVEAL;
   room.readyPlayers = new Set();
-  await persistOutcome(room, eliminatedId, outcome);
 
+  // ประกอบผลให้เสร็จก่อน await — ระหว่างบันทึกสถิติมีคนออกได้ (รอบอาจถูกยกเลิกและสถานะห้องถูกล้าง)
   const result = {
     inconclusive: false,
     eliminatedId,
@@ -180,6 +188,7 @@ async function resolveRound(room) {
     scoreboard: room.scoreboard(),
   };
   room.lastResult = result;
+  await persistOutcome(room, eliminatedId, outcome);
   return result;
 }
 
@@ -250,6 +259,12 @@ async function persistOutcome(room, eliminatedId, outcome) {
 
 // ผู้เล่นออกจากห้องกลางรอบ (ห้องยังมีคนพอเล่นต่อ) — คืน side effect ที่ชั้น realtime ต้องกระจายต่อ
 function handlePlayerRemoved(room, pid) {
+  // แกะดำออก (กดออก หรือหลุดจนหมดเวลารอ) ระหว่างใบ้/โหวต → รอบเล่นต่อไม่ได้ ให้ RoomManager ยกเลิกรอบ (GP-1 · review.md #125)
+  // รอบที่เฉลยแล้วไม่ยกเลิกย้อนหลัง · แค่หลุดชั่วคราวไม่เข้าทางนี้ จึงไม่มีอะไรบอกใบ้ว่าใครคือแกะดำ
+  if ((room.status === ROOM_STATUS.CLUE || room.status === ROOM_STATUS.VOTING) && pid === room.blacksheepId) {
+    return { abortMessage: 'แกะดำออกจากห้อง รอบนี้ยกเลิก กลับห้องรอเพื่อเริ่มใหม่' };
+  }
+
   if (room.status === ROOM_STATUS.CLUE) {
     const wasCurrentTurn = currentTurnId(room) === pid;
     const removedIndex = room.turnOrder.indexOf(pid);
@@ -269,7 +284,11 @@ function handlePlayerRemoved(room, pid) {
   if (room.status === ROOM_STATUS.VOTING) {
     room.turnOrder = room.turnOrder.filter((id) => id !== pid);
     room.votes.delete(pid);
-    return { votingNowComplete: room.turnOrder.length > 0 && room.votes.size >= room.turnOrder.length };
+    // โหวตที่ชี้คนที่ออกเป็นโมฆะ คนที่โหวตเขาได้สิทธิ์คืน (review.md #141) — ต้องลบก่อนนับว่าครบหรือยัง
+    const voteReturnedTo = [...room.votes].filter(([, targetId]) => targetId === pid).map(([voterId]) => voterId);
+    for (const voterId of voteReturnedTo) room.votes.delete(voterId);
+    // votingUpdated: จำนวนคนโหวตเปลี่ยนแล้ว ต้องบอกทุกคนแม้ยังโหวตไม่ครบ (review.md #142)
+    return { votingUpdated: true, voteReturnedTo, votingNowComplete: room.turnOrder.length > 0 && room.votes.size >= room.turnOrder.length };
   }
 
   if (room.status === ROOM_STATUS.REVEAL) {
@@ -288,6 +307,7 @@ module.exports = {
   skipTurn,
   skipOwnTurn,
   submitVote,
+  skipMissingVotes,
   resolveRound,
   handlePlayerRemoved,
 };

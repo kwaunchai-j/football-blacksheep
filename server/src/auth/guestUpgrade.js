@@ -87,6 +87,9 @@ async function mergeGuestIntoMember(guest, member) {
       if (!out.applied || !into.applied) throw new Error(`รวมบัญชี: มีรายการ merge:${guest.id} ในสมุดบัญชีอยู่แล้ว`);
     }
     await userRepository.moveItemsToMember(client, guest.id, member.id);
+    // กรอบ (GA-6 ฉบับ 2026-12-22): ย้ายแถว user_frames ด้วย SQL ตรงในทรานแซกชันนี้ — **ไม่ผ่าน** frameRepository.grantEventFrame / ด่าน features.betaFrame
+    // (เป็นการย้าย ไม่ใช่การแจก: ใน full betaFrame ปิดเสมอ) · ไม่ย้ายการใส่ (users.equipped_frame_code ของสมาชิกคงเดิม)
+    await userRepository.moveFramesToMember(client, guest.id, member.id);
     await userRepository.markGuestMerged(client, guest.id, member.id);
     await tx.revoke(guest.id, { deactivate: true }); // is_active=false + token_version+1 + ตัด socket หลัง COMMIT
     return userRepository.findById(member.id, client);

@@ -2,6 +2,7 @@ const { query, withTransaction } = require('../pool');
 const { InsufficientCoinsError, NotFoundError, FeatureDisabledError } = require('../../shared/errors');
 const { features } = require('../../config/features');
 const { FREE_COIN_REASONS } = require('../../shared/coinReasons');
+const { clampLimit } = require('../../shared/clampLimit');
 
 // ===================================================================================
 // ทุกการเปลี่ยนแปลงยอดเหรียญต้องผ่านไฟล์นี้เท่านั้น ห้ามมีที่ไหน UPDATE users.coin_balance เอง
@@ -81,7 +82,7 @@ async function earnedFreeToday(userId, client = { query }) {
 // Date เก็บแค่มิลลิวินาที ปัดเศษทิ้งแล้วแถวที่อยู่ในมิลลิวินาทีเดียวกับแถวสุดท้ายของหน้าจะตกหล่นไปเงียบ ๆ
 // ไม่คืน reference — มีรูปแบบ user:<id>:frame:<code> / ticket:<token> ที่เปิดเผยโครงภายใน (CH-2) ผู้เรียกต้องไม่ส่งออกไปเอง
 async function listHistory(userId, { limit = 20, cursor = null } = {}) {
-  const size = Math.min(Math.max(Number(limit) || 20, 1), 100);
+  const size = clampLimit(limit, { def: 20, max: 100 }); // จำนวนเต็มเสมอ — `1.5` / `limit[toString]=1` ไม่ทำให้ 500 (review.md #109)
   const params = [userId, size + 1];
   let where = 'user_id = $1';
   if (cursor) {
@@ -118,7 +119,7 @@ async function listTransactions(userId, limit = 50) {
      WHERE user_id = $1
      ORDER BY created_at DESC, id DESC
      LIMIT $2`,
-    [userId, Math.min(Math.max(Number(limit) || 50, 1), 200)]
+    [userId, clampLimit(limit, { def: 50, max: 200 })]
   );
   return rows;
 }

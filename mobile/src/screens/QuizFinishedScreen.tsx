@@ -8,6 +8,7 @@ import PlayerAvatar from '../components/PlayerAvatar';
 import Plate, { plateInk } from '../components/Plate';
 import RankList from '../components/RankList';
 import RoomFrame from '../components/RoomFrame';
+import RoomResync from '../components/RoomResync';
 import SectionTitle from '../components/SectionTitle';
 import { useFrameCatalogMap } from '../frames/catalog';
 import { useGameActions, useGameState } from '../game/gameContexts';
@@ -16,7 +17,9 @@ import { frameAssetFor } from '../game/avatars';
 import type { Theme } from '../theme';
 import { useTheme, useThemedStyles } from '../useTheme';
 
-// จอจบเกมของโหมดทายคำถาม (T-2101 · B-811) — ผู้ชนะ (อันดับ 1 ที่ server เรียงมา) · ตารางคะแนนสุดท้ายในห้อง (ไม่ใช่ตารางคะแนนฤดูกาล §3.17)
+// จอจบเกมของโหมดทายคำถาม (T-2101 · B-811) — ผู้ชนะของเกมนี้ · ตารางคะแนนของเกมนี้ (ไม่ใช่ตารางคะแนนฤดูกาล §3.17)
+// ผู้ชนะมาจาก `winners` ของ server (review.md #126): คนเดียว = การ์ดเดิม · เสมอ = ชนะร่วมทุกคนในการ์ดเดียว · [] = ไม่มีใครได้แต้ม ไม่ประกาศผู้ชนะ
+// server ที่ยังไม่ส่ง `winners` = ใช้อันดับ 1 ของตารางเหมือนเดิม
 // หน้าตาตามฉบับอนุมัติ 2026-12-08 (T-2804 · `uxui/redesign-v2.html` จอ "จบเกม"): การ์ดผู้ชนะแผ่นฟ้า (รูป + ชื่อ + แต้ม) · ตารางคะแนนสุดท้าย · ปุ่มกลับห้องรอติดล่าง (คนอื่นเห็น "รอหัวห้อง…")
 //   แถบ "ได้กรอบ Beta Tester" (UX-59 · T-2723 · อนุมัติ 2026-12-12): แถบเล็กบนสุดของเนื้อหา แสดงเฉพาะครั้งแรกที่ server ส่ง betaFrameGranted · หัวจอไม่มีบรรทัดรอง "8 ข้อ" เพราะ store ไม่เก็บจำนวนข้อหลังจบ (ไม่เดาตัวเลข)
 // หัวห้อง: "กลับห้องรอ" ถามยืนยัน → playAgain · คนอื่นรอ · ไม่มีข้อความเหรียญ (B-817)
@@ -27,10 +30,13 @@ export default function QuizFinishedScreen({ services }: { services: Pick<Servic
   const { playAgain } = useGameActions();
   const assetUrls = useFrameCatalogMap(services.frames);
   const [confirming, setConfirming] = useState(false);
-  if (!quizFinal) return null;
+  if (!quizFinal) return <RoomResync screen="quizFinished" />;
 
   const scoreboard = quizFinal.scoreboard ?? [];
-  const winner = scoreboard[0];
+  const winners = quizFinal.winners ?? scoreboard.slice(0, 1);
+  const winner = winners[0];
+  const shared = winners.length > 1;
+  const noWinner = quizFinal.winners?.length === 0;
   const me = players.find((p) => p.id === pid)?.nickname ?? null;
 
   return (
@@ -52,15 +58,40 @@ export default function QuizFinishedScreen({ services }: { services: Pick<Servic
           tone="on"
           testID="winner"
           accessible
-          accessibilityLabel={`ผู้ชนะคือ ${winner.nickname} ด้วย ${winner.points} แต้ม`}
+          accessibilityLabel={
+            shared
+              ? `ผู้ชนะร่วมคือ ${winners.map((w) => w.nickname).join(', ')} คนละ ${winner.points} แต้ม`
+              : `ผู้ชนะคือ ${winner.nickname} ด้วย ${winner.points} แต้ม`
+          }
           style={styles.winnerCard}
         >
-          <Text style={[styles.winnerCaption, { color: plateInk(colors, 'on') }]}>ผู้ชนะคือ</Text>
-          <View style={styles.winnerAvatar}>
-            <PlayerAvatar name={winner.nickname} avatar={winner.avatar} size={72} frameAssetUrl={frameAssetFor(assetUrls, winner.avatar)} />
-          </View>
-          <Text style={[styles.winnerName, { color: plateInk(colors, 'on') }]}>{winner.nickname}</Text>
-          <Text style={[styles.winnerPoints, { color: plateInk(colors, 'on') }]}>ด้วย {winner.points} แต้ม</Text>
+          <Text style={[styles.winnerCaption, { color: plateInk(colors, 'on') }]}>{shared ? 'ผู้ชนะร่วมคือ' : 'ผู้ชนะคือ'}</Text>
+          {shared ? (
+            <View style={styles.sharedRow}>
+              {winners.map((w, i) => (
+                <View key={`${w.nickname}-${i}`} testID={`co-winner-${i}`} style={styles.sharedCell}>
+                  <View style={styles.winnerAvatar}>
+                    <PlayerAvatar name={w.nickname} avatar={w.avatar} size={56} frameAssetUrl={frameAssetFor(assetUrls, w.avatar)} />
+                  </View>
+                  <Text style={[styles.sharedName, { color: plateInk(colors, 'on') }]}>{w.nickname}</Text>
+                </View>
+              ))}
+            </View>
+          ) : (
+            <>
+              <View style={styles.winnerAvatar}>
+                <PlayerAvatar name={winner.nickname} avatar={winner.avatar} size={72} frameAssetUrl={frameAssetFor(assetUrls, winner.avatar)} />
+              </View>
+              <Text style={[styles.winnerName, { color: plateInk(colors, 'on') }]}>{winner.nickname}</Text>
+            </>
+          )}
+          <Text style={[styles.winnerPoints, { color: plateInk(colors, 'on') }]}>
+            {shared ? 'คนละ' : 'ด้วย'} {winner.points} แต้ม
+          </Text>
+        </Plate>
+      ) : noWinner ? (
+        <Plate tone="surface" testID="no-winner" accessible accessibilityLabel="เกมนี้ไม่มีใครได้แต้ม" style={styles.winnerCard}>
+          <Text style={styles.noWinner}>เกมนี้ไม่มีใครได้แต้ม</Text>
         </Plate>
       ) : null}
 
@@ -92,5 +123,9 @@ const makeStyles = ({ colors: c, fonts: f }: Theme) =>
     winnerAvatar: { marginVertical: 8 },
     winnerName: { fontFamily: f.displayBold, fontSize: 30, lineHeight: 40, textAlign: 'center' },
     winnerPoints: { fontFamily: f.bodySemiBold, fontSize: 15, lineHeight: 22 },
+    sharedRow: { alignSelf: 'stretch', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 12, rowGap: 8, marginBottom: 8 },
+    sharedCell: { flexGrow: 1, flexBasis: '40%', minWidth: 0, alignItems: 'center' },
+    sharedName: { alignSelf: 'stretch', fontFamily: f.displayBold, fontSize: 20, lineHeight: 28, textAlign: 'center' },
+    noWinner: { color: c.ink, fontFamily: f.displayBold, fontSize: 20, lineHeight: 28, textAlign: 'center' },
     waiting: { color: c.muted, fontFamily: f.body, fontSize: 15, lineHeight: 22, textAlign: 'center', minHeight: 56, paddingTop: 12 },
   });

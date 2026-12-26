@@ -23,6 +23,20 @@ function assertQueueOpen(name) {
 
 const queue = []; // [{ userId, pid, socketId, publicName, avatar, joinedAt }] ตามลำดับเข้า
 
+// คนที่ถูกดึงออกจากคิวแล้วแต่เกมยังตั้งไม่เสร็จ (กำลังหักเหรียญ) — userId → socketId (review.md #145)
+// ช่วงนี้รับคำสั่งซ้อนไม่ได้: เข้าคิวซ้ำ = แถวค้าง+ถูกหักอีกรอบ · สร้าง/เข้าห้องจาก socket เดิม = เสียเหรียญโดยไม่ได้เล่น
+const matching = new Map();
+const MATCHING_MESSAGE = 'กำลังจับคู่ให้คุณอยู่ รอสักครู่';
+
+function finishMatching(members) {
+  for (const m of members) matching.delete(String(m.userId));
+}
+
+// ด่านของ createRoom/joinRoom/rejoinRoom — เฉพาะ socket ที่กำลังถูกจับคู่ (socket อื่นของบัญชีเดียวกันไม่กระทบเกมนั้น)
+function assertSocketNotMatching(socketId) {
+  if ([...matching.values()].includes(socketId)) throw new GameError(MATCHING_MESSAGE);
+}
+
 function settings() {
   return env.matchmaking;
 }
@@ -52,18 +66,31 @@ function snapshot() {
 // 'คุณอยู่ในห้องนี้อยู่แล้ว' แบบไม่มี try/catch ห่อ → ห้องค้าง + คนที่ไม่ได้กดอะไรผิดไม่ได้ matchFound/matchFailed เลย
 // (พิสูจน์แล้วโดย agent security 2026-09-20 — เรียกฟังก์ชันจริงในหน่วยความจำ) แก้ที่ต้นตอ: กันไม่ให้ pid ซ้ำ
 // เข้าคิวพร้อมกันได้ตั้งแต่แรก จึงรับประกันได้ว่าทุก batch ที่ enqueue() คืนมามี pid ไม่ซ้ำกันเสมอ
+// บัญชีเดิมจาก socket ใหม่ (เน็ตหลุดเงียบแล้วต่อใหม่ก่อน socket เก่าหมดเวลา) = รับช่วงตำแหน่งเดิมทันที ไม่เสียลำดับ (review.md #129)
+// ตัดสินด้วย "บัญชี" เท่านั้น — คนอื่นที่ส่ง pid เดียวกันไม่เข้าเงื่อนไขนี้และยังถูก pidTaken ปฏิเสธ
 function enqueue(entry) {
-  if (position(entry.userId) !== -1) throw new GameError('คุณอยู่ในคิวแล้ว');
+  if (matching.has(String(entry.userId))) throw new GameError(MATCHING_MESSAGE);
+  const held = position(entry.userId);
+  if (held !== -1) {
+    const old = queue[held];
+    if (old.socketId === entry.socketId) throw new GameError('คุณอยู่ในคิวแล้ว');
+    if (entry.pid !== old.pid && pidTaken(entry.pid)) throw new GameError('เซสชันไม่ถูกต้อง กรุณารีเฟรชหน้าแล้วลองใหม่');
+    queue[held] = { ...entry, joinedAt: old.joinedAt };
+    return null;
+  }
   if (pidTaken(entry.pid)) throw new GameError('เซสชันไม่ถูกต้อง กรุณารีเฟรชหน้าแล้วลองใหม่');
   queue.push({ ...entry, joinedAt: Date.now() });
-  return queue.length >= settings().size ? queue.splice(0, settings().size) : null;
+  if (queue.length < settings().size) return null;
+  const batch = queue.splice(0, settings().size);
+  for (const m of batch) matching.set(String(m.userId), m.socketId);
+  return batch; // ผู้เรียกต้อง finishMatching(batch) เมื่อตั้งเกมเสร็จหรือล้ม
 }
 
+// คืนแถวที่เอาออก (null = ไม่ได้อยู่ในคิว)
 function dequeueByUser(userId) {
   const i = position(userId);
-  if (i === -1) return false;
-  queue.splice(i, 1);
-  return true;
+  if (i === -1) return null;
+  return queue.splice(i, 1)[0];
 }
 
 function dequeueBySocket(socketId) {
@@ -113,4 +140,4 @@ async function chargeEntry(roomCode, members) {
   });
 }
 
-module.exports = { assertQueueOpen, settings, statusFor, snapshot, enqueue, dequeueByUser, dequeueBySocket, assertCanAfford, chargeEntry, position };
+module.exports = { assertQueueOpen, settings, statusFor, snapshot, enqueue, dequeueByUser, dequeueBySocket, assertCanAfford, chargeEntry, position, finishMatching, assertSocketNotMatching };

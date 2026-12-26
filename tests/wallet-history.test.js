@@ -151,6 +151,12 @@ function script(name) {
       check('limit=-5 → 200 ไม่ใช่ 500', (await lim('?limit=-5')).status === 200);
       check('limit=abc → 200 ใช้ค่าตั้งต้น 20', (await lim('?limit=abc')).body.items.length === 20);
       check('limit=ซ้อนเป็น array (?limit=1&limit=2) → ไม่ 500', (await lim('?limit=1&limit=2')).status < 500);
+      // #109 / #65: ค่าที่ไม่ใช่จำนวนเต็มล้วนต้องไม่ทำให้ฐานโยน error (เคยเป็น 500: ทศนิยมส่งเข้า LIMIT ของ SQL · object/array ถูกแปลงเป็นสตริงแปลก ๆ)
+      for (const q of ['?limit=1.5', '?limit[toString]=1', '?limit[]=5&limit[]=6', '?limit=1e3', '?limit=%20', '?limit=Infinity', '?limit=NaN', '?limit=9999999999999999999999']) {
+        const rq = await lim(q);
+        check(`GET /api/wallet/history${q} → 200 (ไม่ใช่ 500) มี items เป็นอาร์เรย์ ไม่เกิน 100`, rq.status === 200 && Array.isArray(rq.body?.items) && rq.body.items.length <= 100, `${rq.status} ${JSON.stringify(rq.body).slice(0, 80)}`);
+      }
+      check('limit=1.5 → ตัดเป็น 1 แถว (ไม่ปัดขึ้น 2 · ไม่ใช่ค่าตั้งต้น)', (await lim('?limit=1.5')).body.items.length === 1);
       // เดินทั้งสมุดบัญชีด้วย limit=40 ต้องได้ครบ ไม่ซ้ำ จบด้วย nextCursor = null
       const walked = [];
       let cursor = null;

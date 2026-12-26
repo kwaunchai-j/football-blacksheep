@@ -42,6 +42,7 @@ const MAX_CLUE_ROUNDS = 10;
 const EXTRA_CLUE_ROUNDS_ON_INCONCLUSIVE = 2;
 const CLUE_TURN_TIMEOUT_MS = 30000;
 const MAX_CLUE_LENGTH = 60;
+const VOTE_TIMEOUT_MS = 60000; // ครบแล้วคนที่ยังไม่โหวตนับเป็น "ข้ามโหวต" (review.md #130 · ผู้ใช้เคาะ 2026-12-24)
 
 // ===== โหมดทายคำถามฟุตบอล =====
 const QUIZ_CHOICES = ['a', 'b', 'c', 'd'];
@@ -73,6 +74,7 @@ module.exports = {
   MAX_CLUE_ROUNDS,
   EXTRA_CLUE_ROUNDS_ON_INCONCLUSIVE,
   CLUE_TURN_TIMEOUT_MS,
+  VOTE_TIMEOUT_MS,
   MAX_CLUE_LENGTH,
   QUIZ_CHOICES,
   QUIZ_QUESTION_COUNT,

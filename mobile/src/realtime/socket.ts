@@ -47,12 +47,15 @@ export function createSocketManager({
   apiBaseUrl,
   session,
   confirmRejected,
+  explainRejection,
   io = realIo as IoFactory,
 }: {
   apiBaseUrl: string;
   session: SessionStore;
   /** ยืนยันกับ server ว่า token ที่ handshake ปฏิเสธตายจริงไหม (ใช้กับ guest เท่านั้น) — ต้องไม่ล้างเอง */
   confirmRejected: (token: string) => Promise<TokenVerdict>;
+  /** หลังเด้งสมาชิกออกแล้ว ถาม server ว่าเด้งเพราะอะไร (ไม่บล็อกการเด้ง · review.md #137) */
+  explainRejection?: (token: string) => Promise<void>;
   io?: IoFactory;
 }): SocketManager {
   let socket: Socket | null = null;
@@ -96,8 +99,8 @@ export function createSocketManager({
             verdict = 'unknown';
           }
           if (verdict === 'rejected') await session.invalidate(used);
-        } else {
-          await session.invalidate(used);
+        } else if (await session.invalidate(used)) {
+          void explainRejection?.(used);
         }
       }
     }

@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Text } from 'react-native';
 
 import { PlateFill, plateInk } from '../components/Plate';
 import RoomFrame from '../components/RoomFrame';
+import RoomResync from '../components/RoomResync';
 import { useGameActions, useGameState } from '../game/gameContexts';
 import type { Theme } from '../theme';
 import { useTheme, useThemedStyles } from '../useTheme';
@@ -17,7 +18,7 @@ export default function QuestionScreen() {
   const { colors } = useTheme();
   const { quiz } = useGameState();
   const { submitAnswer } = useGameActions();
-  if (!quiz) return null;
+  if (!quiz) return <RoomResync screen="question" />;
 
   const hasAnswered = quiz.myAnswer !== null;
   const long = quiz.question.length > 60;

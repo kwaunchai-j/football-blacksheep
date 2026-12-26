@@ -8,6 +8,7 @@ const registerQuizHandlers = require('./handlers/quizHandlers');
 const registerWhoamiHandlers = require('./handlers/whoamiHandlers');
 const registerReportHandlers = require('./handlers/reportHandlers');
 const registerMatchmakingHandlers = require('./handlers/matchmakingHandlers');
+const { guardRegistration } = require('./socketContext');
 const { verifyAuthToken } = require('../auth/tokens');
 const authService = require('../auth/authService');
 const sessionRevocation = require('../auth/sessionRevocation');
@@ -42,6 +43,16 @@ function createRealtimeServer(httpServer) {
   liveStats.attach(ctx, httpServer);
 
   io.on('connection', (socket) => {
+    try {
+      onConnection(socket);
+    } catch (err) {
+      // ลงทะเบียนไม่สำเร็จ = socket นี้ไม่มี handler ครบ → ตัดทิ้ง ดีกว่าปล่อย error ออกไปล้ม process (review.md #117)
+      logger.error('ตั้งค่า socket ใหม่ไม่สำเร็จ:', err && err.stack ? err.stack : err);
+      socket.disconnect(true);
+    }
+  });
+
+  function onConnection(socket) {
     // socket เข้า room `user:<id>` ตอน handshake ผ่าน (MA-16) — ตอน logout / ปิดบัญชี / รวมบัญชี ฟังก์ชันเดียวใน
     // sessionRevocation จะเรียก io.in('user:<id>').disconnectSockets(true) หลัง COMMIT · user มาจากแถวในฐาน ไม่ใช่ claim ใน token
     // (handshake ตรวจ token แล้วแต่ยังไม่อยู่ใน room: ถ้าบัญชีถูกยกเลิกพอดีระหว่างนั้น การตัดจะพลาด จึงตรวจซ้ำหลัง join
@@ -65,13 +76,15 @@ function createRealtimeServer(httpServer) {
     // ไม่ว่าจะมี handler รออยู่หรือไม่ (ดู realtime/rateLimit.js)
     registerRateLimit(socket);
 
-    registerRoomHandlers(ctx, socket);
-    registerBlacksheepHandlers(ctx, socket);
-    registerReportHandlers(ctx, socket);
-    registerMatchmakingHandlers(ctx, socket);
-    registerQuizHandlers(ctx, socket);
-    registerWhoamiHandlers(ctx, socket);
-  });
+    guardRegistration(socket, () => {
+      registerRoomHandlers(ctx, socket);
+      registerBlacksheepHandlers(ctx, socket);
+      registerReportHandlers(ctx, socket);
+      registerMatchmakingHandlers(ctx, socket);
+      registerQuizHandlers(ctx, socket);
+      registerWhoamiHandlers(ctx, socket);
+    });
+  }
 
   return { io, ctx };
 }

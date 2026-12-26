@@ -2,6 +2,8 @@ const { CLIENT_EVENTS, SERVER_EVENTS } = require('../events');
 const { TIMER } = require('../timers');
 const { rejoinPayload } = require('../payloads');
 const roomFlow = require('../flows/roomFlow');
+const { withdrawFromQueue } = require('../flows/queueFlow');
+const matchmaking = require('../../game/matchmaking');
 const { clearReadyTimer } = require('../flows/readyFlow');
 const {
   safeHandler,
@@ -12,28 +14,44 @@ const {
 } = require('../socketContext');
 const { GameError } = require('../../shared/errors');
 const { publicAvatar } = require('../../shared/avatar');
+const logger = require('../../shared/logger');
 const userRepository = require('../../db/repositories/userRepository');
 const hardMode = require('../../game/hardMode');
 const { features } = require('../../config/features');
 const { ROOM_STATUS } = require('../../game/constants');
 
+const REJOIN_DENIED_MESSAGE = 'ไม่สามารถกลับเข้าห้องได้';
+
 // ชื่อในห้องเป็นของที่ server กำหนด client ไม่ส่งมาอีก (design.md PN-12 · เคาะ 2026-09-12 รอบสอง):
 //   สมาชิก = public_name (ชื่อเดียวกับบนตารางคะแนน — ปิดช่องเลี่ยงกฎห้ามซ้ำในห้อง)
-//   guest  = 'guest<เลข>' จาก SEQUENCE ของฐานข้อมูล (PN-10) ออกใหม่ทุกครั้งที่เข้าห้อง
+//   guest  = 'guest<เลข>' จาก SEQUENCE ของฐานข้อมูล (PN-10)
 // ฟิลด์ nickname ที่ client รุ่นเก่ายังอาจส่งมาถูกมองข้ามเงียบ ๆ
-async function roomNameFor(user) {
-  return user ? user.public_name : userRepository.nextGuestName();
-}
-
-// อวาตาร์/กรอบ ณ ตอนเข้าห้อง — socket.data.user เป็นภาพตอน handshake ซึ่งอาจเก่า (เพิ่งเปลี่ยนกรอบ หรือเพิ่งได้กรอบ beta)
-async function currentAvatar(user) {
-  if (!user) return null;
-  return publicAvatar((await userRepository.findById(user.id)) || user);
+// ชื่อ+อวาตาร์/กรอบ ณ ตอนเข้าห้องอ่านจาก **แถวสด** — ค่าใน socket เป็นภาพตอนต่อ ซึ่งเก่าได้ (เพิ่งตั้งชื่อ review.md #127 · เปลี่ยนกรอบ · ได้กรอบ beta)
+async function roomIdentity(user) {
+  if (!user) return { nickname: await userRepository.nextGuestName(), avatar: null };
+  const row = (await userRepository.findById(user.id)) || user;
+  return { nickname: row.public_name, avatar: publicAvatar(row) };
 }
 
 // event ที่ใช้ร่วมกันทุกโหมด: เข้า/ออกห้อง, กลับเข้าห้องหลังเน็ตหลุด, เริ่มรอบ, กดพร้อม, จบรอบ
 
 function registerRoomHandlers(ctx, socket) {
+  // socket เดียวสร้าง/เข้าห้องใหม่ทั้งที่ยังนั่งห้องอื่นอยู่ (review.md #122): ย้ายที่นั่ง — ห้องใหม่สำเร็จแล้วค่อยเอาที่นั่งเดิมออก (เหมือนกดออกห้องเดิมให้เอง)
+  // ไม่ปฏิเสธ: socket.data.roomCode ค้างได้ (เช่นห้องเดิมถูกลบไปแล้ว) การปฏิเสธจะล็อกผู้เล่นปกติไว้ · ห้องใหม่ล้มเหลว (รหัสผิด/ห้องเต็ม) ที่นั่งเดิมต้องไม่หาย
+  // ที่นั่งเดิมถูก socket อื่นรับช่วงไปแล้ว (rejoin ด้วยเครื่องใหม่) = ไม่แตะที่นั่ง แค่ออกจากช่องห้อง (ตรรกะเดียวกับ #121)
+  const previousSeat = () => {
+    const { roomCode, pid } = socket.data;
+    return roomCode && pid ? { code: roomCode, pid } : null;
+  };
+  const releasePreviousSeat = async (prev, next) => {
+    if (!prev || (prev.code === next.code && prev.pid === next.pid)) return;
+    if (prev.code !== next.code) socket.leave(prev.code);
+    const room = ctx.rooms.getRoom(prev.code);
+    if (!room || room.connections.get(prev.pid) !== socket.id) return;
+    ctx.timers.clear(TIMER.DISCONNECT, prev.code, prev.pid);
+    await roomFlow.applyRemovalOutcome(ctx, prev.code, ctx.rooms.removePlayer(prev.code, prev.pid));
+  };
+
   socket.on(
     CLIENT_EVENTS.CREATE_ROOM,
     safeHandler(socket, async ({ pid: rawPid, mode, clueRounds, difficulty } =
@@ -52,13 +70,17 @@ function registerRoomHandlers(ctx, socket) {
       // handler นี้ไม่มีด่านสมาชิก: guest สร้างห้องได้ รวมถึงห้อง Hard (จ่ายต่อครั้ง) · ด่านสิทธิ์ตาม account_kind / guest_allowed
       // ของห้อง Hard อยู่ที่ game/hardMode.js#chargeHost ตอนเริ่มเกม (isMember · IT-8)
       const user = await socket.data.userReady;
-      const nickname = await roomNameFor(user);
       // โหมด hard ต้องมีหัวห้องที่จ่ายได้ (requirement.md F-10 · หัวห้องจ่ายคนเดียว) — ทุก socket มีแถวผู้ใช้ (รวม guest) จึงมี
       // กระเป๋าเหรียญเสมอ ด่าน `!user` นี้เหลือไว้กันกรณีผิดปกติ · ด่านสิทธิ์ guest_allowed อยู่ที่ game/hardMode.js#chargeHost (IT-8)
       if (hardMode.parseDifficulty(difficulty) === 'hard' && !user) {
         throw new GameError('โหมดยากต้องล็อกอินก่อน (หัวห้องจ่ายด้วยเหรียญ) ระดับมาตรฐานเล่นฟรีได้เลย');
       }
 
+      const { nickname, avatar } = await roomIdentity(user);
+      // socket อาจตายระหว่าง await ข้างบน — handler 'disconnect' ทำงานไปแล้วโดยที่ยังไม่ผูกห้อง ถ้าสร้างต่อจะได้ห้อง/หัวห้องผีที่ไม่มีใครเอาออก (review.md #116)
+      if (!socket.connected) return;
+      matchmaking.assertSocketNotMatching(socket.id); // review.md #145 — ต้องเช็กหลัง await ตัวสุดท้าย
+      const prev = previousSeat();
       const { room, rejoinToken } = ctx.rooms.createRoom({
         pid,
         socketId: socket.id,
@@ -67,7 +89,7 @@ function registerRoomHandlers(ctx, socket) {
         clueRounds,
         difficulty,
         userId: user?.id ?? null,
-        avatar: await currentAvatar(user),
+        avatar,
       });
       bindSocketToRoom(socket, room.code, pid);
       socket.emit(SERVER_EVENTS.ROOM_CREATED, {
@@ -80,6 +102,8 @@ function registerRoomHandlers(ctx, socket) {
         clueRoundsRequired: room.initialClueRounds,
         rejoinToken, // ส่งให้เจ้าตัวคนเดียว (socket.emit ไม่ใช่ broadcast)
       });
+      withdrawFromQueue(ctx, user?.id);
+      await releasePreviousSeat(prev, { code: room.code, pid });
     })
   );
 
@@ -91,14 +115,17 @@ function registerRoomHandlers(ctx, socket) {
       if (!pid) throw new GameError('เซสชันไม่ถูกต้อง กรุณารีเฟรชหน้า');
 
       const user = await socket.data.userReady;
-      const nickname = await roomNameFor(user);
+      const { nickname, avatar } = await roomIdentity(user);
+      if (!socket.connected) return; // เหตุเดียวกับ createRoom (review.md #116) — ไม่ให้เกิดที่นั่งผี
+      matchmaking.assertSocketNotMatching(socket.id);
+      const prev = previousSeat();
       const { room, rejoinToken } = ctx.rooms.joinRoom({
         code,
         pid,
         socketId: socket.id,
         nickname,
         userId: user?.id ?? null,
-        avatar: await currentAvatar(user),
+        avatar,
       });
       bindSocketToRoom(socket, room.code, pid);
       socket.emit(SERVER_EVENTS.ROOM_JOINED, {
@@ -112,36 +139,56 @@ function registerRoomHandlers(ctx, socket) {
         rejoinToken, // ส่งให้เจ้าตัวคนเดียว (socket.emit ไม่ใช่ broadcast)
       });
       socket.to(room.code).emit(SERVER_EVENTS.PLAYER_LIST_UPDATE, { players: room.playerList() });
+      withdrawFromQueue(ctx, user?.id);
+      await releasePreviousSeat(prev, { code: room.code, pid });
     })
   );
 
   // ไม่ใช้ safeHandler เพราะฝั่ง client รอ event rejoinFailed เป็นการเฉพาะ (ไม่ใช่ gameError ทั่วไป)
-  socket.on(CLIENT_EVENTS.REJOIN_ROOM, ({ code, pid: rawPid, rejoinToken } =
-    /** @type {{ code?: string, pid?: string, rejoinToken?: string }} */ ({})) => {
-    const pid = sanitizePid(rawPid);
-    const roomCode = sanitizeRoomCode(code);
-    if (!pid || !roomCode || !rejoinToken) {
-      socket.emit(SERVER_EVENTS.REJOIN_FAILED, { message: 'ไม่สามารถกลับเข้าห้องได้' });
-      return;
-    }
-
-    let room;
+  // กลับเข้าได้เฉพาะที่นั่งของบัญชีตัวเอง หรือที่นั่งของ guest ที่รวมเข้าบัญชีตัวเอง (design.md GA-13 · security.md #64) — บัญชีอื่นที่ถือ rejoinToken ถูกก็เข้าไม่ได้
+  // ทุกอย่างอยู่ใน try (review.md #117): payload เป็น null/ไม่ใช่ object หรือ pid/code เป็น object ที่ toString ผิดรูป ต้องได้ rejoinFailed — ห้ามหลุดเป็น unhandled rejection (process ดับ)
+  socket.on(CLIENT_EVENTS.REJOIN_ROOM, async (payload) => {
+    const failWith = (message) => socket.emit(SERVER_EVENTS.REJOIN_FAILED, { message });
+    let rejoined = false;
     try {
-      room = ctx.rooms.rejoinRoom(roomCode, pid, socket.id, rejoinToken);
-    } catch (err) {
-      if (!err.isAppError) throw err;
-      socket.emit(SERVER_EVENTS.REJOIN_FAILED, { message: err.message }); // โหมดปิดอยู่ (RM-18) — ข้อความเดียวกับ createRoom/joinRoom
-      return;
-    }
-    if (!room) {
-      socket.emit(SERVER_EVENTS.REJOIN_FAILED, { message: 'ไม่พบห้องหรือเซสชันหมดอายุ กรุณาเข้าห้องใหม่' });
-      return;
-    }
+      const { code, pid: rawPid, rejoinToken } = payload !== null && typeof payload === 'object' ? payload : {};
+      const pid = sanitizePid(rawPid);
+      const roomCode = sanitizeRoomCode(code);
+      if (!pid || !roomCode || typeof rejoinToken !== 'string' || !rejoinToken) {
+        failWith(REJOIN_DENIED_MESSAGE);
+        return;
+      }
 
-    ctx.timers.clear(TIMER.DISCONNECT, roomCode, pid);
-    bindSocketToRoom(socket, room.code, pid);
-    socket.emit(SERVER_EVENTS.REJOINED, rejoinPayload(room, pid));
-    roomFlow.broadcastPlayers(ctx, room);
+      // อ่านฐานข้อมูล (async) ให้เสร็จ **ก่อน** เรียก RoomManager — แล้วตรวจ+เปลี่ยนเจ้าของที่นั่งในการเรียกเดียวแบบ sync (ห้ามผูก connection ไปก่อนแล้วค่อยปฏิเสธ)
+      const user = await socket.data.userReady;
+      const seatOwner = ctx.rooms.getRoom(roomCode)?.players.get(pid)?.userId;
+      // อ่าน merged_into เฉพาะเมื่อที่นั่งเป็นของบัญชีอื่น (ทางปกติ S = U ไม่แตะฐาน) · ฐานล้ม → ตกไปเป็น rejoinFailed ใน catch
+      const needsLookup = seatOwner !== null && seatOwner !== undefined && String(seatOwner) !== String(user?.id ?? '');
+      const seatOwnerMergedInto = needsLookup ? await userRepository.findMergedInto(seatOwner) : null;
+      // socket ตายระหว่าง await ข้างบน (แอปส่ง rejoinRoom ทันทีที่ connect ขณะการตรวจ token ซ้ำยังค้าง) — handler 'disconnect' ทำงานไปแล้วโดยที่ยังไม่ผูกห้อง
+      // ถ้าทำต่อ ที่นั่งจะถูกผูกกับ socket ที่ตายแล้วและตัวจับเวลาหลุดถูกยกเลิก = ผู้เล่นผีถาวร (review.md #116) · ต้องเป็นด่านสุดท้ายก่อนเรียก RoomManager (sync หลังจากนี้)
+      if (!socket.connected) return;
+      matchmaking.assertSocketNotMatching(socket.id);
+      const prev = previousSeat();
+      const room = ctx.rooms.rejoinRoom(roomCode, pid, socket.id, rejoinToken, { userId: user?.id ?? null, seatOwnerMergedInto, seatOwnerLookedUp: seatOwner });
+      if (!room) {
+        failWith('ไม่พบห้องหรือเซสชันหมดอายุ กรุณาเข้าห้องใหม่');
+        return;
+      }
+
+      rejoined = true;
+      ctx.timers.clear(TIMER.DISCONNECT, roomCode, pid);
+      bindSocketToRoom(socket, room.code, pid);
+      socket.emit(SERVER_EVENTS.REJOINED, rejoinPayload(room, pid, ctx.timers));
+      roomFlow.broadcastPlayers(ctx, room);
+      withdrawFromQueue(ctx, user?.id);
+      await releasePreviousSeat(prev, { code: room.code, pid });
+    } catch (err) {
+      if (!err.isAppError) logger.error('rejoinRoom ล้มเหลว:', err && err.stack ? err.stack : err);
+      if (rejoined) return; // กลับเข้าห้องสำเร็จไปแล้ว มีแต่ขั้นแจ้งคนอื่นที่พลาด — ไม่ส่ง rejoinFailed ซ้อนหลัง rejoined
+      // โหมดปิดอยู่ (RM-18) · ไม่ใช่เจ้าของที่นั่ง (GA-13) — ข้อความเดียวกับ createRoom/joinRoom · ข้อผิดพลาดภายในไม่เปิดรายละเอียด
+      failWith(err.isAppError ? err.message : REJOIN_DENIED_MESSAGE);
+    }
   });
 
   socket.on(
@@ -207,7 +254,8 @@ function registerRoomHandlers(ctx, socket) {
   socket.on(CLIENT_EVENTS.DISCONNECT, () => {
     const { roomCode: code, pid } = socket.data;
     if (!code || !pid) return;
-    const room = ctx.rooms.markDisconnected(code, pid);
+    // ส่ง socket.id ไปด้วย: ถ้าที่นั่งถูกผูกกับ socket ใหม่แล้ว (rejoin ก่อนที่ socket เก่าจะหมดเวลา ping) การหลุดของตัวเก่าห้ามแตะที่นั่ง (review.md #121)
+    const room = ctx.rooms.markDisconnected(code, pid, socket.id);
     if (!room) return;
     roomFlow.broadcastPlayers(ctx, room);
     ctx.io.to(code).emit(SERVER_EVENTS.PLAYER_DISCONNECTED, { nickname: room.nicknameOf(pid) });

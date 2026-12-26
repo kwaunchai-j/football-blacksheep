@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { loginErrorMessage, type LoginActions } from '../auth/loginActions';
 import type { AppleAdapter } from '../auth/nativeProviders';
 import AppleButton from '../components/AppleButton';
+import { RETRY_LABEL, SLOW_AFTER_MS, SLOW_DETAIL, SLOW_TITLE } from '../components/BootOverlay';
 import Button from '../components/Button';
 import GoogleButton from '../components/GoogleButton';
 import Logo from '../components/LogoC';
@@ -14,6 +15,7 @@ import { useThemedStyles } from '../useTheme';
 // จอเข้าระบบ (T-2001 · MA-7 · MA-8 · GA-2) — guest · Google · Apple (iOS เท่านั้น)
 // ไม่มีจอแยกสำหรับ "รอตรวจ session": layout ตัดสินแล้วว่าไม่มี token ถึงมาที่จอนี้ · พอ login สำเร็จ session เปลี่ยน → layout พาไปต่อเอง
 // ไม่แสดงเหรียญ/โบนัสสมัคร (POC ไม่มีเหรียญ — Q-22) และไม่บอกว่าข้อมูล guest จะย้ายตามเมื่อสมัคร (PQ-22 ยังไม่ตัดสิน)
+// server ตอบช้า (review.md #128): เกิน SLOW_AFTER_MS = บอกแบบเดียวกับจอเปิดแอป + "ลองใหม่" (ยกเลิกคำขอเก่าแล้วยิงใหม่ · คำขอเดิมยังรอต่อจนกว่าจะกด)
 type Method = 'guest' | 'google' | 'apple';
 
 // ชื่อโหมดบนจอ Login (UX-25) — ข้อความคงที่ตามฉบับอนุมัติ
@@ -25,19 +27,34 @@ export type LoginScreenProps = {
   googleConfigured: boolean;
   /** null = ไม่ใช่ iOS → ไม่มีปุ่ม Apple */
   apple: Pick<AppleAdapter, 'isAvailable'> | null;
+  /** เหตุที่ถูกพากลับมาหน้านี้ (เช่น บัญชีถูกปิด — review.md #137) · หายเมื่อกดเข้าระบบ */
+  notice?: string | null;
+  onDismissNotice?: () => void;
 };
 
-export default function LoginScreen({ actions, googleConfigured, apple }: LoginScreenProps) {
+export default function LoginScreen({ actions, googleConfigured, apple, notice = null, onDismissNotice }: LoginScreenProps) {
   const styles = useThemedStyles(makeStyles);
   const [busy, setBusy] = useState<Method | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
   const [appleAvailable, setAppleAvailable] = useState(false);
   const mounted = useRef(true);
+  // ครั้งที่กำลังรอผล — ผลของครั้งอื่น (ถูกแทนด้วย "ลองใหม่" แล้ว) ไม่มีสิทธิ์แตะจอ
+  const current = useRef<AbortController | null>(null);
+  const slowTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function watchSlow(waiting: boolean) {
+    if (slowTimer.current) clearTimeout(slowTimer.current);
+    slowTimer.current = null;
+    setSlow(false);
+    if (waiting) slowTimer.current = setTimeout(() => setSlow(true), SLOW_AFTER_MS);
+  }
 
   useEffect(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      if (slowTimer.current) clearTimeout(slowTimer.current);
     };
   }, []);
 
@@ -52,18 +69,39 @@ export default function LoginScreen({ actions, googleConfigured, apple }: LoginS
     };
   }, [apple]);
 
-  async function run(method: Method, action: () => Promise<unknown>) {
-    if (busy) return; // กันกดซ้อนระหว่างรอ
+  async function start(method: Method) {
+    const attempt = new AbortController();
+    current.current?.abort();
+    current.current = attempt;
     setBusy(method);
     setError(null);
+    watchSlow(false);
+    onDismissNotice?.();
     try {
-      await action(); // สำเร็จ → session เปลี่ยน → layout พาออกจากจอนี้ · ยกเลิก (null) ไม่ใช่ error
+      // สำเร็จ → session เปลี่ยน → layout พาออกจากจอนี้ · ยกเลิก (null) ไม่ใช่ error
+      await actions[method]({
+        signal: attempt.signal,
+        onServerWait: (waiting) => {
+          if (mounted.current && current.current === attempt) watchSlow(waiting);
+        },
+      });
     } catch (err) {
-      if (mounted.current) setError(loginErrorMessage(err));
+      if (mounted.current && current.current === attempt) setError(loginErrorMessage(err));
     } finally {
-      if (mounted.current) setBusy(null);
+      if (mounted.current && current.current === attempt) {
+        current.current = null;
+        watchSlow(false);
+        setBusy(null);
+      }
     }
   }
+
+  function run(method: Method) {
+    if (current.current) return; // กันกดซ้อนระหว่างรอ
+    void start(method);
+  }
+
+  const message = error ?? notice;
 
   return (
     <Screen bare>
@@ -84,13 +122,20 @@ export default function LoginScreen({ actions, googleConfigured, apple }: LoginS
       </View>
 
       <View style={styles.bottom}>
-        {error ? (
+        {slow && busy ? (
+          <View testID="login-slow" accessibilityLiveRegion="polite" style={styles.slow}>
+            <Text style={styles.slowTitle}>{SLOW_TITLE}</Text>
+            <Text style={styles.hint}>{SLOW_DETAIL}</Text>
+            <Button testID="login-retry" label={RETRY_LABEL} variant="secondary" compact shape="straight" onPress={() => void start(busy)} />
+          </View>
+        ) : null}
+        {message ? (
           <View style={styles.errorRow}>
             <Text accessible={false} style={styles.errorMark}>
               ✕
             </Text>
             <Text testID="login-error" accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>
-              {error}
+              {message}
             </Text>
           </View>
         ) : null}
@@ -104,7 +149,7 @@ export default function LoginScreen({ actions, googleConfigured, apple }: LoginS
           busy={busy === 'guest'}
           busyLabel="กำลังเข้า…"
           disabled={busy !== null && busy !== 'guest'}
-          onPress={() => void run('guest', () => actions.guest())}
+          onPress={() => run('guest')}
         />
         <Text style={[styles.hint, styles.hintAfter]}>บัญชี guest ผูกกับเครื่องนี้ · ลบแอปแล้วจะได้ guest ใหม่ · ตั้งชื่อเองและเลือกรูปโปรไฟล์ไม่ได้</Text>
 
@@ -113,7 +158,7 @@ export default function LoginScreen({ actions, googleConfigured, apple }: LoginS
           label="เข้าสู่ระบบด้วย Google"
           busy={busy === 'google'}
           disabled={!googleConfigured || (busy !== null && busy !== 'google')}
-          onPress={() => void run('google', () => actions.google())}
+          onPress={() => run('google')}
         />
         {googleConfigured ? null : (
           <Text testID="login-google-unconfigured" style={styles.hint}>
@@ -123,7 +168,7 @@ export default function LoginScreen({ actions, googleConfigured, apple }: LoginS
 
         {appleAvailable ? (
           <View style={styles.appleGroup} testID="login-apple-group">
-            <AppleButton disabled={busy !== null} onPress={() => void run('apple', () => actions.apple())} />
+            <AppleButton disabled={busy !== null} onPress={() => run('apple')} />
             <Text testID="login-apple-note" style={styles.hint}>
               สมาชิกที่สมัครด้วย Apple เข้าจาก Android ไม่ได้ — ถ้าจะเล่นข้ามเครื่องหรือข้ามแพลตฟอร์ม ให้ใช้ Google
             </Text>
@@ -145,6 +190,8 @@ const makeStyles = ({ colors: c, fonts: f }: Theme) =>
     mode: { color: c.muted, fontFamily: f.displaySemiBold, fontSize: 13, lineHeight: 20, paddingHorizontal: 10 },
     modeDivider: { borderLeftWidth: 2, borderLeftColor: c.primary },
     bottom: { paddingHorizontal: 20, paddingBottom: 24, gap: 8 },
+    slow: { gap: 6, marginBottom: 10 },
+    slowTitle: { color: c.ink, fontFamily: f.displayBold, fontSize: 18, lineHeight: 26, textAlign: 'center' },
     errorRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center', gap: 6, marginBottom: 6 },
     errorMark: { color: c.danger, fontFamily: f.displayBold, fontSize: 15, lineHeight: 22 },
     error: { flexShrink: 1, color: c.danger, fontFamily: f.bodySemiBold, fontSize: 15, lineHeight: 22, textAlign: 'center' },

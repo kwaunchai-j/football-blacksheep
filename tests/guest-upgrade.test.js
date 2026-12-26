@@ -4,7 +4,9 @@
 //
 // ใช้ **ฐานชั่วคราว** fbs_gutest_* ที่สร้าง/migrate/seed/ลบเอง — ไม่แตะฐาน dev เลย (role ต้องมี CREATEDB:
 // ตั้ง MIGTEST_ADMIN_URL ให้ชี้ localhost · ไม่ตั้ง = ใช้ DATABASE_URL) · guest ทุกคนสร้างผ่าน POST /api/auth/guest จริง · ไม่ต่อเน็ต
-// รันสองโหมด: full = ทุกเคส · beta = guestToken ถูกเมิน (RM-5 · login ปกติ แถว guest เดิมอยู่ต่อ)
+// รันสองโหมด: full = ทุกเคส · beta = guestToken ถูกเมิน (RM-5 · login ปกติ แถว guest เดิมอยู่ต่อบนเครื่อง)
+// รอบ 2 (GA-6 ฉบับ 2026-12-22 · GA-12): ย้ายกรอบตอนรวม · สมาชิกที่ถูกปิด login → 403 ACCOUNT_DISABLED ก่อนแตะ guest · guestMerge ในผล login
+// รอบ 2 (#113): login สองเครื่อง identity ใหม่เดียวกันด้วย guest คนละตัว (ชน 23505) · รวมเข้าสมาชิกยุค beta ที่ไม่มี signup_bonus ต้องไม่ให้โบนัส · ลำดับล็อกเทียบเลขไม่ใช่สตริง
 process.env.RELEASE_MODE = process.env.RELEASE_MODE || 'full';
 const crypto = require('crypto');
 process.env.GUEST_CREATE_LIMIT_PER_HOUR = '500';
@@ -168,6 +170,7 @@ function newKey(kid) {
       const sock = await connect(g.token);
       const r = await googleLogin(`gu-b-${rid}`, g.token);
       check('beta: Google login พร้อม guestToken → 200 สมาชิกใหม่ (ไม่ใช่แถวของ guest)', r.status === 200 && r.body.user.kind === 'member' && r.body.user.id !== g.id, JSON.stringify(r.body));
+      check("beta: guestMerge = 'none' (เมิน guestToken)", r.body.guestMerge === 'none', JSON.stringify(r.body.guestMerge));
       const gRow = await rowOf(g.id);
       check('beta: แถว guest ไม่ถูกแตะ — ยังเป็น guest · ใช้งานอยู่ · hash เดิม · token_version เดิม · ไม่ถูกรวม',
         gRow.account_kind === 'guest' && gRow.is_active && gRow.guest_device_hash === sha256hex(g.secret) && gRow.token_version === 0 && gRow.merged_into_user_id === null && gRow.google_id === null, JSON.stringify(gRow));
@@ -188,7 +191,7 @@ function newKey(kid) {
       const before = await rowOf(g.id);
       const sub = `gu-g1-${rid}`;
       const r = await googleLogin(sub, g.token);
-      check('Google login + guestToken ของ guest ใหม่ → 200 { token, user }', r.status === 200 && Object.keys(r.body).sort().join() === 'token,user', JSON.stringify(r.body).slice(0, 200));
+      check("Google login + guestToken ของ guest ใหม่ → 200 { token, user, guestMerge:'upgraded' } (GA-12)", r.status === 200 && Object.keys(r.body).sort().join() === 'guestMerge,token,user' && r.body.guestMerge === 'upgraded', JSON.stringify(r.body).slice(0, 200));
       const u = r.body.user;
       check('user = แถวเดิมของ guest (id เดิม) · kind=member · provider=google · needsName=true (PN-7) · ไม่มีฟิลด์ภายใน',
         u.id === g.id && u.kind === 'member' && u.provider === 'google' && u.needsName === true && Object.keys(u).sort().join() === PUBLIC_KEYS.join(), JSON.stringify(u));
@@ -214,6 +217,7 @@ function newKey(kid) {
 
       // login ซ้ำ — ไม่มีโบนัสซ้ำ · ไม่เกิดบัญชีที่สอง
       const r2 = await googleLogin(sub);
+      check("login ปกติของสมาชิกที่มีอยู่ → guestMerge = 'none'", r2.body.guestMerge === 'none', JSON.stringify(r2.body.guestMerge));
       const r3 = await googleLogin(sub, g.token); // guestToken เก่า (token_version ขยับแล้ว) → login ปกติ
       check('login ซ้ำ (ไม่แนบ / แนบ guestToken เก่า) → บัญชีเดิม · 40 เหรียญ · ไม่มีโบนัสที่สอง',
         r2.status === 200 && r3.status === 200 && r2.body.user.id === g.id && r3.body.user.id === g.id && r3.body.user.coins === 40
@@ -231,6 +235,7 @@ function newKey(kid) {
       check('แถว: apple_id ใส่ · google_id NULL · guest_device_hash NULL · display_name จาก fullName · token_version +1',
         rowA.apple_id === subA && rowA.google_id === null && rowA.guest_device_hash === null && rowA.display_name === 'สมชาย ทดสอบ' && rowA.token_version === 1, JSON.stringify(rowA));
       check('token guest เก่า 401', (await me(ga.token)).status === 401);
+      check("Apple อัปเกรด → guestMerge = 'upgraded'", ra.body.guestMerge === 'upgraded', JSON.stringify(ra.body.guestMerge));
 
       // ─────────────────────────────────────────────────────────────────────────────────────────
       section('3. GA-6 · T-1404 — guest → สมาชิกที่มีอยู่แล้ว: เหรียญ merge_out/merge_in · ของย้าย/ทิ้ง · ไม่มีโบนัส');
@@ -249,6 +254,7 @@ function newKey(kid) {
       const rm = await googleLogin(subM, gm.token);
       check('Google login (สมาชิกเดิม) + guestToken → 200 บัญชีของสมาชิกเดิม · เหรียญ 35 + 50 = 85 · ไม่มี needsName ใหม่เกิดจากการรวม',
         rm.status === 200 && rm.body.user.id === m.user.id && rm.body.user.kind === 'member' && rm.body.user.coins === 85, JSON.stringify(rm.body));
+      check("รวมเข้าสมาชิกที่มีอยู่ → guestMerge = 'merged' (GA-12)", rm.body.guestMerge === 'merged', JSON.stringify(rm.body.guestMerge));
       const gAfter = await rowOf(gm.id);
       const mAfter = await rowOf(m.user.id);
       check('แถว guest: is_active=false · merged_into_user_id=สมาชิก · guest_device_hash=NULL · coin_balance=0 · token_version +1 · ยังเป็น guest · แถวไม่ถูกลบ (GA-10)',
@@ -293,6 +299,35 @@ function newKey(kid) {
       const ramg = await appleLogin(subAm, gap.token);
       check('Apple: สมาชิกเดิม + guestToken → รวม 10 + 7 = 17 · merge_in/out reference merge:<guest>', ramg.status === 200 && ramg.body.user.id === am.user.id && ramg.body.user.coins === 17
         && (await ledger(gap.id)).some((x) => x.reason === 'merge_out' && x.amount === -7) && (await ledger(am.user.id)).some((x) => x.reason === 'merge_in' && x.reference === `merge:${gap.id}`));
+
+      // กรอบ (GA-6 ฉบับ 2026-12-22): ย้ายแถว user_frames · คงที่มา/ฤดูกาล/เวลาที่ได้ · ซ้ำ = ทิ้งของ guest · ไม่ย้ายการใส่ · ไม่ผ่านด่าน betaFrame
+      const subF = `gu-fr-${rid}`;
+      const fm = (await googleLogin(subF)).body;
+      const fg = await newGuest();
+      const T0 = '2020-01-02T03:04:05.000Z';
+      const T1 = '2024-05-06T07:08:09.000Z';
+      await query(`INSERT INTO user_frames (user_id, frame_code, source, season_id, acquired_at) VALUES
+        ($1, 'aura_storm', 'purchase', NULL, $3), ($1, 'trophy_golden_ball', 'purchase', NULL, $3), ($1, 'beta_tester', 'event', NULL, $3), ($1, 'rank_1_s', 'rank', 1, $3),
+        ($2, 'aura_storm', 'purchase', NULL, $4), ($2, 'trophy_silver_cup', 'purchase', NULL, $4)`, [fg.id, fm.user.id, T0, T1]);
+      await query("UPDATE users SET equipped_frame_code = 'aura_storm' WHERE id = $1", [fg.id]);
+      await query("UPDATE users SET equipped_frame_code = 'trophy_silver_cup' WHERE id = $1", [fm.user.id]);
+      const framesOf = async (id) => (await query("SELECT frame_code, source, season_id, to_char(acquired_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS') AS at FROM user_frames WHERE user_id = $1 ORDER BY frame_code", [id])).rows;
+      const rf = await googleLogin(subF, fg.token);
+      check('กรอบ: รวมสำเร็จ (merged)', rf.status === 200 && rf.body.guestMerge === 'merged' && rf.body.user.id === fm.user.id, JSON.stringify(rf.body));
+      const mFrames = await framesOf(fm.user.id);
+      check('กรอบ: สมาชิกมี 5 กรอบ — ของ guest ที่ไม่ซ้ำย้ายมาครบ (trophy_golden_ball · beta_tester event · rank_1_s season 1) พร้อม source/season/เวลาเดิม',
+        JSON.stringify(mFrames.filter((x) => x.frame_code !== 'aura_storm' && x.frame_code !== 'trophy_silver_cup')) === JSON.stringify([
+          { frame_code: 'beta_tester', source: 'event', season_id: null, at: '2020-01-02T03:04:05' },
+          { frame_code: 'rank_1_s', source: 'rank', season_id: 1, at: '2020-01-02T03:04:05' },
+          { frame_code: 'trophy_golden_ball', source: 'purchase', season_id: null, at: '2020-01-02T03:04:05' }]) && mFrames.length === 5, JSON.stringify(mFrames));
+      check('กรอบ: aura_storm ที่สมาชิกมีอยู่แล้ว → แถวเดิมของสมาชิกไม่ถูกแก้ (เวลา T1 ไม่ใช่ T0) · ของ guest ถูกทิ้ง ไม่ซ้ำ',
+        mFrames.filter((x) => x.frame_code === 'aura_storm').length === 1 && mFrames.find((x) => x.frame_code === 'aura_storm').at === '2024-05-06T07:08:09');
+      check('กรอบ: guest ไม่เหลือแถว user_frames เลย', (await framesOf(fg.id)).length === 0);
+      check('กรอบ: ไม่ย้ายการใส่ — สมาชิกยังใส่ trophy_silver_cup (ไม่ใช่ aura_storm ของ guest)', (await rowOf(fm.user.id)).equipped_frame_code === 'trophy_silver_cup', String((await rowOf(fm.user.id)).equipped_frame_code));
+      check('กรอบ: ไม่ติดด่าน betaFrame — full ปิด betaFrame เสมอ แต่ beta_tester (event) ของ guest ยังย้ายมาได้', features.betaFrame === false && mFrames.some((x) => x.frame_code === 'beta_tester'), String(features.betaFrame));
+      const fz = await newGuest(); // guest ไม่มีกรอบ → รวมได้ ไม่มีอะไรเกิด
+      check('กรอบ: guest ไม่มีกรอบ → รวมได้ปกติ กรอบสมาชิกเท่าเดิม', (await googleLogin(subF, fz.token)).body.guestMerge === 'merged' && (await framesOf(fm.user.id)).length === 5);
+      // กรอบถูกย้ายในทรานแซกชันเดียวกับเหรียญ: ล้มกลางทาง (เหมือนหัวข้อ 5) = กรอบของ guest ยังอยู่ — ครอบด้วยหัวข้อ 5 ที่ ROLLBACK ทั้งก้อน (ตรวจเพิ่มด้านล่าง)
 
       // ─────────────────────────────────────────────────────────────────────────────────────────
       section('4. GA-7 — guestToken ที่ใช้ไม่ได้ → login ปกติ ไม่ล้ม · ไม่รวม · ไม่อัปเกรด');
@@ -484,6 +519,55 @@ function newKey(kid) {
       }
       check('การรวมที่ guest id > สมาชิก id ชนตัวล็อกอื่นที่ไล่ตาม id → สำเร็จทั้งคู่ ไม่ deadlock (ล็อก id น้อยไปมาก · 3 รอบ)', ordered === 3, `${ordered}/3`);
 
+      // (ข3) #113: สองเครื่อง login พร้อมกันด้วย identity ใหม่ตัวเดียวกัน แต่ guest คนละตัว → ตัวที่แพ้ชน UNIQUE (23505) แล้วต้องรวมเข้าตัวที่ชนะ
+      // ไม่ใช่ 500 · ข้อสังเกต: เทสต์ "กดซ้ำ" ข้างล่างใช้ guest ตัวเดียว ไม่ผ่านเส้น 23505 นี้ (ถอด catch แล้วยังเขียว)
+      let raceOk = 0;
+      const raceNotes = [];
+      for (let i = 0; i < 6; i += 1) {
+        const ga1 = await newGuest(); await fund(ga1.id, 13);
+        const gb1 = await newGuest(); await fund(gb1.id, 29);
+        const subRace = `gu-race-${i}-${rid}`;
+        const both = await Promise.all([googleLogin(subRace, ga1.token), googleLogin(subRace, gb1.token)]);
+        const winnerId = both[0].body?.user?.id;
+        const rows2 = (await query('SELECT id FROM users WHERE google_id = $1', [subRace])).rows;
+        const loser = String(winnerId) === String(ga1.id) ? gb1 : ga1;
+        const kinds = both.map((x) => x.body?.guestMerge).sort().join();
+        const okRound = both.every((x) => x.status === 200) && both[0].body.user.id === both[1].body.user.id && rows2.length === 1
+          && [String(ga1.id), String(gb1.id)].includes(String(rows2[0].id)) && kinds === 'merged,upgraded'
+          && String((await rowOf(loser.id)).merged_into_user_id) === String(rows2[0].id) && (await rowOf(rows2[0].id)).coin_balance === 13 + 29 + 10
+          && (await ledger(rows2[0].id)).filter((x) => x.reason === 'signup_bonus').length === 1 && await balanceMatchesLedger(ga1.id, gb1.id);
+        if (okRound) raceOk += 1; else raceNotes.push(JSON.stringify(both.map((x) => [x.status, x.body?.guestMerge, x.body?.user?.id, x.body?.error])));
+      }
+      check('(ข3) 6 รอบ: สองเครื่อง identity ใหม่เดียวกัน guest คนละตัว → 200 ทั้งคู่ · บัญชีเดียว (id ของ guest ตัวชนะ) · guestMerge = upgraded + merged · guest ตัวแพ้ถูกรวมเข้า · เหรียญ 13+29+โบนัส 10 · โบนัสครั้งเดียว',
+        raceOk === 6, `${raceOk}/6 ${raceNotes.join(' | ')}`);
+
+      // (ข4) #113: สมาชิกจากยุค beta ที่ยังไม่มี signup_bonus (economy ปิดตอนนั้น) — การรวมต้องไม่ให้โบนัสให้ (โบนัสเป็นของการสมัครใหม่เท่านั้น)
+      const betaEra = await query("INSERT INTO users (account_kind, google_id, email, public_name) VALUES ('member', $1, $2, $3) RETURNING id", [`gu-era-${rid}`, `gu-era-${rid}@example.test`, `era${rid}`]);
+      const eraId = betaEra.rows[0].id;
+      const gEra = await newGuest(); await fund(gEra.id, 21);
+      const rEra = await googleLogin(`gu-era-${rid}`, gEra.token);
+      check('(ข4) รวมเข้าสมาชิกที่ไม่มี signup_bonus (ยุค beta) → merged · เหรียญ = 21 เท่านั้น ไม่มีโบนัส 10 · ledger ของสมาชิกมีแค่ merge_in',
+        rEra.status === 200 && rEra.body.guestMerge === 'merged' && rEra.body.user.coins === 21 && JSON.stringify((await ledger(eraId)).map((x) => x.reason)) === JSON.stringify(['merge_in']), JSON.stringify([rEra.body, await ledger(eraId)]));
+      check('(ข4) login ปกติของสมาชิกคนเดิมครั้งต่อไป ก็ไม่ย้อนให้โบนัส (ไม่มี signup_bonus เกิดทีหลัง)', (await googleLogin(`gu-era-${rid}`)).body.user.coins === 21 && (await ledger(eraId)).every((x) => x.reason !== 'signup_bonus'));
+
+      // (ข5) #113: ลำดับล็อกต้องเทียบเป็นเลข ไม่ใช่สตริง — id 999999 (6 หลัก) กับ 1000000 (7 หลัก): สตริง "1000000" < "999999" แต่เลข 999999 < 1000000
+      // ตัวล็อกอื่นที่ล็อกตามเลขน้อยไปมาก (สมาชิกก่อน guest) ชนการรวม → ถ้ารวมล็อกตามสตริงจะเป็น guest ก่อนสมาชิก = วงจรรอ (40P01)
+      await query("SELECT setval(pg_get_serial_sequence('users', 'id'), 999998, true)");
+      const lowM = await authService.loginWithGoogle({ googleId: `gu-str-m-${rid}` });
+      const hiG = await newGuest(); await fund(hiG.id, 4);
+      const hiGRow = await authService.resolveUserFromClaims(verifyAuthToken(hiG.token));
+      check('(ข5) เตรียม id ข้ามหลัก: สมาชิก = 999999 (6 หลัก) · guest เป็นเลข 7 หลัก (เลขมากกว่าแต่สตริงน้อยกว่า)', String(lowM.id) === '999999' && String(hiG.id).length === 7 && BigInt(hiG.id) > BigInt(lowM.id) && String(hiG.id) < String(lowM.id), JSON.stringify([lowM.id, hiG.id]));
+      const otherLocker = pool.withTransaction(async (c) => {
+        await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [lowM.id]);
+        await sleep(350);
+        await c.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [hiG.id]);
+        return 'ok';
+      }).catch((e) => `error:${e.code || e.message}`);
+      await sleep(80);
+      const strMerge = await guestUpgrade.mergeGuestIntoMember(hiGRow, lowM).then((x) => (x ? 'merged' : 'null'), (e) => `error:${e.code || e.message}`);
+      const strOther = await otherLocker;
+      check('(ข5) รวม guest id 1000000 เข้าสมาชิก id 999999 ชนตัวล็อกที่ไล่เลขน้อยไปมาก → สำเร็จทั้งคู่ ไม่ deadlock (จับการเทียบสตริง)', strMerge === 'merged' && strOther === 'ok', `merge=${strMerge} other=${strOther}`);
+
       // (ค) อัปเกรดพร้อมกัน identity เดียวกัน (เช่น แอปกดซ้ำ) → บัญชีเดียว โบนัสเดียว
       const gd = await newGuest();
       await fund(gd.id, 8);
@@ -530,6 +614,65 @@ function newKey(kid) {
       check('invariant: guest ที่ถูกรวมทุกแถว is_active=false และ guest_device_hash=NULL', orphan.rows.length === 0, JSON.stringify(orphan.rows));
       const dupBonus = await query(`SELECT user_id FROM coin_transactions WHERE reason = 'signup_bonus' GROUP BY user_id HAVING count(*) > 1`);
       check('invariant: ไม่มี user ที่ได้ signup_bonus เกินหนึ่งแถว', dupBonus.rows.length === 0);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────────────────────
+    section(`8. GA-12 — สมาชิกที่ถูกปิด login ไม่ได้ (ทั้ง full และ beta) · ไม่แตะแถว guest · ไม่ออก token · ไม่มีแถว/โบนัสใหม่ (${releaseMode})`);
+    const DISABLED_BODY = { error: 'บัญชีนี้ถูกปิดการใช้งาน', code: 'ACCOUNT_DISABLED' };
+    const subOffM = `gu-offm-${rid}`;
+    const offM = (await googleLogin(subOffM)).body;
+    const subOffA = `gu-offa-${rid}`;
+    const offA = (await appleLogin(subOffA)).body;
+    await query('UPDATE users SET is_active = false WHERE id = ANY($1::bigint[])', [[offM.user.id, offA.user.id]]); // fixture: ปิดโดยแอดมิน
+    const gKeep = await newGuest();
+    if (features.economy) await fund(gKeep.id, 12); // beta: เศรษฐกิจปิด ให้เครดิตไม่ได้
+    const keepBefore = JSON.stringify(await rowOf(gKeep.id));
+    const usersBefore = Number((await query('SELECT count(*) AS c FROM users')).rows[0].c);
+    const ledgerBefore = Number((await query('SELECT count(*) AS c FROM coin_transactions')).rows[0].c);
+    const sockKeep = await connect(gKeep.token);
+    const d1 = await googleLogin(subOffM, gKeep.token);
+    const d2 = await googleLogin(subOffM);
+    const d3 = await appleLogin(subOffA, gKeep.token);
+    const d4 = await appleLogin(subOffA);
+    check('Google/Apple × มี/ไม่มี guestToken → 403 { error: "บัญชีนี้ถูกปิดการใช้งาน", code: "ACCOUNT_DISABLED" } ทั้งสี่',
+      [d1, d2, d3, d4].every((x) => x.status === 403 && JSON.stringify(x.body) === JSON.stringify(DISABLED_BODY)), JSON.stringify([d1, d2, d3, d4].map((x) => [x.status, x.body])));
+    check('ผลไม่มี token/user/guestMerge (ไม่ออกสิทธิ์ใด ๆ)', [d1, d2, d3, d4].every((x) => !('token' in x.body) && !('user' in x.body) && !('guestMerge' in x.body)));
+    check('แถว guest ไม่ถูกแตะแม้แต่คอลัมน์เดียว (ไม่ล็อก · token_version เท่าเดิม · ไม่ถูกรวม) · token เดิมยังใช้ได้ · socket ไม่หลุด',
+      JSON.stringify(await rowOf(gKeep.id)) === keepBefore && (await me(gKeep.token)).status === 200 && !(await waitDisconnected(sockKeep, 400)));
+    check('ไม่มีแถวใหม่ใน users · ไม่มีรายการเหรียญใหม่ (ไม่มี merge_* · ไม่มีโบนัส)',
+      Number((await query('SELECT count(*) AS c FROM users')).rows[0].c) === usersBefore && Number((await query('SELECT count(*) AS c FROM coin_transactions')).rows[0].c) === ledgerBefore);
+    check('negative control: เปิดบัญชีกลับ → login ผ่านตามปกติ 200 (ปัญหาคือ is_active ไม่ใช่เส้นทางอื่น)',
+      await (async () => { await query('UPDATE users SET is_active = true WHERE id = $1', [offM.user.id]); const x = await googleLogin(subOffM); return x.status === 200 && x.body.user.id === offM.user.id && x.body.guestMerge === 'none'; })());
+    // guest ที่ถูกปิด → POST /api/auth/guest 403 พร้อม code เดียวกัน (MD-10) · ผลของ guest ไม่มี guestMerge
+    const gOffDev = await newGuest();
+    await query('UPDATE users SET is_active = false WHERE id = $1', [gOffDev.id]);
+    const offGuest = await call('POST', '/api/auth/guest', { body: { deviceSecret: gOffDev.secret }, headers: { 'x-forwarded-for': nextIp() } });
+    check('POST /api/auth/guest ของ guest ที่ถูกปิด → 403 + code ACCOUNT_DISABLED (ข้อความเดียวกัน)', offGuest.status === 403 && JSON.stringify(offGuest.body) === JSON.stringify(DISABLED_BODY), JSON.stringify(offGuest));
+    const okGuest = await call('POST', '/api/auth/guest', { body: { deviceSecret: newSecret() }, headers: { 'x-forwarded-for': nextIp() } });
+    check('POST /api/auth/guest ปกติ → 200 { token, user } ไม่มีฟิลด์ guestMerge', okGuest.status === 200 && Object.keys(okGuest.body).sort().join() === 'token,user', JSON.stringify(Object.keys(okGuest.body || {})));
+    // เส้นที่ชนแล้วค้นใหม่ (23505): สมาชิกที่ถูกปิดต้องถูกปฏิเสธเหมือนกัน — จำลองด้วยการสลับฟังก์ชันค้น/สร้าง/อัปเกรดของ repository ชั่วคราว (คืนค่าเดิมเสมอ)
+    const userRepoMod = require(ROOT + '/server/src/db/repositories/userRepository');
+    const origFind = userRepoMod.findByGoogleId;
+    const origCreate = userRepoMod.createWithGoogle;
+    const origUpgrade = guestUpgrade.upgradeGuestToMember;
+    const dis = { id: '77', is_active: false, account_kind: 'member', public_name: 'x' };
+    const dup23505 = () => Object.assign(new Error('duplicate'), { code: '23505' });
+    const expectDisabled = async (fn) => fn().then(() => 'no-error', (e) => (e.statusCode === 403 && e.code === 'ACCOUNT_DISABLED' ? 'disabled' : `other:${e.statusCode}:${e.code}:${e.message}`));
+    try {
+      let n = 0;
+      userRepoMod.findByGoogleId = async () => (n++ === 0 ? null : dis);
+      userRepoMod.createWithGoogle = async () => { throw dup23505(); };
+      const viaCreate = await expectDisabled(() => authService.signInWithGoogle({ googleId: 'stub-1' }));
+      n = 0;
+      guestUpgrade.upgradeGuestToMember = async () => { throw dup23505(); };
+      const viaUpgrade = await expectDisabled(() => authService.signInWithGoogle({ googleId: 'stub-2' }, { id: '5', token_version: 0 }));
+      n = 0;
+      guestUpgrade.upgradeGuestToMember = async () => null; // upgrade ไม่เข้าเงื่อนไข แล้วค้นใหม่เจอสมาชิกที่ถูกปิด
+      const viaNull = await expectDisabled(() => authService.signInWithGoogle({ googleId: 'stub-3' }, { id: '5', token_version: 0 }));
+      check('ชนแล้วค้นใหม่เจอสมาชิกที่ถูกปิด: ทางสร้าง (23505) · ทางอัปเกรด (23505) · ทางอัปเกรดได้ null → ปฏิเสธ 403 ACCOUNT_DISABLED ทุกทาง',
+        viaCreate === 'disabled' && viaUpgrade === 'disabled' && viaNull === 'disabled', JSON.stringify([viaCreate, viaUpgrade, viaNull]));
+    } finally {
+      userRepoMod.findByGoogleId = origFind; userRepoMod.createWithGoogle = origCreate; guestUpgrade.upgradeGuestToMember = origUpgrade;
     }
   } finally {
     for (const s of socks) s.close();

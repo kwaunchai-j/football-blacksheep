@@ -13,6 +13,7 @@
 //   [4] MD-13  reportedAccountKind + ความหมายของ null (ไม่มีบัญชี → ห้ามเป็น 0)
 //   [5] MD-10  รายงานของ guest (เป็นผู้รายงาน/ผู้ถูกรายงาน) เห็นในหน้าและนับถูก
 //   [6] ข้อ 4  ปิดบัญชี → socket หลุดทันที (MA-16 · T-1407) · เปิดกลับไม่ตัดใคร
+//   [7] MD-14 · GA-14  ตามสายการรวม: guest ที่ถูกรวมเข้าสมาชิก → แถวรายงานชี้บัญชีปัจจุบัน · ตัวนับรวมทั้งสองตัวตน · ผู้รายงานที่ถูกรวมนับเป็นคนเดียว · ปิด/เปิดที่บัญชีปัจจุบัน ไม่แตะแถว guest
 process.env.RELEASE_MODE = process.env.RELEASE_MODE || 'full';
 process.env.JWT_SECRET = 'changeme'.repeat(5); // test-only placeholder (>=32 chars)
 
@@ -289,6 +290,70 @@ async function cleanup() {
     check('เปิดบัญชีกลับ → 200 · หน้าเห็น reportedIsActive = true · ไม่ตัด socket ของคนอื่น', on.status === 200 && on.body?.isActive === true && afterOn.every((r) => r.reportedIsActive === true) && sockW.connected === true);
     const ghost = await call('POST', '/api/reports/users/999999999999/active', { headers: KEY, body: { active: false } });
     check('ปิดบัญชีที่ไม่มี → 404', ghost.status === 404, String(ghost.status));
+
+    // ── 7) MD-14 · GA-14 ──
+    section('7. MD-14 · GA-14 — ตามสายการรวม (guest → สมาชิก) · ฟิลด์เดิมไม่หาย');
+    // จำลองผลของ mergeGuestIntoMember ด้วย SQL (ตัวรวมจริงทดสอบใน guest-upgrade.test.js): guest ปิด + ชี้ merged_into_user_id
+    const markMerged = (g, m) => query('UPDATE users SET merged_into_user_id = $2, is_active = false, guest_device_hash = NULL WHERE id = $1', [g.id, m.id]);
+    const M = await makeMember('m14');
+    const G = await makeGuest();
+    const RG = await makeGuest();  // guest ผู้รายงาน ที่ถูกรวมเข้า RM
+    const RM = await makeMember('rm14');
+    await markMerged(G, M); await markMerged(RG, RM);
+    await report({ by: R1, target: G }); await report({ by: R1, target: G }); await report({ by: R3, target: G });
+    await report({ by: R2, target: M });
+    await report({ by: RG, target: M }); await report({ by: RM, target: M }); // RG กับ RM เป็นคนเดียวกัน
+    const m14 = await mine();
+    const gRows14 = rowsFor(m14, G.id), mRows14 = rowsFor(m14, M.id);
+    check('แถวที่ถูกรายงานเป็น guest ที่รวมแล้ว (3 แถว): reportedUserId ยังเป็น guest เดิม · reportedAccountId = สมาชิกปัจจุบัน · reportedViaMergedGuest = true',
+      gRows14.length === 3 && gRows14.every((r) => String(r.reportedUserId) === String(G.id) && String(r.reportedAccountId) === String(M.id) && r.reportedViaMergedGuest === true), JSON.stringify(gRows14.map((r) => [r.reportedUserId, r.reportedAccountId, r.reportedViaMergedGuest])));
+    check('แถวที่ถูกรายงานเป็นสมาชิกตรง ๆ (3 แถว): reportedAccountId = ตัวเอง · reportedViaMergedGuest = false',
+      mRows14.length === 3 && mRows14.every((r) => String(r.reportedAccountId) === String(M.id) && r.reportedViaMergedGuest === false), JSON.stringify(mRows14.map((r) => [r.reportedAccountId, r.reportedViaMergedGuest])));
+    check('ข้อมูลตัวคนมาจากบัญชีปัจจุบัน (สมาชิก · เปิดอยู่ · ชื่อสมาชิก) ทั้งแถว guest และแถวสมาชิก — ไม่ใช่ guest ที่ปิดไปแล้ว',
+      [...gRows14, ...mRows14].every((r) => r.reportedAccountKind === 'member' && r.reportedIsActive === true && r.reportedCurrentName === M.public_name), JSON.stringify(gRows14[0]));
+    check('reportedTotal = 6 ทุกแถว (guest ×3 + สมาชิก ×3 รวมกัน)', [...gRows14, ...mRows14].every((r) => r.reportedTotal === 6), JSON.stringify([...gRows14, ...mRows14].map((r) => r.reportedTotal)));
+    check('reportedDistinctReporters = 4 (R1 · R3 · R2 · RM) — RG ที่รวมเข้า RM นับเป็นคนเดียวกับ RM', [...gRows14, ...mRows14].every((r) => r.reportedDistinctReporters === 4), JSON.stringify([...gRows14, ...mRows14].map((r) => r.reportedDistinctReporters)));
+    check('ฟิลด์เดิมที่หน้าแอดมินใช้ยังอยู่ครบในแถว guest ที่รวมแล้ว (id · reporterUserId · reportedPid · reportedName · roomCode · contextText · createdAt · reviewedAt · reviewedNote · 5 ช่อง MD-13)',
+      ['id', 'reporterUserId', 'reporterPid', 'reportedUserId', 'reportedPid', 'reportedName', 'roomCode', 'contextText', 'createdAt', 'reviewedAt', 'reviewedNote', ...NULL_FIELDS].every((f) => f in gRows14[0]));
+    const orphan14 = (await mine()).filter((r) => r.reportedUserId === null);
+    check('แถวไม่มี reportedUserId: reportedAccountId และ reportedViaMergedGuest เป็น null (MD-13 · ไม่ใช่ 0/false)',
+      orphan14.length > 0 && orphan14.every((r) => r.reportedAccountId === null && r.reportedViaMergedGuest === null), JSON.stringify(orphan14.map((r) => [r.reportedAccountId, r.reportedViaMergedGuest])));
+    check('บัญชีอื่นไม่ปนตัวเลข: T ยัง total 8 · distinct 4 หลังมีการรวมของคนอื่น', rowsFor(m14, T.id).every((r) => r.reportedTotal === 8 && r.reportedDistinctReporters === 4));
+    // chain depth > 1 (ข้อมูลผิด): ไม่ตามต่อ — ใช้ชั้นแรก
+    const G2 = await makeGuest();
+    await markMerged(G2, G); // G2 → G → M (ลึก 2 ชั้น)
+    await report({ by: R1, target: G2 });
+    const g2Row = rowsFor(await mine(), G2.id)[0];
+    check('สายลึกเกิน 1 ชั้น: reportedAccountId = ชั้นแรก (G) ไม่ตามไป M', g2Row && String(g2Row.reportedAccountId) === String(G.id), JSON.stringify(g2Row));
+
+    // ปิด/เปิดตามบัญชีปัจจุบัน
+    const sockM = await connect(signAuthToken(M));
+    const before14 = (await query('SELECT is_active, token_version FROM users WHERE id = $1', [G.id])).rows[0];
+    const off14 = await call('POST', `/api/reports/users/${G.id}/active`, { headers: KEY, body: { active: false } });
+    check('POST /users/<guest ที่รวมแล้ว>/active {false} → 200 · id = สมาชิก · requestedId = guest · isActive=false',
+      off14.status === 200 && String(off14.body?.id) === String(M.id) && String(off14.body?.requestedId) === String(G.id) && off14.body?.isActive === false && off14.body?.publicName === M.public_name, JSON.stringify(off14.body));
+    check('สมาชิกปลายทางถูกปิดจริง (is_active=false) · socket หลุดทันที', (await query('SELECT is_active FROM users WHERE id = $1', [M.id])).rows[0].is_active === false && await waitGone(sockM));
+    const gAfter = (await query('SELECT is_active, token_version, merged_into_user_id FROM users WHERE id = $1', [G.id])).rows[0];
+    check('แถว guest ที่รวมแล้วไม่ถูกแตะ (is_active · token_version เท่าเดิม · ยังชี้สมาชิก)', gAfter.is_active === before14.is_active && gAfter.token_version === before14.token_version && String(gAfter.merged_into_user_id) === String(M.id), JSON.stringify(gAfter));
+    const offRows = rowsFor(await mine(), G.id);
+    check('หน้ารายงานเห็น reportedIsActive = false ทั้งแถว guest และแถวสมาชิก', offRows.length === 3 && offRows.every((r) => r.reportedIsActive === false) && rowsFor(await mine(), M.id).every((r) => r.reportedIsActive === false));
+    const on14 = await call('POST', `/api/reports/users/${G.id}/active`, { headers: KEY, body: { active: true } });
+    const gAfterOn = (await query('SELECT is_active FROM users WHERE id = $1', [G.id])).rows[0];
+    check('เปิดกลับผ่านแถว guest → สมาชิกเปิด · แถว guest ยังปิดอยู่ (ไม่ถูกปลุก)', on14.status === 200 && String(on14.body?.id) === String(M.id) && on14.body?.isActive === true && (await query('SELECT is_active FROM users WHERE id = $1', [M.id])).rows[0].is_active === true && gAfterOn.is_active === false, JSON.stringify(on14.body));
+    const direct = await call('POST', `/api/reports/users/${M.id}/active`, { headers: KEY, body: { active: true } });
+    check('ส่ง id สมาชิกตรง ๆ → id = requestedId = สมาชิก (ไม่ตามต่อ)', direct.status === 200 && String(direct.body?.id) === String(M.id) && String(direct.body?.requestedId) === String(M.id), JSON.stringify(direct.body));
+    const viaDeep = await call('POST', `/api/reports/users/${G2.id}/active`, { headers: KEY, body: { active: true } });
+    check('สายลึกเกิน 1 ชั้น: ปิด/เปิดที่ชั้นแรก (G) ไม่ตามไป M', viaDeep.status === 200 && String(viaDeep.body?.id) === String(G.id) && String(viaDeep.body?.requestedId) === String(G2.id), JSON.stringify(viaDeep.body));
+    await query('UPDATE users SET is_active = false WHERE id = $1', [G.id]); // คืนสภาพ (G ปิดอยู่ตั้งแต่รวม)
+    const ghost14 = await call('POST', '/api/reports/users/999999999998/active', { headers: KEY, body: { active: true } });
+    check('id ที่ไม่มี → 404 (ยังเหมือนเดิม)', ghost14.status === 404, String(ghost14.status));
+    // จำกัดจำนวน: limit ผิดรูปไม่ทำให้ 500 (#109)
+    for (const q of ['limit=1.5', 'limit[toString]=1', 'limit[]=5&limit[]=6', 'limit=abc', 'limit=0', 'limit=-3', 'limit=1e9']) {
+      const r = await call('GET', `/api/reports?${q}`, { headers: KEY });
+      check(`GET /api/reports?${q} → 200 (ไม่ใช่ 500) มี reports เป็นอาร์เรย์`, r.status === 200 && Array.isArray(r.body?.reports), `${r.status} ${r.text.slice(0, 80)}`);
+    }
+    const lim = await call('GET', '/api/reports?status=all&limit=2', { headers: KEY });
+    check('limit=2 ยังใช้ได้จริง (ไม่เกิน 2 แถว)', lim.status === 200 && lim.body.reports.length <= 2 && lim.body.reports.length > 0);
   } catch (e) {
     fail++;
     console.log('  FAIL ข้อผิดพลาดที่ไม่คาดคิด ::', e && e.stack ? e.stack : e);

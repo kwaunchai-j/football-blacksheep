@@ -99,7 +99,7 @@
 
     const dlg = ui.openDialog({
       title: edit ? `แก้ไขคำถาม #${q.id}` : 'เพิ่มคำถาม',
-      body: [qf.el, h('div', { class: 'sub' }, 'กดตัวอักษรหน้าช่องเพื่อเลือกข้อที่ถูก · แอปไม่สลับตัวเลือก เฉลยจึงอยู่ตำแหน่งเดียวกับที่กรอก'), choiceRows, correctErr,
+      body: [qf.el, h('div', { class: 'sub' }, 'กดตัวอักษรหน้าช่องเพื่อเลือกข้อที่ถูก · เกมสลับตำแหน่งตัวเลือกให้เอง อย่าเขียนตัวเลือกที่อ้างถึงตำแหน่ง เช่น "ถูกทุกข้อ"'), choiceRows, correctErr,
         h('div', { class: 'two' }, catf.el, diff.el), edit ? status.el : null, msgHost],
       actions: () => [ui.btn('ยกเลิก', { onClick: () => dlg.close() })].concat(edit ? [] : [ui.btn('บันทึกแล้วเพิ่มต่อ', { onClick: () => save(true) })]).concat([ui.btn('บันทึก', { kind: 'p', onClick: () => save(false) })]),
     });

@@ -8,6 +8,7 @@ const asyncHandler = require('../middlewares/asyncHandler');
 const { AVATAR_PRESETS } = require('../../config/avatarPresets');
 const { ForbiddenError } = require('../../shared/errors');
 const { requireMember } = require('../../auth/membership');
+const { features } = require('../../config/features');
 const {
   parseAvatarChoice,
   parseFrameChoice,
@@ -31,7 +32,7 @@ const options = asyncHandler(async (req, res) => {
 // GA-4 / T-1402: กรอบและรูปโปรไฟล์เป็นของสมาชิกเท่านั้น (GA-4 "กรอบ ทำไม่ได้" · AV-4 guest ไม่มีรูปโปรไฟล์ให้ตั้ง)
 // ด่านมาก่อน parse ข้อมูลเสมอ: guest ได้ 403 ไม่ว่าส่งอะไรมา และไม่มีผลข้างเคียง
 const GUEST_AVATAR_FORBIDDEN = 'บัญชีผู้เล่นชั่วคราว (guest) ตั้งรูปโปรไฟล์ไม่ได้ — สมัครสมาชิกก่อน';
-const GUEST_FRAME_FORBIDDEN = 'บัญชีผู้เล่นชั่วคราว (guest) ใช้/ซื้อกรอบไม่ได้ — สมัครสมาชิกก่อน';
+const GUEST_FRAME_FORBIDDEN = `บัญชีผู้เล่นชั่วคราว (guest) ${features.shop ? 'ใช้/ซื้อกรอบ' : 'ใช้กรอบ'}ไม่ได้ — สมัครสมาชิกก่อน`; // ร้านปิดไม่พูดถึงการซื้อ (review.md #131)
 
 const setAvatar = asyncHandler(async (req, res) => {
   requireMember(req.user, GUEST_AVATAR_FORBIDDEN);
@@ -75,7 +76,12 @@ const setPublicName = asyncHandler(async (req, res) => {
     requireMember(locked.rows[0], GUEST_NAME_FORBIDDEN);
     if (locked.rows[0]?.public_name_set_at) {
       const used = await itemRepository.consumeOne(req.user.id, itemRepository.ITEM.RENAME_CARD, client);
-      if (!used) throw new InsufficientCoinsError('ต้องใช้การ์ดเปลี่ยนชื่อ 1 ใบ (ตั้งชื่อครั้งแรกฟรี ครั้งถัดไปต้องซื้อการ์ด)');
+      // ร้านปิด (beta) ไม่มีการ์ดให้ซื้อ — ข้อความไม่ชวนซื้อ (review.md #131)
+      if (!used) {
+        throw new InsufficientCoinsError(features.shop
+          ? 'ต้องใช้การ์ดเปลี่ยนชื่อ 1 ใบ (ตั้งชื่อครั้งแรกฟรี ครั้งถัดไปต้องซื้อการ์ด)'
+          : 'ตอนนี้ยังเปลี่ยนชื่อซ้ำไม่ได้ (ตั้งชื่อได้ครั้งแรกครั้งเดียว)');
+      }
     }
     return userRepository.setPublicName(req.user.id, name, client);
   });

@@ -31,6 +31,8 @@ export const ROOM_CODE_LENGTH = 5;
 export const START_ROUND_GUARD_MS = 5000;
 /** สร้าง/เข้าห้องแล้ว server เงียบเกินเวลานี้ → เลิกรอและบอกผู้เล่น (ไม่ค้างปุ่มหมุนตลอด) */
 export const REQUEST_TIMEOUT_MS = 10000;
+/** กด "ลองใหม่" บนจอที่ข้อมูลหายรัว ๆ = ขอสถานะห้องครั้งเดียวในช่วงนี้ */
+export const RESYNC_HOLD_MS = 2000;
 
 export type RoomPlayer = { id: string; nickname: string; isHost: boolean; connected: boolean; avatar: AvatarInfo };
 export type QueueStatus = { waiting: number; needed: number; position: number; entryCoins: number };
@@ -58,8 +60,25 @@ export type ClueState = {
   roundsRequired: number;
   deadline: number;
 };
-export type VotingState = { clues: ClueEntry[]; players: RoomPlayer[]; votesIn: number; totalPlayers: number; hasVoted: boolean };
-export type ReadyState = { readyCount: number; totalPlayers: number; alreadyReady: boolean; deadline: number; readyTimeoutMs: number };
+export type VotingState = {
+  clues: ClueEntry[];
+  players: RoomPlayer[];
+  votesIn: number;
+  totalPlayers: number;
+  hasVoted: boolean;
+  /** เวลาโหวต (review.md #130) — มีทั้งคู่เมื่อ server ส่ง `voteTimeoutMs` · ไม่มี = ไม่แสดงตัวนับ · หมดเวลาแอปไม่ส่งอะไร server สรุปเอง */
+  deadline?: number;
+  voteTimeoutMs?: number;
+};
+export type ReadyState = {
+  readyCount: number;
+  totalPlayers: number;
+  alreadyReady: boolean;
+  deadline: number;
+  readyTimeoutMs: number;
+  /** กดพร้อมจากเครื่องนี้และ server ยังไม่ปฏิเสธ — ถ้าถูกปฏิเสธต้องปลดปุ่ม (review.md #142) */
+  sentHere?: boolean;
+};
 export type QuizState = {
   questionIndex: number;
   totalQuestions: number;
@@ -80,7 +99,8 @@ export type RoundState = {
   result: (Payload & ReadyState) | null;
   quiz: QuizState | null;
   quizReveal: Payload | null;
-  quizFinal: { scoreboard: ScoreRow[] } | null;
+  /** คะแนนของเกมนี้ + ผู้ชนะที่ server ตัดสิน (เสมอ = หลายแถว · ไม่มีใครได้แต้ม = []) · server เก่าไม่ส่ง winners = undefined */
+  quizFinal: { scoreboard: ScoreRow[]; winners?: ScoreRow[] } | null;
   whoami: Payload | null;
   whoamiReveal: (Payload & ReadyState) | null;
 };
@@ -93,7 +113,8 @@ export type GameState = RoundState & {
   code: string | null;
   mode: GameMode | null;
   difficulty: string;
-  clueRoundsSetting: number;
+  /** จำนวนรอบใบ้ที่หัวห้องตั้ง · null = ไม่รู้ (เปิดแอปใหม่กลางรอบโดยไม่มีค่าที่เก็บไว้) → ห้องรอไม่แสดง */
+  clueRoundsSetting: number | null;
   /** เวลาต่อตาใบ้ที่ server บอกตอนเริ่มรอบ (ใช้คำนวณ deadline ของตาถัดไป) */
   turnTimeoutMs: number;
   isHost: boolean;
@@ -130,7 +151,7 @@ export const initialGameState: GameState = {
   code: null,
   mode: null,
   difficulty: 'standard',
-  clueRoundsSetting: 3,
+  clueRoundsSetting: null,
   turnTimeoutMs: 30000,
   isHost: false,
   players: [],
@@ -164,18 +185,21 @@ type Action =
   | { type: 'QUEUE_LEFT' }
   | { type: 'GAME_STARTED'; data: Payload; at: number }
   | { type: 'CLUE_SUBMITTED'; data: Payload; at: number }
-  | { type: 'CLUE_PHASE_COMPLETE'; data: Payload }
+  | { type: 'CLUE_PHASE_COMPLETE'; data: Payload; at: number }
   | { type: 'VOTE_PROGRESS'; data: Payload }
   | { type: 'VOTE_CAST_LOCAL'; targetId: string }
   | { type: 'VOTING_INCONCLUSIVE'; data: Payload; at: number }
   | { type: 'ROUND_RESULT'; data: Payload; at: number }
   | { type: 'READY_PROGRESS'; readyCount: number; totalPlayers: number }
   | { type: 'READY_LOCAL' }
+  | { type: 'SEND_REJECTED' }
+  | { type: 'VOTE_RETURNED' }
+  | { type: 'SET_CLUE_ROUNDS'; rounds: number }
   | { type: 'QUIZ_QUESTION'; data: Payload; at: number }
   | { type: 'ANSWER_PROGRESS'; answersIn: number; totalPlayers: number }
   | { type: 'ANSWER_LOCAL'; choice: string }
   | { type: 'QUIZ_REVEAL'; data: Payload }
-  | { type: 'QUIZ_FINISHED'; scoreboard: ScoreRow[] }
+  | { type: 'QUIZ_FINISHED'; scoreboard: ScoreRow[]; winners?: ScoreRow[] }
   | { type: 'WHOAMI_STARTED'; data: Payload; at: number }
   | { type: 'WHOAMI_TURN_UPDATE'; data: Payload; at: number }
   | { type: 'WHOAMI_REVEAL'; data: Payload; at: number };
@@ -207,9 +231,38 @@ const ready = (d: Payload, at: number, total: number): ReadyState => ({
   readyCount: d.readyCount ?? 0,
   totalPlayers: d.totalPlayers ?? total,
   alreadyReady: d.alreadyReady ?? false,
-  deadline: at + (d.readyTimeoutMs ?? 0),
+  deadline: at + remaining(d, d.readyTimeoutMs ?? 0),
   readyTimeoutMs: d.readyTimeoutMs ?? 0,
 });
+
+// เวลาที่เหลือของช่วงปัจจุบัน (review.md #135) — `remainingMs` มากับ `rejoined` เท่านั้น · ไม่มี = ใช้เวลาเต็ม (server เก่า/เฟสเพิ่งเริ่ม)
+// ค่าเต็มยังเป็นความยาวของวงนับ จึงไม่ให้ deadline ยาวกว่าค่าเต็ม
+const remaining = (d: Payload, fullMs: number): number =>
+  typeof d.remainingMs === 'number' && d.remainingMs >= 0 ? Math.min(d.remainingMs, fullMs) : fullMs;
+
+const rows = (value: unknown): ScoreRow[] | undefined => (Array.isArray(value) ? (value as ScoreRow[]) : undefined);
+
+// ส่วนของจอใบ้ที่ไม่เปลี่ยนตามตา — เก็บระหว่างโหวต · ข้อมูลของตาถัดไปมากับ votingInconclusive
+function clueBeforeVote(d: Payload): ClueState | null {
+  if (typeof d.category !== 'string' || typeof d.yourWord !== 'string') return null;
+  return {
+    category: d.category,
+    yourWord: d.yourWord,
+    turnOrder: null,
+    clues: d.clues,
+    currentTurnNickname: '',
+    currentTurnId: '',
+    isYourTurn: false,
+    roundNumber: 0,
+    roundsRequired: d.clueRoundsRequired ?? 0,
+    deadline: 0,
+  };
+}
+
+const voteClock = (d: Payload, at: number): Pick<VotingState, 'deadline' | 'voteTimeoutMs'> =>
+  typeof d.voteTimeoutMs === 'number' && d.voteTimeoutMs > 0
+    ? { voteTimeoutMs: d.voteTimeoutMs, deadline: at + remaining(d, d.voteTimeoutMs) }
+    : {};
 
 // ห้องเปลี่ยนเฟส → จอที่ตรงกับ status ที่ server ส่งมาตอน rejoin (rejoinPayload ใน server/src/realtime/payloads.js)
 function rejoined(state: GameState, data: Payload, at: number): GameState {
@@ -218,7 +271,8 @@ function rejoined(state: GameState, data: Payload, at: number): GameState {
     code: data.code,
     mode: data.mode,
     difficulty: data.difficulty || 'standard',
-    clueRoundsSetting: data.clueRoundsRequired ?? state.clueRoundsSetting,
+    // ช่วงใบ้/โหวต server ส่งจำนวนรอบของรอบนี้ (ถูกเพิ่มหลังโหวตไม่ชี้ขาด) ไม่ใช่ค่าที่หัวห้องตั้ง — คงค่าที่รู้อยู่
+    clueRoundsSetting: data.status === 'clue' || data.status === 'voting' ? state.clueRoundsSetting : (data.clueRoundsRequired ?? state.clueRoundsSetting),
     isHost: data.isHost,
     players: data.players,
     queue: null,
@@ -238,6 +292,7 @@ function rejoined(state: GameState, data: Payload, at: number): GameState {
           yourWord: data.yourWord,
           turnOrder: null,
           ...clueTurn(data, at, data.turnTimeoutMs, state.pid),
+          deadline: at + remaining(data, data.turnTimeoutMs),
           isYourTurn: data.isYourTurn,
         } as ClueState,
       };
@@ -246,8 +301,18 @@ function rejoined(state: GameState, data: Payload, at: number): GameState {
         ...base,
         ...CLEARED_ROUND,
         screen: 'voting',
+        turnTimeoutMs: data.turnTimeoutMs ?? state.turnTimeoutMs,
+        // โหวตไม่ชี้ขาดแล้วกลับไปใบ้ต่อ ต้องมีคำของเรา (review.md #140) — server เก่าไม่ส่ง = null แล้วจอใบ้ขอสถานะห้องเอง
+        clue: clueBeforeVote(data),
         votedFor: data.hasVoted ? 'unknown' : null,
-        voting: { clues: data.clues, players: data.players, votesIn: data.votesIn, totalPlayers: data.totalPlayers, hasVoted: data.hasVoted },
+        voting: {
+          clues: data.clues,
+          players: data.players,
+          votesIn: data.votesIn,
+          totalPlayers: data.totalPlayers,
+          hasVoted: data.hasVoted,
+          ...voteClock(data, at),
+        },
       };
     case 'reveal':
       return data.result
@@ -265,7 +330,7 @@ function rejoined(state: GameState, data: Payload, at: number): GameState {
           choices: data.choices,
           category: data.category,
           timeoutMs: data.timeoutMs,
-          deadline: at + data.timeoutMs,
+          deadline: at + remaining(data, data.timeoutMs),
           myAnswer: data.hasAnswered ? 'unknown' : null,
           answersIn: 0,
           totalPlayers: data.players.length,
@@ -274,7 +339,7 @@ function rejoined(state: GameState, data: Payload, at: number): GameState {
     case 'question_reveal':
       return { ...base, ...CLEARED_ROUND, screen: 'quizReveal', quizReveal: data.reveal };
     case 'quiz_over':
-      return { ...base, ...CLEARED_ROUND, screen: 'quizFinished', quizFinal: { scoreboard: data.scoreboard } };
+      return { ...base, ...CLEARED_ROUND, screen: 'quizFinished', quizFinal: { scoreboard: data.scoreboard, winners: rows(data.winners) } };
     case 'whoami_turn':
       return {
         ...base,
@@ -286,7 +351,7 @@ function rejoined(state: GameState, data: Payload, at: number): GameState {
           ...whoamiBase(data),
           maxTurns: data.maxTurns,
           turnTimeoutMs: data.turnTimeoutMs,
-          deadline: at + data.turnTimeoutMs,
+          deadline: at + remaining(data, data.turnTimeoutMs),
           turnSeq: 1,
         },
       };
@@ -306,6 +371,11 @@ export function reduce(state: GameState, action: Action): GameState {
       return { ...state, connected: action.connected };
     case 'SET_NICKNAME':
       return { ...state, myNickname: action.nickname };
+    case 'SET_CLUE_ROUNDS':
+      return { ...state, clueRoundsSetting: action.rounds };
+    // คนที่เราโหวตออกจากห้อง server คืนสิทธิ์ (review.md #141) · เวลาโหวตเดินต่อ
+    case 'VOTE_RETURNED':
+      return state.voting ? { ...state, votedFor: null, voting: { ...state.voting, hasVoted: false } } : state;
     case 'PENDING':
       return { ...state, pending: action.pending };
     case 'NOTICE':
@@ -333,7 +403,10 @@ export function reduce(state: GameState, action: Action): GameState {
 
     case 'PLAYER_LIST_UPDATE': {
       const me = action.players.find((p) => p.id === state.pid);
-      return { ...state, players: action.players, isHost: me ? me.isHost : state.isHost };
+      // คนที่ออกจากห้องไปแล้วหายจากรายชื่อโหวตทันที (review.md #142) · คนที่หลุดชั่วคราวยังอยู่ในรายชื่อที่ server ส่ง จึงยังโหวตได้
+      const seated = new Set(action.players.map((p) => p.id));
+      const voting = state.voting ? { ...state.voting, players: state.voting.players.filter((p) => seated.has(p.id)) } : null;
+      return { ...state, voting, players: action.players, isHost: me ? me.isHost : state.isHost };
     }
     case 'BACK_TO_LOBBY': {
       const me = action.players.find((p) => p.id === state.pid);
@@ -389,7 +462,14 @@ export function reduce(state: GameState, action: Action): GameState {
         ...state,
         screen: 'voting',
         votedFor: null,
-        voting: { clues: action.data.clues, players: action.data.players, votesIn: 0, totalPlayers: action.data.players.length, hasVoted: false },
+        voting: {
+          clues: action.data.clues,
+          players: action.data.players,
+          votesIn: 0,
+          totalPlayers: action.data.players.length,
+          hasVoted: false,
+          ...voteClock(action.data, action.at),
+        },
       };
     case 'VOTE_PROGRESS':
       return state.voting ? { ...state, voting: { ...state.voting, votesIn: action.data.votesIn, totalPlayers: action.data.totalPlayers } } : state;
@@ -412,9 +492,23 @@ export function reduce(state: GameState, action: Action): GameState {
       if (state.whoamiReveal) return { ...state, whoamiReveal: { ...state.whoamiReveal, readyCount: action.readyCount, totalPlayers: action.totalPlayers } };
       return state;
     case 'READY_LOCAL':
-      if (state.result) return { ...state, result: { ...state.result, alreadyReady: true } };
-      if (state.whoamiReveal) return { ...state, whoamiReveal: { ...state.whoamiReveal, alreadyReady: true } };
+      if (state.result) return { ...state, result: { ...state.result, alreadyReady: true, sentHere: true } };
+      if (state.whoamiReveal) return { ...state, whoamiReveal: { ...state.whoamiReveal, alreadyReady: true, sentHere: true } };
       return state;
+
+    // server ปฏิเสธคำสั่ง (gameError) → ปลดสิ่งที่จอล็อกไว้ล่วงหน้า (review.md #142) · 'unknown' = สถานะที่ server บอกตอนกลับเข้าห้อง ไม่ปลด
+    case 'SEND_REJECTED': {
+      if (state.screen === 'voting' && state.voting && state.votedFor && state.votedFor !== 'unknown') {
+        return { ...state, votedFor: null, voting: { ...state.voting, hasVoted: false } };
+      }
+      if (state.screen === 'question' && state.quiz?.myAnswer && state.quiz.myAnswer !== 'unknown') {
+        return { ...state, quiz: { ...state.quiz, myAnswer: null } };
+      }
+      const unready = <T extends ReadyState>(r: T): T => ({ ...r, alreadyReady: false, sentHere: false });
+      if (state.screen === 'result' && state.result?.sentHere) return { ...state, result: unready(state.result) };
+      if (state.screen === 'whoamiReveal' && state.whoamiReveal?.sentHere) return { ...state, whoamiReveal: unready(state.whoamiReveal) };
+      return state;
+    }
 
     case 'QUIZ_QUESTION': {
       const d = action.data;
@@ -444,7 +538,7 @@ export function reduce(state: GameState, action: Action): GameState {
     case 'QUIZ_REVEAL':
       return { ...state, screen: 'quizReveal', quizReveal: action.data };
     case 'QUIZ_FINISHED':
-      return { ...state, screen: 'quizFinished', quizFinal: { scoreboard: action.scoreboard } };
+      return { ...state, screen: 'quizFinished', quizFinal: { scoreboard: action.scoreboard, winners: action.winners } };
 
     case 'WHOAMI_STARTED': {
       const d = action.data;
@@ -506,6 +600,8 @@ export type GameActions = {
   askQuestion(targetId: string, question: string): void;
   answerQuestion(answer: unknown): void;
   submitGuess(entityId: unknown): void;
+  /** ขอสถานะห้องจาก server ใหม่ (จอที่ข้อมูลหาย · review.md #140) — manual = ผู้ใช้กดเอง จึงบอกเมื่อยังไม่ได้เชื่อมต่อ */
+  resync(manual?: boolean): void;
 };
 
 export type GameStore = {
@@ -530,18 +626,23 @@ export function createGameStore({
   roomSession,
   session,
   now = Date.now,
+  onBetaFrameGranted,
 }: {
   socket: SocketManager;
   getPid: () => Promise<string>;
   roomSession: RoomSessionStore;
   session: SessionStore;
   now?: () => number;
+  /** server เพิ่งแจกกรอบ beta — ให้ผู้เรียกดึงโปรไฟล์ใหม่ (หน้าแรก/โปรไฟล์เห็นกรอบทันที · review.md #132) */
+  onBetaFrameGranted?: () => void;
 }): GameStore {
   let state = initialGameState;
   const listeners = new Set<() => void>();
   let noticeSeq = 0;
   let startGuard: ReturnType<typeof setTimeout> | null = null;
   let pendingTimer: ReturnType<typeof setTimeout> | null = null;
+  /** rejoin ที่แอปขอเองเพื่อเติมข้อมูล — ไม่ขึ้น "กลับเข้าเกมแล้ว" ทับข้อความของเกม */
+  let quietRejoin = false;
 
   function dispatch(action: Action) {
     const next = reduce(state, action);
@@ -569,16 +670,41 @@ export function createGameStore({
     }
   }
 
+  // คำสั่งที่ส่งแล้วและยังรอ server — กดซ้ำเร็ว ๆ (รวมปุ่มในกล่องยืนยันที่กำลังจางหาย) ไม่ส่งซ้ำ (review.md #133 · #134)
+  // ปลดเมื่อ server ตอบ/ปฏิเสธ · socket หลุด · ออกจากห้อง หรือครบเวลา (คำตอบหายระหว่างทาง) จึงกดใหม่ได้เสมอ
+  const inFlight = new Map<string, ReturnType<typeof setTimeout>>();
+  function release(prefix = '') {
+    for (const [key, timer] of inFlight) {
+      if (!key.startsWith(prefix)) continue;
+      clearTimeout(timer);
+      inFlight.delete(key);
+    }
+  }
+  function sendOnce(key: string, event: string, payload?: unknown, holdMs = REQUEST_TIMEOUT_MS): boolean {
+    if (inFlight.has(key)) return false;
+    if (!sendOrWarn(event, payload)) return false;
+    inFlight.set(key, setTimeout(() => inFlight.delete(key), holdMs));
+    return true;
+  }
+  /** เฟสเกมเดินแล้ว = คำสั่งที่ค้างของเฟสก่อนจบหน้าที่แล้ว */
+  const advance = (action: Action) => {
+    release();
+    dispatch(action);
+  };
+
   async function sendRejoin() {
     const saved = await roomSession.load();
     if (!saved) return;
     const pid = await getPid();
     dispatch({ type: 'SET_NICKNAME', nickname: saved.nickname });
+    if (saved.clueRounds) dispatch({ type: 'SET_CLUE_ROUNDS', rounds: saved.clueRounds });
     socket.emit('rejoinRoom', { code: saved.code, pid, rejoinToken: saved.rejoinToken });
   }
 
   function leaveLocal() {
     clearStartGuard();
+    release();
+    quietRejoin = false;
     setPending(null);
     void roomSession.clear();
     dispatch({ type: 'RESET' });
@@ -586,8 +712,9 @@ export function createGameStore({
 
   function enterRoom(data: Payload) {
     clearStartGuard();
+    release();
     setPending(null);
-    void roomSession.save({ code: data.code, nickname: data.nickname, rejoinToken: data.rejoinToken });
+    void roomSession.save({ code: data.code, nickname: data.nickname, rejoinToken: data.rejoinToken, clueRounds: data.clueRoundsRequired });
     dispatch({ type: 'ROOM_ENTERED', data });
   }
 
@@ -598,6 +725,8 @@ export function createGameStore({
     },
     disconnect: () => {
       dispatch({ type: 'SET_CONNECTED', connected: false });
+      release();
+      quietRejoin = false;
       // คิวไม่รอดการหลุด — server ถอดออกจากคิวเงียบ ๆ (MM-3) · แอปต้องไม่ค้างหน้ารอคิวทั้งที่ไม่ได้อยู่ในคิวแล้ว
       if (state.screen === 'queue') dispatch({ type: 'QUEUE_LEFT' });
     },
@@ -613,8 +742,9 @@ export function createGameStore({
     queueLeft: () => dispatch({ type: 'QUEUE_LEFT' }),
     rejoined: (data) => {
       clearStartGuard();
-      dispatch({ type: 'REJOINED', data, at: now() });
-      notify('success', 'เชื่อมต่อสำเร็จ กลับเข้าเกมแล้ว');
+      advance({ type: 'REJOINED', data, at: now() });
+      if (!quietRejoin) notify('success', 'เชื่อมต่อสำเร็จ กลับเข้าเกมแล้ว');
+      quietRejoin = false;
     },
     rejoinFailed: ({ message }) => {
       leaveLocal();
@@ -622,6 +752,9 @@ export function createGameStore({
     },
     gameError: ({ message }) => {
       clearStartGuard();
+      // gameError ไม่บอกว่าของคำสั่งไหน — ถ้ามีคำสั่งอื่นค้างอยู่ ถือว่าเป็นของคำสั่งนั้น ไม่ปลดโหวต/คำตอบ/พร้อม
+      if (inFlight.size === 0) dispatch({ type: 'SEND_REJECTED' });
+      release();
       setPending(null);
       notify('error', message || 'เกิดข้อผิดพลาด');
       // ถูกปฏิเสธตอนเข้าคิว — กลับหน้าแรก ไม่ค้างหน้ารอคิว (B-710)
@@ -630,52 +763,63 @@ export function createGameStore({
     playerListUpdate: ({ players }) => dispatch({ type: 'PLAYER_LIST_UPDATE', players: players as RoomPlayer[] }),
     playerDisconnected: ({ nickname }) => notify('warning', `${nickname} หลุดการเชื่อมต่อ กำลังรอกลับมา...`),
     // ผลของการกดรายงาน — ข้อความมาจาก server (ไม่สัญญาว่าจะลงโทษ · R-13) ไม่ใส่ตัวเลข/หน่วยเพดานเอง (UQ-27)
-    playerReported: ({ message }) => notify('success', message || 'ส่งรายงานแล้ว'),
+    playerReported: ({ message }) => {
+      release('reportPlayer:');
+      notify('success', message || 'ส่งรายงานแล้ว');
+    },
     roundAborted: ({ message }) => {
       clearStartGuard();
       notify('warning', message || 'รอบนี้ถูกยกเลิก');
-      dispatch({ type: 'ROUND_ABORTED' });
+      advance({ type: 'ROUND_ABORTED' });
     },
-    backToLobby: ({ players }) => dispatch({ type: 'BACK_TO_LOBBY', players: players as RoomPlayer[] }),
+    backToLobby: ({ players }) => advance({ type: 'BACK_TO_LOBBY', players: players as RoomPlayer[] }),
     readyProgress: ({ readyCount, totalPlayers }) => dispatch({ type: 'READY_PROGRESS', readyCount, totalPlayers }),
 
     // ---- แกะดำ ----
     gameStarted: (data) => {
       clearStartGuard();
-      dispatch({ type: 'GAME_STARTED', data, at: now() });
+      advance({ type: 'GAME_STARTED', data, at: now() });
     },
-    clueSubmitted: (data) => dispatch({ type: 'CLUE_SUBMITTED', data, at: now() }),
+    clueSubmitted: (data) => advance({ type: 'CLUE_SUBMITTED', data, at: now() }),
     clueTimedOut: ({ skippedNickname, voluntary }) =>
       notify('info', voluntary ? `${skippedNickname} ข้ามตาตัวเอง` : `${skippedNickname} หมดเวลาใบ้ ข้ามไปคนถัดไป`),
-    cluePhaseComplete: (data) => dispatch({ type: 'CLUE_PHASE_COMPLETE', data }),
+    cluePhaseComplete: (data) => advance({ type: 'CLUE_PHASE_COMPLETE', data, at: now() }),
     voteProgress: (data) => dispatch({ type: 'VOTE_PROGRESS', data }),
+    // ส่งเฉพาะคนที่ได้สิทธิ์คืน · มาหลังออกจากจอโหวตแล้ว = ไม่มีผล (ไม่ขึ้นข้อความด้วย)
+    voteReturned: ({ message }) => {
+      if (state.screen !== 'voting' || !state.voting) return;
+      dispatch({ type: 'VOTE_RETURNED' });
+      if (message) notify('info', message);
+    },
     votingInconclusive: (data) => {
       notify('info', 'โหวตไม่ชี้ขาด ไปให้คำใบ้กันต่ออีกรอบ');
-      dispatch({ type: 'VOTING_INCONCLUSIVE', data, at: now() });
+      advance({ type: 'VOTING_INCONCLUSIVE', data, at: now() });
     },
     roundResult: (data) => dispatch({ type: 'ROUND_RESULT', data, at: now() }),
     // แจ้งกรอบ beta ครั้งแรก (T-2722 → T-2723 · RM-17) — ส่งเฉพาะ user:<id> หลัง COMMIT · ถือไว้ใน store จนจอผลแสดง (มาก่อน/หลัง roundResult/quizFinished ก็ได้)
     betaFrameGranted: (data) => {
       const frameCode = data && typeof data.frameCode === 'string' ? data.frameCode.trim() : '';
-      if (frameCode) dispatch({ type: 'BETA_FRAME_GRANTED', frameCode });
+      if (!frameCode) return;
+      dispatch({ type: 'BETA_FRAME_GRANTED', frameCode });
+      onBetaFrameGranted?.();
     },
 
     // ---- ทายคำถาม ----
     quizQuestion: (data) => {
       clearStartGuard();
-      dispatch({ type: 'QUIZ_QUESTION', data, at: now() });
+      advance({ type: 'QUIZ_QUESTION', data, at: now() });
     },
     answerProgress: ({ answersIn, totalPlayers }) => dispatch({ type: 'ANSWER_PROGRESS', answersIn, totalPlayers }),
     quizQuestionReveal: (data) => dispatch({ type: 'QUIZ_REVEAL', data }),
-    quizFinished: ({ scoreboard }) => dispatch({ type: 'QUIZ_FINISHED', scoreboard: scoreboard as ScoreRow[] }),
+    quizFinished: ({ scoreboard, winners }) => dispatch({ type: 'QUIZ_FINISHED', scoreboard: scoreboard as ScoreRow[], winners: rows(winners) }),
 
     // ---- ใครคือใคร ----
     whoamiRoundStarted: (data) => {
       clearStartGuard();
-      dispatch({ type: 'WHOAMI_STARTED', data, at: now() });
+      advance({ type: 'WHOAMI_STARTED', data, at: now() });
     },
-    whoamiTurnUpdate: (data) => dispatch({ type: 'WHOAMI_TURN_UPDATE', data, at: now() }),
-    whoamiReveal: (data) => dispatch({ type: 'WHOAMI_REVEAL', data, at: now() }),
+    whoamiTurnUpdate: (data) => advance({ type: 'WHOAMI_TURN_UPDATE', data, at: now() }),
+    whoamiReveal: (data) => advance({ type: 'WHOAMI_REVEAL', data, at: now() }),
   };
 
   // ส่ง event ได้เมื่อ socket ต่ออยู่เท่านั้น — ไม่คิวไว้ (event เก่าที่ไปถึงทีหลังตอนต่อใหม่ทำให้สร้างห้องซ้อน/เข้าคิวโดยไม่รู้ตัว)
@@ -716,7 +860,7 @@ export function createGameStore({
       leaveLocal();
     },
     startRound() {
-      if (!sendOrWarn('startRound')) return;
+      if (!sendOnce('startRound', 'startRound', undefined, START_ROUND_GUARD_MS)) return;
       clearStartGuard();
       // เผื่อ event ตอบกลับหลุดระหว่างทาง — ไม่มีอะไรเกิดภายในเวลานี้ให้ซิงก์สถานะจริงจาก server เอง (B-1304)
       startGuard = setTimeout(() => {
@@ -738,28 +882,40 @@ export function createGameStore({
       dispatch({ type: 'QUEUE_LEFT' });
     },
     reportPlayer(reportedId) {
-      sendOrWarn('reportPlayer', { reportedId });
+      sendOnce(`reportPlayer:${reportedId}`, 'reportPlayer', { reportedId });
     },
     dismissNotice: () => dispatch({ type: 'NOTICE', notice: null }),
 
-    submitClue: (clue) => void sendOrWarn('submitClue', clue),
-    skipTurn: () => void sendOrWarn('skipTurn'),
+    submitClue: (clue) => void sendOnce('submitClue', 'submitClue', clue),
+    skipTurn: () => void sendOnce('skipTurn', 'skipTurn'),
+    // โหวต/ตอบ/กดพร้อม ล็อกด้วยสถานะใน store เอง — แตะสองครั้งก่อนจอวาดใหม่ก็ส่งครั้งเดียว
     submitVote(targetId) {
-      if (!sendOrWarn('submitVote', targetId)) return;
+      if (state.voting?.hasVoted || !sendOrWarn('submitVote', targetId)) return;
       dispatch({ type: 'VOTE_CAST_LOCAL', targetId });
     },
     submitAnswer(choice) {
-      if (!sendOrWarn('submitAnswer', choice)) return;
+      if (state.quiz?.myAnswer || !sendOrWarn('submitAnswer', choice)) return;
       dispatch({ type: 'ANSWER_LOCAL', choice });
     },
     markReady() {
-      if (!sendOrWarn('readyForNextRound')) return;
+      if (state.result?.alreadyReady || state.whoamiReveal?.alreadyReady || !sendOrWarn('readyForNextRound')) return;
       dispatch({ type: 'READY_LOCAL' });
     },
-    playAgain: () => void sendOrWarn('playAgain'),
-    askQuestion: (targetId, question) => void sendOrWarn('whoamiAskQuestion', { targetId, question }),
-    answerQuestion: (answer) => void sendOrWarn('whoamiAnswerQuestion', answer),
-    submitGuess: (entityId) => void sendOrWarn('whoamiSubmitGuess', entityId),
+    playAgain: () => void sendOnce('playAgain', 'playAgain'),
+    askQuestion: (targetId, question) => void sendOnce('whoamiAskQuestion', 'whoamiAskQuestion', { targetId, question }),
+    answerQuestion: (answer) => void sendOnce('whoamiAnswerQuestion', 'whoamiAnswerQuestion', answer),
+    submitGuess: (entityId) => void sendOnce('whoamiSubmitGuess', 'whoamiSubmitGuess', entityId),
+    resync(manual = false) {
+      if (!socket.isConnected()) {
+        // ต่อใหม่ติดเมื่อไร handler 'connect' ส่ง rejoinRoom ให้เอง
+        if (manual) notify('error', NOT_CONNECTED_MESSAGE);
+        return;
+      }
+      if (inFlight.has('resync')) return;
+      inFlight.set('resync', setTimeout(() => inFlight.delete('resync'), RESYNC_HOLD_MS));
+      quietRejoin = true;
+      void sendRejoin();
+    },
   };
 
   return {
@@ -792,6 +948,7 @@ export function createGameStore({
         offs.forEach((off) => off());
         offSession();
         clearStartGuard();
+        release();
         if (pendingTimer) clearTimeout(pendingTimer);
         pendingTimer = null;
       };

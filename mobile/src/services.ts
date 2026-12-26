@@ -1,7 +1,7 @@
 // ประกอบชั้นเชื่อมต่อของแอป (T-1204): session + HTTP client + socket ใช้ตัวเดียวทั้งแอป
 // ฐาน URL อ่านจาก src/config/env.ts ที่เดียว — createServices รับค่าเข้ามาเพื่อให้เทสต์ประกอบเองได้
 // ตัวสำเร็จรูป `services` อยู่ใน src/servicesInstance.ts (แยกไฟล์ เพราะ import ตัวนั้นแตะ Constants/native module)
-import { ApiError, createApiClient, type ApiClient } from './api/client';
+import { ACCOUNT_DISABLED_CODE, ApiError, createApiClient, type ApiClient } from './api/client';
 import { fetchMe, logoutRequest, type LoginResponse } from './api/auth';
 import { createSessionStore, type SessionStore } from './auth/session';
 import { getOrCreatePid } from './auth/pid';
@@ -55,7 +55,7 @@ export function createServices({
   const api = createApiClient({
     baseUrl: apiBaseUrl,
     getToken: () => session.getToken(),
-    onUnauthorized: (tokenSent) => void session.invalidate(tokenSent),
+    onUnauthorized: (tokenSent, code) => void session.invalidate(tokenSent, code === ACCOUNT_DISABLED_CODE ? 'account_disabled' : undefined),
     fetchImpl,
   });
   // security #46: handshake ตอบ UNAUTHORIZED กับ guest → ถามเส้น HTTP ก่อนล้าง · มีแค่ 401 เท่านั้นที่นับว่า token ตาย (เครือข่าย/5xx = ไม่รู้)
@@ -68,7 +68,16 @@ export function createServices({
       return err instanceof ApiError && err.status === 401 ? 'rejected' : 'unknown';
     }
   };
-  const socket = createSocketManager({ apiBaseUrl, session, confirmRejected, io });
+  // review.md #137: สมาชิกถูกเด้งทันทีที่ handshake ปฏิเสธ (ไม่รอ HTTP) แล้วค่อยถามเหตุผลด้วย token ใบนั้น — รู้ว่าบัญชีถูกปิดจึงบอกที่หน้า login
+  // `auth: false` + header เอง: ตอนนี้ session ว่างแล้ว · ถามไม่ได้/ไม่มี code = ไม่บอกอะไร (เหมือน token หมดอายุปกติ)
+  const explainRejection = async (token: string): Promise<void> => {
+    try {
+      await api.get('/api/auth/me', { auth: false, headers: { Authorization: `Bearer ${token}` } });
+    } catch (err) {
+      if (err instanceof ApiError && err.code === ACCOUNT_DISABLED_CODE) await session.invalidate(token, 'account_disabled');
+    }
+  };
+  const socket = createSocketManager({ apiBaseUrl, session, confirmRejected, explainRejection, io });
   const features = createFeatureStore({ api, session, local, apiBaseUrl });
   const user = createUserStore({ api, session });
   const frames = createFrameCatalog({ api, session });

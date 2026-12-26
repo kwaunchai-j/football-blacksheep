@@ -69,6 +69,7 @@ class Room {
     this.quizAnswers = new Map(); // pid -> { choice, answeredAt }
     this.quizQuestionStartedAt = null;
     this.quizLastReveal = null; // เฉลยข้อล่าสุด เก็บไว้ส่งให้คนที่ reconnect ตอนอยู่เฟส question_reveal
+    this.quizFinalStandings = null; // ผลจบเกม quiz ที่ส่งไปแล้ว — คนที่กลับเข้ามาตอน quiz_over ได้ชุดเดียวกับคนอื่น (review.md #126)
 
     // ----- โหมดใครคือใคร -----
     this.assignments = new Map(); // pid -> entityId (ตัวตนลับของแต่ละคน คนอื่นเห็น ตัวเองไม่เห็น)
@@ -150,8 +151,17 @@ class Room {
   }
 
   scoreboard() {
-    return this.playerIds()
-      .map((id) => ({ nickname: this.nicknameOf(id), avatar: this.avatarOf(id), points: this.scores.get(id) || 0 }))
+    return this.rankedRows(this.playerIds(), (id) => this.scores.get(id) || 0);
+  }
+
+  // คะแนนของ "เกมนี้เท่านั้น" (ไม่สะสมข้ามเกมในห้อง) — รูปแถวเดียวกับ scoreboard() · ids = จำกัดเฉพาะบางคน (เช่นผู้ชนะ)
+  roundScoreboard(ids = this.playerIds()) {
+    return this.rankedRows(ids, (id) => this.pointsThisRound(id));
+  }
+
+  rankedRows(ids, pointsOf) {
+    return ids
+      .map((id) => ({ nickname: this.nicknameOf(id), avatar: this.avatarOf(id), points: pointsOf(id) }))
       .sort((a, b) => b.points - a.points);
   }
 }

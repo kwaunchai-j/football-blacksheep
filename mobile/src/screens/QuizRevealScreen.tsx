@@ -3,6 +3,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import Plate, { plateInk } from '../components/Plate';
 import RankList from '../components/RankList';
 import RoomFrame from '../components/RoomFrame';
+import RoomResync from '../components/RoomResync';
 import SectionTitle from '../components/SectionTitle';
 import { useFrameCatalogMap } from '../frames/catalog';
 import { useGameState } from '../game/gameContexts';
@@ -20,7 +21,7 @@ export default function QuizRevealScreen({ services }: { services: Pick<Services
   const { colors } = useTheme();
   const { quizReveal, players, pid } = useGameState();
   const assetUrls = useFrameCatalogMap(services.frames);
-  if (!quizReveal) return null;
+  if (!quizReveal) return <RoomResync screen="quizReveal" />;
 
   const results: Result[] = [...((quizReveal.results ?? []) as Result[])].sort((a, b) => b.points - a.points);
   const me = players.find((p) => p.id === pid)?.nickname ?? null;

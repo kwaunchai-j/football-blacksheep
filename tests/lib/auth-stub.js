@@ -2,7 +2,7 @@
 //
 // requireAuth และ handshake ของ socket เทียบ token กับแถวในฐาน (authService.resolveUserFromClaims) — ไม่มี DB ก็ผ่านไม่ได้
 // ไฟล์นี้จึง (1) ตั้ง JWT_SECRET ทดสอบ (ค่าปลอมชัดเจน ไม่ใช่ความลับจริง) ก่อนที่ config/env.js จะถูกโหลด
-//                (2) แทนที่ resolveUserFromClaims ด้วยตัวที่คืนผู้ใช้ปลอมตาม claim `sub`
+//                (2) แทนที่ resolveUserFromClaims (socket) และ authenticateClaims (requireAuth — MA-18) ด้วยตัวที่คืนผู้ใช้ปลอมตาม claim `sub`
 // ต้อง require ไฟล์นี้เป็นอันดับแรกของเทสต์ (ก่อน server/src/**) · ห้ามใช้ในเทสต์ที่ต้องพิสูจน์ด่านยืนยันตัวตนจริง (tests/auth-bearer.test.js ใช้ DB จริง)
 process.env.JWT_SECRET = 'changeme'.repeat(5); // test-only placeholder (>=32 chars)
 
@@ -30,6 +30,8 @@ function fakeUser(id, overrides = {}) {
 }
 
 authService.resolveUserFromClaims = async (claims) => (claims && /^[1-9][0-9]*$/.test(String(claims.sub)) ? fakeUser(Number(claims.sub)) : null);
+
+authService.authenticateClaims = authService.resolveUserFromClaims;
 
 // token ที่ผ่านด่านด้วยผู้ใช้ปลอมหมายเลข id
 function tokenFor(id = 1) {

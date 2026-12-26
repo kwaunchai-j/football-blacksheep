@@ -12,6 +12,8 @@
 //
 // ไม่ต้องใช้ DB — ยิง request จริงเข้า app ที่ createApp() คืนมา แล้วอ่านผลที่ตอบกลับ
 process.env.RELEASE_MODE = process.env.RELEASE_MODE || 'full'; // ชุดนี้ทดสอบเส้นทางเต็ม (design.md RM-12) — ต้องตั้งก่อน require โค้ด server
+// ตั้ง SHA ตัวอย่างก่อน require env.js — ไม่ตั้ง = health ส่ง commit: null เสมอ แล้วเช็ก "ตรงกับ env.gitCommit" ผ่านด้วย null === null (#113 ง)
+process.env.RENDER_GIT_COMMIT = 'ABCDEF0123456789ABCDEF0123456789ABCDEF01';
 const http = require('http');
 const createApp = require('../server/src/app');
 const { env, parseGitCommit } = require('../server/src/config/env');
@@ -60,7 +62,8 @@ function request(port, path, headers = {}) {
   let healthBody = null;
   try { healthBody = JSON.parse(health.body); } catch { /* ตกที่ check ข้างล่าง */ }
   check('GET /api/health ตอบ status ok และมีฟิลด์ commit', healthBody?.status === 'ok' && Object.prototype.hasOwnProperty.call(healthBody, 'commit'), health.body);
-  check('commit ในผล health ตรงกับ env.gitCommit (ไม่ได้ตั้ง RENDER_GIT_COMMIT = null)', healthBody?.commit === env.gitCommit, `${healthBody?.commit} vs ${env.gitCommit}`);
+  check('commit ในผล health ตรงกับ env.gitCommit', healthBody?.commit === env.gitCommit, `${healthBody?.commit} vs ${env.gitCommit}`);
+  check('ตั้ง RENDER_GIT_COMMIT (SHA เต็ม ตัวใหญ่) → health ส่ง 7 ตัวแรก ตัวเล็ก "abcdef0" จริง (ไม่ใช่ null · ไม่ใช่ SHA เต็ม) — #113 ง', healthBody?.commit === 'abcdef0', String(healthBody?.commit));
   check('health ไม่ส่งข้อมูลอื่นนอกจาก status · uptime · commit', healthBody && Object.keys(healthBody).sort().join(',') === 'commit,status,uptime', health.body);
   check('parseGitCommit: SHA เต็ม 40 ตัว → 7 ตัวแรก ตัวเล็ก', parseGitCommit('1FD96AEF51CE69EEDFBBBB2369E185F5357870A5') === '1fd96ae');
   check('parseGitCommit: SHA สั้น 7 ตัว → คงเดิม', parseGitCommit('1fd96ae') === '1fd96ae');

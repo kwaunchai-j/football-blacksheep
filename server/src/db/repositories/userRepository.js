@@ -67,12 +67,36 @@ async function createWithApple({ appleId, email, displayName }) {
 
 // client = ทรานแซกชันของผู้เรียก (ไม่ส่ง = ใช้ pool) — ใช้ตอนต้องอ่านแถวที่เพิ่งแก้ในทรานแซกชันเดียวกัน (GA-5 · GA-6)
 async function findById(id, client = { query }) {
-  const { rows } = await client.query(`SELECT ${PUBLIC_COLUMNS} FROM users WHERE id = $1`, [id]);
+  // merged_into_user_id: requireAuth ใช้แยก "บัญชีถูกปิด" ออกจาก "guest ที่ถูกรวม" โดยไม่คิวรีเพิ่ม (design.md MA-18)
+  const { rows } = await client.query(`SELECT ${PUBLIC_COLUMNS}, merged_into_user_id FROM users WHERE id = $1`, [id]);
   return rows[0] || null;
 }
 
 // ===== การอัปเกรด/รวมบัญชี guest (design.md GA-5 · GA-6 · plan.md T-1403 · T-1404) — รับ client ของทรานแซกชันเท่านั้น =====
 // การเพิ่ม token_version / ตั้ง is_active=false ไม่อยู่ที่นี่ (auth/sessionRevocation.js ที่เดียว · MA-16)
+
+// บัญชีที่แถวนี้ถูกรวมเข้า (GA-14 · อ่านด้วย PK ไม่ต้องล็อก — ตั้งครั้งเดียวไม่เปลี่ยน) · null = ไม่เคยถูกรวม หรือไม่มีแถว
+async function findMergedInto(id, client = { query }) {
+  const { rows } = await client.query('SELECT merged_into_user_id FROM users WHERE id = $1', [id]);
+  return rows[0]?.merged_into_user_id ?? null;
+}
+
+// บัญชีปัจจุบันของแถว X = COALESCE(X.merged_into_user_id, X.id) ตามหนึ่งชั้นเท่านั้น (GA-14) — ใช้กับการปิด/เปิดบัญชีจากหน้ารายงาน (MD-14)
+// คืน { id, requestedId, chainTooDeep } หรือ null ถ้าไม่มีแถว X · ปลายทางที่ถูกรวมต่ออีกชั้น (ข้อมูลผิด) ไม่ตามต่อ — chainTooDeep=true ให้ผู้เรียก log
+async function findCurrentAccount(requestedId) {
+  const { rows } = await query(
+    `SELECT u.id, u.merged_into_user_id, t.merged_into_user_id AS target_merged
+       FROM users u LEFT JOIN users t ON t.id = u.merged_into_user_id
+      WHERE u.id = $1`,
+    [requestedId]
+  );
+  if (!rows[0]) return null;
+  return {
+    id: rows[0].merged_into_user_id ?? rows[0].id,
+    requestedId: rows[0].id,
+    chainTooDeep: rows[0].merged_into_user_id !== null && rows[0].target_merged !== null,
+  };
+}
 
 // ล็อกแถว (FOR UPDATE) แล้วอ่านสถานะที่ใช้ตัดสินว่ารวม/อัปเกรดได้ไหม — ผู้เรียกต้องล็อกทีละแถวตามลำดับ id น้อยไปมาก (GA-6 กัน deadlock)
 async function lockForMerge(client, id) {
@@ -95,6 +119,19 @@ async function convertGuestToMember(client, id, { googleId = null, appleId = nul
     [id, googleId, appleId, email ?? null, displayName ?? null]
   );
   return rowCount === 1;
+}
+
+// GA-6 (2026-12-22): ย้ายกรอบของ guest ไปสมาชิก — คง source / season_id / acquired_at เดิม · สมาชิกมีกรอบนั้นอยู่แล้ว = แถวสมาชิกคงเดิม แถวของ guest ทิ้ง
+// ไม่แตะ users.equipped_frame_code ของทั้งสองบัญชี (สมาชิกเลือกใส่เองผ่าน PUT /api/profile/frame) · คืนจำนวนที่ย้ายได้จริง / ที่ทิ้ง
+async function moveFramesToMember(client, guestId, memberId) {
+  const moved = await client.query(
+    `INSERT INTO user_frames (user_id, frame_code, source, season_id, acquired_at)
+       SELECT $2, frame_code, source, season_id, acquired_at FROM user_frames WHERE user_id = $1
+       ON CONFLICT (user_id, frame_code) DO NOTHING`,
+    [guestId, memberId]
+  );
+  const removed = await client.query('DELETE FROM user_frames WHERE user_id = $1', [guestId]);
+  return { moved: moved.rowCount, dropped: removed.rowCount - moved.rowCount };
 }
 
 // GA-6: ร่องรอยการรวมบนแถว guest — is_active=false และ token_version ทำที่ tx.revoke(guestId, { deactivate: true }) (ห้ามทำที่นี่)
@@ -185,6 +222,9 @@ module.exports = {
   convertGuestToMember,
   markGuestMerged,
   moveItemsToMember,
+  moveFramesToMember,
+  findMergedInto,
+  findCurrentAccount,
   setAvatar,
   setEquippedFrame,
   setPublicName,

@@ -17,6 +17,10 @@ import Logo from './LogoC';
 //   ล้ม   = โหลดข้อมูลผู้ใช้ไม่ได้ (เครือข่าย/5xx — ไม่ล้าง session) → วงแดง แถบแดง "หยุดโหลดแล้ว" + ลองใหม่ (หลัก) / ออกจากระบบ
 // ลดการเคลื่อนไหว (MA-17): ไม่หมุน/ไม่วิ่ง — ส่วนโค้งและแถบหยุดนิ่ง แต่ข้อความ "กำลังโหลดข้อมูล…" ยังบอกว่ากำลังโหลด
 export const SLOW_AFTER_MS = 8000;
+// ถ้อยคำของสถานะ "ช้า" — จอ login ใช้ชุดเดียวกัน (review.md #128)
+export const SLOW_TITLE = 'ช้ากว่าปกตินิดนึง';
+export const SLOW_DETAIL = 'ยังโหลดอยู่ ลองเช็กสัญญาณเน็ตดู';
+export const RETRY_LABEL = 'ลองใหม่';
 const GENERIC_ERROR = 'โหลดข้อมูลผู้ใช้ไม่สำเร็จ'; // ข้อความตั้งต้นของ userStore — ไม่ใช่เหตุผลเฉพาะ จึงใช้ข้อความอธิบายของจอแทน
 
 type Props = { error: string | null; onRetry: () => void; onSignOut: () => void; slowAfterMs?: number };
@@ -39,8 +43,8 @@ function BootContent({ error, onRetry, onSignOut, slowAfterMs = SLOW_AFTER_MS }:
   }, [error, slowAfterMs]);
 
   const failed = error !== null;
-  const title = failed ? 'โหลดข้อมูลผู้เล่นไม่สำเร็จ' : slow ? 'ช้ากว่าปกตินิดนึง' : 'กำลังเรียกตัวลงสนาม';
-  const sub = failed ? (error !== GENERIC_ERROR ? error : 'เช็กอินเทอร์เน็ตแล้วลองใหม่') : slow ? 'ยังโหลดอยู่ ลองเช็กสัญญาณเน็ตดู' : '';
+  const title = failed ? 'โหลดข้อมูลผู้เล่นไม่สำเร็จ' : slow ? SLOW_TITLE : 'กำลังเรียกตัวลงสนาม';
+  const sub = failed ? (error !== GENERIC_ERROR ? error : 'เช็กอินเทอร์เน็ตแล้วลองใหม่') : slow ? SLOW_DETAIL : '';
 
   return (
     <ScrollView
@@ -71,7 +75,7 @@ function BootContent({ error, onRetry, onSignOut, slowAfterMs = SLOW_AFTER_MS }:
       <View style={styles.actions}>
         {failed || slow ? (
           <>
-            <Button testID="boot-retry" label="ลองใหม่" variant={failed ? 'primary' : 'secondary'} onPress={onRetry} />
+            <Button testID="boot-retry" label={RETRY_LABEL} variant={failed ? 'primary' : 'secondary'} onPress={onRetry} />
             <Button testID="boot-signout" label="ออกจากระบบ" variant="text" onPress={onSignOut} />
           </>
         ) : null}

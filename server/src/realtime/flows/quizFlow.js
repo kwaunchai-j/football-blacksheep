@@ -33,7 +33,8 @@ async function handleRevealTimeout(ctx, code) {
   if (!room || room.status !== ROOM_STATUS.QUESTION_REVEAL) return;
   const { finished } = quizMode.advanceQuestion(room);
   if (finished) {
-    ctx.io.to(code).emit(SERVER_EVENTS.QUIZ_FINISHED, { scoreboard: room.scoreboard() });
+    room.quizFinalStandings = quizMode.finalStandings(room);
+    ctx.io.to(code).emit(SERVER_EVENTS.QUIZ_FINISHED, room.quizFinalStandings);
     await quizMode.persistOutcome(room);
     return;
   }

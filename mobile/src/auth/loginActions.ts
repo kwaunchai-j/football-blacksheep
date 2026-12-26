@@ -10,15 +10,30 @@ import { getOrCreateDeviceSecret } from './guestDevice';
 import type { AppleAdapter, CryptoAdapter, GoogleAdapter } from './nativeProviders';
 import type { KeyValueStore } from './storage';
 
+/** หนึ่งครั้งของการกดเข้าระบบ (review.md #128) */
+export type LoginAttempt = {
+  /** ยกเลิกครั้งนี้ (จอกด "ลองใหม่") — คำตอบที่มาทีหลังจะไม่ถูกเก็บเป็น session */
+  signal?: AbortSignal;
+  /** true = กำลังรอ server · false = หน้าต่างของระบบ (Apple/Google) เปิดอยู่ ไม่นับเป็น "ช้า" */
+  onServerWait?: (waiting: boolean) => void;
+};
+
 export type LoginActions = {
-  guest(): Promise<LoginResponse>;
+  guest(attempt?: LoginAttempt): Promise<LoginResponse>;
   /** null = ผู้ใช้ยกเลิก (ไม่ใช่ error) */
-  google(): Promise<LoginResponse | null>;
+  google(attempt?: LoginAttempt): Promise<LoginResponse | null>;
   /** null = ผู้ใช้ยกเลิก (ไม่ใช่ error) */
-  apple(): Promise<LoginResponse | null>;
+  apple(attempt?: LoginAttempt): Promise<LoginResponse | null>;
 };
 
 class Cancelled extends Error {}
+
+// คำตอบของครั้งที่ถูกยกเลิกไปแล้วห้ามถูกเก็บเป็น session — ต้องเช็ก **ก่อน** คืนให้ services.login
+async function unlessAborted(signal: AbortSignal | undefined, request: Promise<LoginResponse>): Promise<LoginResponse> {
+  const response = await request;
+  if (signal?.aborted) throw new Cancelled();
+  return response;
+}
 
 export function createLoginActions({
   services,
@@ -37,35 +52,40 @@ export function createLoginActions({
   const { api } = services;
 
   return {
-    async guest() {
+    // ลองใหม่ได้ guest คนเดิมเสมอ: secret ของเครื่องถูกเก็บก่อนยิงคำขอ และ server หาแถวจาก hash ของมัน (GA-2)
+    async guest({ signal, onServerWait } = {}) {
       const secret = await getOrCreateDeviceSecret(local, crypto.randomBytes);
-      return services.login(() => loginAsGuest(api, secret));
+      onServerWait?.(true);
+      return services.login(() => unlessAborted(signal, loginAsGuest(api, secret, signal)));
     },
 
-    async google() {
+    async google({ signal, onServerWait } = {}) {
       const idToken = await google.getIdToken();
       if (!idToken) return null;
-      return services.login(() => loginWithGoogle(api, { idToken }));
+      onServerWait?.(true);
+      return services.login(() => unlessAborted(signal, loginWithGoogle(api, { idToken }, signal)));
     },
 
     // MA-8 (3): ขอ nonce จาก server ก่อนเสมอ → ส่ง sha256(nonce) ให้ Apple → ส่ง nonce ดิบเป็น rawNonce · nonce ไม่ถูกสร้างฝั่งแอป
     // server ตอบ 401 (nonce หมดอายุ/ถูกใช้แล้ว/server รีสตาร์ต) → ขอ nonce ใหม่แล้วทำทั้งขั้นใหม่ **1 ครั้ง** (identityToken ผูกกับ nonce เดิม
     // จึงต้องเปิดหน้า Apple ใหม่) · ครั้งที่สองยัง 401 = โยน error ไม่วนซ้ำ
-    async apple() {
+    async apple({ signal, onServerWait } = {}) {
       if (!apple) throw new Error('อุปกรณ์นี้ไม่รองรับการเข้าสู่ระบบด้วย Apple');
       const adapter = apple;
       try {
         return await services.login(async () => {
           for (let attempt = 0; ; attempt++) {
-            const { nonce } = await fetchAppleNonce(api);
+            onServerWait?.(true);
+            const { nonce } = await fetchAppleNonce(api, signal);
+            onServerWait?.(false);
             const credential = await adapter.signIn(await crypto.sha256Hex(nonce));
             if (!credential) throw new Cancelled();
+            onServerWait?.(true);
             try {
-              return await loginWithApple(api, {
-                identityToken: credential.identityToken,
-                rawNonce: nonce,
-                fullName: credential.fullName,
-              });
+              return await unlessAborted(
+                signal,
+                loginWithApple(api, { identityToken: credential.identityToken, rawNonce: nonce, fullName: credential.fullName }, signal),
+              );
             } catch (err) {
               if (attempt === 0 && err instanceof ApiError && err.status === 401) continue;
               throw err;

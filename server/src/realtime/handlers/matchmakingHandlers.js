@@ -6,6 +6,7 @@ const matchmaking = require('../../game/matchmaking');
 const { features } = require('../../config/features');
 const userRepository = require('../../db/repositories/userRepository');
 const roomFlow = require('../flows/roomFlow');
+const { broadcastQueueStatus } = require('../flows/queueFlow');
 const logger = require('../../shared/logger');
 
 // event ของคิวสุ่มหาผู้เล่น (design.md §3.11) — joinQueue / leaveQueue · server ยิง queueUpdate / matchFound / matchFailed
@@ -35,19 +36,31 @@ function registerMatchmakingHandlers(ctx, socket) {
       if (!socket.connected) return;
       if (socket.data.roomCode) throw new GameError('ออกจากห้องปัจจุบันก่อนเข้าคิว');
 
+      // บัญชีเดิมอยู่ในคิวด้วย socket อื่นอยู่แล้ว → socket นี้รับช่วง (enqueue) · บอกตัวเก่าถ้ายังต่ออยู่ ไม่ให้ค้างหน้ารอคิว
+      const heldBy = matchmaking.snapshot().find((q) => String(q.userId) === String(user.id))?.socketId;
       const matched = matchmaking.enqueue({
         userId: user.id,
         pid,
         socketId: socket.id,
-        publicName: user.public_name,
+        publicName: row.public_name, // แถวสด ไม่ใช่ค่าตอนต่อ socket (review.md #127)
         avatar: publicAvatar(row),
       });
       socket.data.inQueue = true;
+      socket.data.queueTakenOver = false;
+      if (heldBy) {
+        const old = ctx.io.sockets.sockets.get(heldBy);
+        if (old) old.data.queueTakenOver = true; // leaveQueue ที่ตามมาจากตัวเก่าห้ามถอนแถวของตัวใหม่ (review.md #145)
+        ctx.io.to(heldBy).emit(SERVER_EVENTS.QUEUE_LEFT, {});
+      }
       if (!matched) {
         broadcastQueueStatus(ctx);
         return;
       }
-      await startMatchedGame(ctx, matched);
+      try {
+        await startMatchedGame(ctx, matched);
+      } finally {
+        matchmaking.finishMatching(matched);
+      }
       broadcastQueueStatus(ctx);
     })
   );
@@ -56,7 +69,8 @@ function registerMatchmakingHandlers(ctx, socket) {
     CLIENT_EVENTS.LEAVE_QUEUE,
     safeHandler(socket, async () => {
       const user = await socket.data.userReady;
-      if (user) matchmaking.dequeueByUser(user.id);
+      // ถอนทั้งบัญชี (เผื่อแถวยังผูกกับ socket ที่ตายไปแล้ว) ยกเว้น socket ที่ถูกรับช่วงไปแล้ว — ถอนได้แค่แถวของตัวเอง
+      if (user && !socket.data.queueTakenOver) matchmaking.dequeueByUser(user.id);
       else matchmaking.dequeueBySocket(socket.id);
       socket.data.inQueue = false;
       socket.emit(SERVER_EVENTS.QUEUE_LEFT, {});
@@ -70,10 +84,9 @@ function registerMatchmakingHandlers(ctx, socket) {
   });
 }
 
-function broadcastQueueStatus(ctx) {
-  for (const q of matchmaking.snapshot()) {
-    ctx.io.to(q.socketId).emit(SERVER_EVENTS.QUEUE_UPDATE, matchmaking.statusFor(q.userId));
-  }
+// โหมดคิวฟรี (beta) ไม่มีเหรียญ ข้อความจึงไม่พูดถึง (design.md RM-5 · RM-8 · review.md #131)
+function matchFailedMessage(reason) {
+  return `${reason}${features.queueFee ? ' ไม่มีใครเสียเหรียญ' : ''} — กดเข้าคิวใหม่ได้เลย`;
 }
 
 async function startMatchedGame(ctx, members) {
@@ -87,7 +100,7 @@ async function startMatchedGame(ctx, members) {
     for (const { socket } of sockets) if (socket) socket.data.inQueue = false;
     for (const { socket } of present) {
       socket.data.inQueue = false;
-      socket.emit(SERVER_EVENTS.MATCH_FAILED, { message: 'มีผู้เล่นหลุดไประหว่างจับคู่ ไม่มีใครเสียเหรียญ — กดเข้าคิวใหม่ได้เลย' });
+      socket.emit(SERVER_EVENTS.MATCH_FAILED, { message: matchFailedMessage('มีผู้เล่นหลุดไประหว่างจับคู่') });
     }
     return;
   }
@@ -122,7 +135,7 @@ async function startMatchedGame(ctx, members) {
     ctx.rooms.rooms.delete(room.code);
     for (const { socket } of present) {
       socket.data.inQueue = false;
-      socket.emit(SERVER_EVENTS.MATCH_FAILED, { message: 'จับคู่ไม่สำเร็จ ไม่มีใครเสียเหรียญ — กดเข้าคิวใหม่ได้เลย' });
+      socket.emit(SERVER_EVENTS.MATCH_FAILED, { message: matchFailedMessage('จับคู่ไม่สำเร็จ') });
     }
     logger.error('สร้างห้องจากคิวไม่สำเร็จ:', err.message);
     return;
@@ -150,8 +163,11 @@ async function startMatchedGame(ctx, members) {
 
   // 3. พาทุกคนเข้าห้อง + บอกยอดใหม่ + เริ่มเกมทันที
   const balanceOf = new Map(charged.map((c) => [String(c.userId), c.balance]));
+  const lateDisconnects = []; // socket ที่ตายระหว่าง await หักเหรียญ — handler 'disconnect' ผ่านไปแล้วโดยยังไม่ผูกห้อง จึงต้องตั้งสถานะหลุด+ตัวจับเวลาให้เองตรงนี้ ไม่งั้นเป็นที่นั่งผี (review.md #116 · แบบเดียวกับ rejoinRoom)
   for (const { m, socket } of present) {
     socket.data.inQueue = false;
+    // roomCode มีค่าแล้ว = ไปสร้าง/เข้าห้องอื่นระหว่าง await หักเหรียญ — ไม่ดึงกลับมาเข้าเกมคิว (ที่นั่งนี้ถูกเก็บตาม grace เหมือนคนหลุด)
+    if (!socket.connected || socket.data.roomCode) { lateDisconnects.push(m.pid); continue; }
     bindSocketToRoom(socket, room.code, m.pid);
     socket.emit(SERVER_EVENTS.MATCH_FOUND, {
       code: room.code,
@@ -166,6 +182,10 @@ async function startMatchedGame(ctx, members) {
       entryCoins: features.queueFee ? cfg.entryCoins : 0, // คิวฟรีใน beta (RM-5)
       balance: balanceOf.get(String(m.userId)) ?? null,
     });
+  }
+  for (const pid of lateDisconnects) {
+    ctx.rooms.markDisconnected(room.code, pid);
+    roomFlow.scheduleDisconnectTimer(ctx, room.code, pid); // หมด grace แล้วถูกเอาออกจากห้องตามปกติ
   }
   try {
     const started = await ctx.rooms.startRound(room.code, room.hostId);
