@@ -656,6 +656,7 @@ Get-Item $out | Select-Object Name, Length
 | เวอร์ชัน | commit | วันที่ | ที่ไหน | มี migration ใหม่ | ไฟล์สำรองก่อน deploy | ผล | git tag |
 |---|---|---|---|---|---|---|---|
 | `v0.1.0` (ข้อเสนอ) | `1fd96ae` (`1fd96aef51ce69eedfbbbb2369e185f5357870a5`) | 2026-12-22 | Render free · Singapore · `futdiva-server` + `futdiva-db` | 0001–0005 ทั้งหมด (ฐานว่าง — ไม่ต้องสำรอง) | ไม่มี (ฐานใหม่) | ผู้ใช้รายงาน: เปิด `/admin` ได้ · seed คลังคำแล้ว · **`devops` ไม่ได้ตรวจเอง** · ค้างตรวจ: ตั้ง `SEED_ON_BOOT` กลับเป็น `false` แล้วหรือยัง (§13.6) | **ยังไม่ได้สร้าง** — รอผู้ใช้รันคำสั่งใน §14.1 |
+| `v0.2.1` | `6e60d5e` (`6e60d5e3e9a44f55057ab638141909f2d987b7e6`) | 2026-12-27 | Render free · Singapore · `futdiva-server` | ไม่มี | ไม่ต้องใช้ (ไม่มี migration) | **สำเร็จ** — ผู้ใช้สั่งใน chat ให้ session ประสานงานตั้ง `SEED_ON_BOOT=false` และกด Deploy latest commit · ตรวจเอง: `/api/health` ตอบ `commit: 6e60d5e` · Logs ไม่มี error และ "ไม่มีไฟล์ค้าง" · ไฟล์ `/admin` ตรงกับ tag · WebSocket ต่อได้และปฏิเสธคนไม่มี token · ปลอม `X-Forwarded-For` แล้วไม่ได้โควตาใหม่ · **ยังไม่ยืนยัน**: คนละเครือข่ายได้โควตาแยกกันไหม (`TRUST_PROXY`) · มือถือจริง · login Google/Apple จริง · `v0.2.0` ไม่เคย deploy (ข้ามจาก `v0.1.0`) | สร้างและ push แล้ว |
 
 **ตารางความเข้ากันได้ server ↔ แอป**: ยังไม่มี (ยังไม่มีแอปที่ปล่อยจริง)
 

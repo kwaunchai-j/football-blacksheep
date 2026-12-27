@@ -10,17 +10,17 @@
       "env": {
         "APP_ENV": "development",
         "API_BASE_URL": "http://REPLACE-ME-LAN-IP-OR-TUNNEL:3000",
-        "GOOGLE_WEB_CLIENT_ID": "REPLACE-ME-google-web-client-id",
-        "GOOGLE_IOS_CLIENT_ID": "REPLACE-ME-google-ios-client-id"
+        "GOOGLE_WEB_CLIENT_ID": "426373111601-l2mofldhdcroln22n7sp0rhfdt25s9ss.apps.googleusercontent.com",
+        "GOOGLE_IOS_CLIENT_ID": "426373111601-29b6698srb6lfob8dmut1n8chf0nh0qt.apps.googleusercontent.com"
       }
     },
     "preview": {
       "distribution": "internal",
       "env": {
         "APP_ENV": "preview",
-        "API_BASE_URL": "https://REPLACE-ME-preview-host.invalid",
-        "GOOGLE_WEB_CLIENT_ID": "REPLACE-ME-google-web-client-id",
-        "GOOGLE_IOS_CLIENT_ID": "REPLACE-ME-google-ios-client-id"
+        "API_BASE_URL": "https://futdiva-server.onrender.com",
+        "GOOGLE_WEB_CLIENT_ID": "426373111601-l2mofldhdcroln22n7sp0rhfdt25s9ss.apps.googleusercontent.com",
+        "GOOGLE_IOS_CLIENT_ID": "426373111601-29b6698srb6lfob8dmut1n8chf0nh0qt.apps.googleusercontent.com"
       }
     },
     "production": {
@@ -28,8 +28,8 @@
       "env": {
         "APP_ENV": "production",
         "API_BASE_URL": "https://REPLACE-ME-production-host-not-chosen.invalid",
-        "GOOGLE_WEB_CLIENT_ID": "REPLACE-ME-google-web-client-id",
-        "GOOGLE_IOS_CLIENT_ID": "REPLACE-ME-google-ios-client-id"
+        "GOOGLE_WEB_CLIENT_ID": "426373111601-l2mofldhdcroln22n7sp0rhfdt25s9ss.apps.googleusercontent.com",
+        "GOOGLE_IOS_CLIENT_ID": "426373111601-29b6698srb6lfob8dmut1n8chf0nh0qt.apps.googleusercontent.com"
       }
     }
   },
