@@ -253,6 +253,7 @@ async function main() {
       const came = await comeBack(d, d.sheep);
       await sleep(900); // เกิน grace — ตัวจับเวลาต้องถูกยกเลิกแล้ว
       check('กลับมาทัน: เล่นต่อ', came.event === 'rejoined' && d.room.status === 'clue' && d.seen(dw, 'roundAborted').length === 0, JSON.stringify([came.event, d.room.status]));
+      check('กลับเข้าห้องช่วงใบ้: ได้ลำดับตาเท่ากับตอนเริ่มรอบ', d.seen(dw, 'gameStarted')[0].payload.turnOrder.length === 4 && JSON.stringify(came.payload?.turnOrder) === JSON.stringify(d.seen(dw, 'gameStarted')[0].payload.turnOrder), JSON.stringify(came.payload?.turnOrder));
       const aborted = race(d.players[dw].sock, ['roundAborted'], 4000);
       d.players[d.sheep].sock.disconnect();
       const a = await aborted;
@@ -324,6 +325,7 @@ async function main() {
       g.players[y].sock.disconnect();
       const back = await comeBack(g, y);
       check('rejoin ช่วงโหวต: voteTimeoutMs เต็ม · remainingMs ที่เหลือจริง', back.payload?.status === 'voting' && back.payload.voteTimeoutMs === VOTE_MS && isWhole(back.payload.remainingMs, VOTE_MS - 300), JSON.stringify([back.payload?.voteTimeoutMs, back.payload?.remainingMs]));
+      check('rejoin ช่วงโหวต: มีลำดับตาไว้ใช้ถ้ากลับไปใบ้ต่อ', JSON.stringify(back.payload?.turnOrder) === JSON.stringify(g.seen(x, 'gameStarted')[0].payload.turnOrder), JSON.stringify(back.payload?.turnOrder));
       // โหวตสองคนเลือกแกะดำ อีกสองคนไม่โหวต → ครบเวลา: ข้าม 2 = เสมอกับแกะดำ 2 → ยังชี้ขาดไม่ได้
       await vote(g, x, g.sheep);
       await vote(g, g.others[2], g.sheep);

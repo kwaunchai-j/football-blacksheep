@@ -447,14 +447,25 @@ describe('game store — report (T-2104 · MD-11 · R-13)', () => {
 describe('game store — extra state the in-game screens use (T-2101 batch 3)', () => {
   const base = { code: 'AB12C', mode: 'blacksheep', isHost: false, players: [PLAYERS.a], difficulty: 'standard', clueRoundsRequired: 3 };
 
-  it('keeps the turn order from gameStarted (null after a rejoin — the server does not send it)', async () => {
+  it('keeps the turn order from gameStarted and takes the one the server sends after a rejoin (null from an older server)', async () => {
     const { fake, store } = await boot();
     fake.fire('gameStarted', { category: 'c', yourWord: 'w', turnOrder: ['a', 'b'], currentTurnNickname: 'a', currentTurnId: 'P2', isYourTurn: false, clueRoundNumber: 1, clueRoundsRequired: 3, turnTimeoutMs: 30000 });
     expect(store.get().clue?.turnOrder).toEqual(['a', 'b']);
     fake.fire('clueSubmitted', { clues: [], currentTurnNickname: 'b', currentTurnId: 'P3', clueRoundNumber: 1, clueRoundsRequired: 3 });
     expect(store.get().clue?.turnOrder).toEqual(['a', 'b']);
-    fake.fire('rejoined', { ...base, status: 'clue', category: 'c', yourWord: 'w', clues: [], currentTurnNickname: 'a', currentTurnId: 'P2', clueRoundNumber: 1, clueRoundsRequired: 3, isYourTurn: false, turnTimeoutMs: 30000 });
+    const clue = { ...base, status: 'clue', category: 'c', yourWord: 'w', clues: [], currentTurnNickname: 'a', currentTurnId: 'P2', clueRoundNumber: 1, clueRoundsRequired: 3, isYourTurn: false, turnTimeoutMs: 30000 };
+    fake.fire('rejoined', { ...clue, turnOrder: ['b', 'a'] });
+    expect(store.get().clue?.turnOrder).toEqual(['b', 'a']);
+    fake.fire('rejoined', clue);
     expect(store.get().clue?.turnOrder).toBeNull();
+  });
+
+  it('a rejoin during the vote still has the turn order when the vote goes back to clues', async () => {
+    const { fake, store } = await boot();
+    fake.fire('rejoined', { ...base, status: 'voting', category: 'c', yourWord: 'w', turnOrder: ['b', 'a'], clues: [], turnTimeoutMs: 30000, votesIn: 0, totalPlayers: 2, hasVoted: false, voteTimeoutMs: 60000 });
+    fake.fire('votingInconclusive', { clues: [], currentTurnNickname: 'b', currentTurnId: 'P2', clueRoundNumber: 4, clueRoundsRequired: 5 });
+    expect(store.get().screen).toBe('clue');
+    expect(store.get().clue?.turnOrder).toEqual(['b', 'a']);
   });
 
   it('a rejoin into a reveal keeps the ready timeout (the countdown ring needs the total)', async () => {

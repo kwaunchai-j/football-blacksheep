@@ -265,12 +265,15 @@ export function inconclusiveNotice(data: Payload): string {
 }
 
 // ส่วนของจอใบ้ที่ไม่เปลี่ยนตามตา — เก็บระหว่างโหวต · ข้อมูลของตาถัดไปมากับ votingInconclusive
+// ไม่ส่งมา (server รุ่นเก่า) = null แล้วจอใบ้ไม่แสดงแถบลำดับตา
+const turnOrderOf = (d: Payload): string[] | null => (Array.isArray(d.turnOrder) ? d.turnOrder : null);
+
 function clueBeforeVote(d: Payload): ClueState | null {
   if (typeof d.category !== 'string' || typeof d.yourWord !== 'string') return null;
   return {
     category: d.category,
     yourWord: d.yourWord,
-    turnOrder: null,
+    turnOrder: turnOrderOf(d),
     clues: d.clues,
     currentTurnNickname: '',
     currentTurnId: '',
@@ -318,7 +321,7 @@ function rejoined(state: GameState, data: Payload, at: number): GameState {
         clue: {
           category: data.category,
           yourWord: data.yourWord,
-          turnOrder: null,
+          turnOrder: turnOrderOf(data),
           ...clueTurn(data, at, data.turnTimeoutMs, state.pid),
           deadline: at + remaining(data, data.turnTimeoutMs),
           isYourTurn: data.isYourTurn,
@@ -503,7 +506,7 @@ export function reduce(state: GameState, action: Action): GameState {
         clue: {
           category: d.category,
           yourWord: d.yourWord,
-          turnOrder: Array.isArray(d.turnOrder) ? d.turnOrder : null,
+          turnOrder: turnOrderOf(d),
           ...clueTurn({ ...d, clues: [] }, action.at, d.turnTimeoutMs, state.pid),
           isYourTurn: d.isYourTurn,
         } as ClueState,

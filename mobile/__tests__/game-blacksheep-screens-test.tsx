@@ -103,11 +103,14 @@ describe('<ClueScreen> (T-2101 · B-801…B-804)', () => {
     expect(h.fake.count('skipTurn')).toBe(1);
   });
 
-  it('a rejoin into the clue phase shows the screen without a turn order (server does not send one)', async () => {
+  it('a rejoin into the clue phase shows the turn order the server sends (an older server sends none)', async () => {
     const h = await mount(clueUi, []);
-    await fire(h, 'rejoined', { ...roomPayload(ROOM), status: 'clue', category: 'นักเตะ', yourWord: 'เมสซี่', ...clueTurnPayload(), isYourTurn: false, turnTimeoutMs: 30000 });
+    const clue = { ...roomPayload(ROOM), status: 'clue', category: 'นักเตะ', yourWord: 'เมสซี่', ...clueTurnPayload(), isYourTurn: false, turnTimeoutMs: 30000 };
+    await fire(h, 'rejoined', clue);
     expect(screen.getByTestId('your-word')).toBeTruthy();
     expect(screen.queryByTestId('turn-order')).toBeNull();
+    await fire(h, 'rejoined', { ...clue, turnOrder: ['มานี', 'สมชาย'] });
+    expect(screen.getByTestId('turn-order')).toHaveTextContent(/1\. มานี.*2\. สมชาย/);
   });
 
   it('has a leave arrow with a confirm (B-816): cancel stays, confirm sends leaveRoom', async () => {

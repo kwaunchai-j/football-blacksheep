@@ -38,11 +38,13 @@ function wordFields(room, pid) {
   };
 }
 
+const turnOrderNames = (room) => room.turnOrder.map((id) => room.nicknameOf(id));
+
 function gameStartedPayload(room, pid) {
   const turnId = blacksheepMode.currentTurnId(room);
   return {
     ...wordFields(room, pid),
-    turnOrder: room.turnOrder.map((id) => room.nicknameOf(id)),
+    turnOrder: turnOrderNames(room),
     currentTurnNickname: room.nicknameOf(turnId),
     currentTurnId: turnId,
     isYourTurn: turnId === pid,
@@ -148,6 +150,7 @@ function rejoinState(room, pid) {
       return {
         ...base,
         ...wordFields(room, pid),
+        turnOrder: turnOrderNames(room),
         ...clueTurnPayload(room),
         isYourTurn: blacksheepMode.currentTurnId(room) === pid,
         turnTimeoutMs: CLUE_TURN_TIMEOUT_MS,
@@ -158,6 +161,7 @@ function rejoinState(room, pid) {
         ...base,
         // โหวตไม่ชี้ขาดจะกลับไปให้คำใบ้ต่อโดย votingInconclusive ไม่ส่งของพวกนี้อีก — คนที่เพิ่งกลับเข้าห้องต้องได้ครบตั้งแต่ตอนนี้ (review.md #140)
         ...wordFields(room, pid),
+        turnOrder: turnOrderNames(room),
         turnTimeoutMs: CLUE_TURN_TIMEOUT_MS,
         clueRoundsRequired: room.clueRoundsRequired,
         clues: room.clues,
