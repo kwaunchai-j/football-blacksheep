@@ -659,6 +659,7 @@ Get-Item $out | Select-Object Name, Length
 | `v0.1.0` (ข้อเสนอ) | `1fd96ae` (`1fd96aef51ce69eedfbbbb2369e185f5357870a5`) | 2026-12-22 | Render free · Singapore · `futdiva-server` + `futdiva-db` | 0001–0005 ทั้งหมด (ฐานว่าง — ไม่ต้องสำรอง) | ไม่มี (ฐานใหม่) | ผู้ใช้รายงาน: เปิด `/admin` ได้ · seed คลังคำแล้ว · **`devops` ไม่ได้ตรวจเอง** · ค้างตรวจ: ตั้ง `SEED_ON_BOOT` กลับเป็น `false` แล้วหรือยัง (§13.6) | **ยังไม่ได้สร้าง** — รอผู้ใช้รันคำสั่งใน §14.1 |
 | `v0.2.1` | `6e60d5e` (`6e60d5e3e9a44f55057ab638141909f2d987b7e6`) | 2026-12-27 | Render free · Singapore · `futdiva-server` | ไม่มี | ไม่ต้องใช้ (ไม่มี migration) | **สำเร็จ** — ผู้ใช้สั่งใน chat ให้ session ประสานงานตั้ง `SEED_ON_BOOT=false` และกด Deploy latest commit · ตรวจเอง: `/api/health` ตอบ `commit: 6e60d5e` · Logs ไม่มี error และ "ไม่มีไฟล์ค้าง" · ไฟล์ `/admin` ตรงกับ tag · WebSocket ต่อได้และปฏิเสธคนไม่มี token · ปลอม `X-Forwarded-For` แล้วไม่ได้โควตาใหม่ · **ยังไม่ยืนยัน**: คนละเครือข่ายได้โควตาแยกกันไหม (`TRUST_PROXY`) · มือถือจริง · login Google/Apple จริง · `v0.2.0` ไม่เคย deploy (ข้ามจาก `v0.1.0`) | สร้างและ push แล้ว |
 | `v0.2.1` (เปลี่ยนค่าตั้ง) | `5bf9b53` | 2026-12-27 | Render free · Singapore · `futdiva-server` | ไม่มี | ไม่ต้องใช้ (ไม่มี migration) | **สำเร็จ** — ผู้ใช้อนุมัติใน chat · โค้ด server เท่ากับ `6e60d5e` (ต่างเฉพาะ `deploy.md` กับ `mobile/eas.json`) · เปลี่ยน `TRUST_PROXY` จาก `1` เป็น `2` · ค่า 1: คำขอจากเน็ตมือถือของผู้ใช้ลดโควตาของเครื่องนี้ · ค่า 2: รีเฟรชจากเน็ตมือถือแล้วโควตาของเครื่องนี้ไม่ลด และปลอม header ที่อยู่ 6 แบบไม่ได้โควตาใหม่ · **502 ตอนตื่น**: เห็นหนึ่งครั้ง ตอบก่อนโปรเซสแอปเริ่ม และ log แอปไม่มี error (น่าจะมาจากการปลุกของแผนฟรี) | ไม่มี tag ใหม่ |
+| `v0.3.0` (รุ่นเว็บ + F-18) | `854c1cd` (`854c1cd0897ad59bb1e0a08935dacaf3e31a13fe`) | 2026-12-28 | Render free · Singapore · `futdiva-server` | `0006_store_compliance` (ถอยกลับไม่ได้) — ผู้ใช้พิมพ์ YES เองในสคริปต์ | `backups\futdiva_before_v0.3.0-20261228-180727.dump` + `.sql` (กู้ลงฐานชั่วคราวแล้ว เนื้อหาตรงกันทุกตาราง) · สำรองของ runner `backups\0006_store_compliance-2026-12-28T11-12-35-650Z.sql` | **สำเร็จ** — ผู้ใช้สั่ง "เริ่มเลย" ใน chat · Suspend → สำรอง → migrate → ปิด IP → ตั้ง `WEB_APP_DIR` กับ `PRIVACY_DEVELOPER_NAME` → Resume → Deploy a specific commit · ก่อน migrate ฐานมี 4 บัญชี และ `game_rounds` 0 แถว จึงไม่มีชื่อถูกล้าง · ตรวจเอง: `/api/health` ตอบ `854c1cd` · `/` `/lobby` `/admin` 200 และไฟล์เว็บตรงกับ commit · `/web-config.json` = `googleSignIn:false` · Logs ของรุ่นใหม่ไม่มี error · เล่นแกะดำบนเว็บจริงกับบอตจบรอบ โหลดหน้าใหม่กลางเกมกลับเข้าได้ · `/privacy` กับ `/account/delete` ตอบ 503 ตามคาด (ผู้ใช้เลือกขึ้นโดยยังไม่ใส่อีเมล) · **ยังไม่ยืนยัน**: มือถือจริง · Safari · ทายคำถามและบนหัวจบเกมบนเว็บจริง | **ยังไม่ได้สร้าง** — รอผู้ใช้รัน |
 
 **ตารางความเข้ากันได้ server ↔ แอป**: ยังไม่มี (ยังไม่มีแอปที่ปล่อยจริง)
 
@@ -674,10 +675,19 @@ Get-Item $out | Select-Object Name, Length
 - **`/api/health` ไม่บอกเวอร์ชัน** → ตรวจเวอร์ชันที่รันอยู่ได้จากหน้า Deploys ของ Render เท่านั้น (§14.2)
 - ข้อค้างเดิมจาก §13.9 ยังอยู่ครบ (`TRUST_PROXY` ปิดแล้ว 2026-12-27 · `npm audit` 9 รายการรวม `proxy-addr` critical · `Unverified Behaviour` ยังไม่ได้แจ้งก่อน deploy)
 
-## 15. ปล่อย v0.3.0 (F-18 ลบบัญชี/บล็อก/นโยบาย · รุ่นเว็บ · GR-6) — เตรียมแล้ว ยังไม่ได้ปล่อย
+## 15. ปล่อย v0.3.0 (F-18 ลบบัญชี/บล็อก/นโยบาย · รุ่นเว็บ · GR-6) — ปล่อยแล้ว 2026-12-28 (ผลอยู่ §14.7)
 
 > เขียนโดย `devops` · วันที่ 2026-12-27 ตามที่ผู้ใช้ระบุ (ผ่าน session ประสานงาน) · **เตรียมเอกสารอย่างเดียว: ไม่ได้ deploy · ไม่ได้ migrate ฐานจริง · ไม่ได้แตะ Render** · agent ไม่รัน git · ซ้อมคำสั่งกับ PostgreSQL 17.4 ชั่วคราวบนเครื่อง (พอร์ต 54331, SSL เปิด ใบรับรองเซ็นเอง) ไม่แตะฐาน dev (5432) · ทุกคำสั่งที่ผู้ใช้รันเป็น PowerShell
 > **โค้ด v0.3.0 (รวม `0006_store_compliance.sql`, `webApp.js`, `publicPages.js`) ยังไม่ได้ commit** ในเครื่องนี้ — ต้อง commit ก่อนถึงจะ deploy ได้ (Render ใช้เฉพาะที่ push)
+
+### 15.0ก สิ่งที่เจอตอนปล่อยจริง 2026-12-28 (แก้ข้อความด้านล่างที่ไม่ตรง)
+
+- **`pg_restore` ตรง ๆ จากไฟล์สำรองใช้ไม่ได้กับ PG ก่อน 17.12**: Render รัน PG 17.12 ซึ่งใส่ `ALTER COLUMN … SET (pg_attver=…)` ในไฟล์ (การแก้ CVE-2026-6460) เครื่องผู้ใช้เป็น 17.4 → `unrecognized parameter "pg_attver"` · ทางแก้: แปลงเป็น SQL ด้วย `pg_restore --file=…` ตัดเฉพาะบรรทัดนั้น แล้วกู้ด้วย `psql -f` ลง schema ที่ `DROP SCHEMA public CASCADE` แล้ว · กระทบ §14.5 ข้อ จ, §15.3 ข.5 และ §15.6 ข้อ 3
+- **ไฟล์ที่ใช้กู้คืนจริง** = `backups\futdiva_before_v0.3.0-20261228-180727.sql` (ตัดแล้ว ซ้อมกู้แล้วบน PG 17.4 · ยังไม่ได้ลองกู้ทับฐานบน Render) → ใน §15.6 ข้อ 3 ใช้ `psql --dbname=$env:RENDER_DB_URL -v ON_ERROR_STOP=1 -f <ไฟล์ .sql>` แทน `pg_restore`
+- §15.3 ข.3–ข.9 รวมเป็นสคริปต์ `backups\release-v0.3.0.ps1` (ไม่อยู่ใน git) · รับ URL แบบไม่แสดงบนจอ · หยุดเองเมื่อผลไม่ตรง · ต้องพิมพ์ YES ก่อน migrate
+- `?sslmode=require` ต่อ Render จาก Node ได้เลย ไม่ต้องใช้ `uselibpqcompat`
+- **ลบ IP ใน Networking ต้องพิมพ์ `block all internet traffic to PostgreSQL` ยืนยัน** กด Save เฉย ๆ ยังไม่บันทึก → โหลดหน้าใหม่แล้วต้องเห็น "All internet traffic is blocked"
+- ตอน Suspend ไม่มีปุ่ม Manual Deploy ต้อง Resume ก่อน · รุ่นเก่าถูกด่าน migration ปฏิเสธจริง (ฐานมี 0006) แล้วค่อย deploy commit ใหม่ · Render บันทึก env ขณะ Suspend ได้โดยไม่ deploy
 
 ### 15.0 อ่านข้อนี้ข้อเดียวก็พอ
 
