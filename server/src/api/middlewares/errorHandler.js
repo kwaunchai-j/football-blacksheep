@@ -22,7 +22,8 @@ function errorHandler(err, req, res, next) {
   }
 
   // code ออกไปเฉพาะ error ที่ประกาศ exposeCode (ForbiddenError ที่ใส่ code — GA-12) · error อื่นที่มี .code ภายใน (เช่น INSUFFICIENT_COINS) ไม่เปลี่ยนรูป body เดิม
-  const code = err.isAppError && err.exposeCode ? { code: err.code } : {};
+  // details = ข้อมูลประกอบ code ที่ตั้งใจให้ client เห็น (DL-3: deletionDueAt · cancelToken) — ไม่ถูกเขียนลง log
+  const code = err.isAppError && err.exposeCode ? { code: err.code, ...err.details } : {};
   res.status(statusCode).json({ error: err.isAppError ? err.message : clientError ? 'คำขอไม่ถูกต้อง' : 'เกิดข้อผิดพลาดภายในระบบ', ...code });
 }
 

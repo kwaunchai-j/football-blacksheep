@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, StyleSheet, Text, View } from 'react-native';
 
 import { loginErrorMessage, type LoginActions } from '../auth/loginActions';
 import type { AppleAdapter } from '../auth/nativeProviders';
@@ -8,6 +8,7 @@ import { RETRY_LABEL, SLOW_AFTER_MS, SLOW_DETAIL, SLOW_TITLE } from '../componen
 import Button from '../components/Button';
 import GoogleButton from '../components/GoogleButton';
 import Logo from '../components/LogoC';
+import PolicyLink from '../components/PolicyLink';
 import Screen from '../components/Screen';
 import { type Theme } from '../theme';
 import { useThemedStyles } from '../useTheme';
@@ -17,6 +18,11 @@ import { useThemedStyles } from '../useTheme';
 // ไม่แสดงเหรียญ/โบนัสสมัคร (POC ไม่มีเหรียญ — Q-22) และไม่บอกว่าข้อมูล guest จะย้ายตามเมื่อสมัคร (PQ-22 ยังไม่ตัดสิน)
 // server ตอบช้า (review.md #128): เกิน SLOW_AFTER_MS = บอกแบบเดียวกับจอเปิดแอป + "ลองใหม่" (ยกเลิกคำขอเก่าแล้วยิงใหม่ · คำขอเดิมยังรอต่อจนกว่าจะกด)
 type Method = 'guest' | 'google' | 'apple';
+
+const GUEST_HINT =
+  Platform.OS === 'web'
+    ? 'บัญชี guest ผูกกับเบราว์เซอร์นี้ · ล้างข้อมูลเว็บแล้วจะได้ guest ใหม่ · ตั้งชื่อเองและเลือกรูปโปรไฟล์ไม่ได้'
+    : 'บัญชี guest ผูกกับเครื่องนี้ · ลบแอปแล้วจะได้ guest ใหม่ · ตั้งชื่อเองและเลือกรูปโปรไฟล์ไม่ได้';
 
 // ชื่อโหมดบนจอ Login (UX-25) — ข้อความคงที่ตามฉบับอนุมัติ
 const LOGIN_MODES = ['แกะดำ', 'ทายคำถาม', 'ทายนักเตะบนหัว'] as const;
@@ -30,9 +36,11 @@ export type LoginScreenProps = {
   /** เหตุที่ถูกพากลับมาหน้านี้ (เช่น บัญชีถูกปิด — review.md #137) · หายเมื่อกดเข้าระบบ */
   notice?: string | null;
   onDismissNotice?: () => void;
+  /** ฐาน URL ของ server — ใช้เปิดหน้านโยบาย (F-18 ST-9) */
+  apiBaseUrl: string;
 };
 
-export default function LoginScreen({ actions, googleConfigured, apple, notice = null, onDismissNotice }: LoginScreenProps) {
+export default function LoginScreen({ actions, googleConfigured, apple, notice = null, onDismissNotice, apiBaseUrl }: LoginScreenProps) {
   const styles = useThemedStyles(makeStyles);
   const [busy, setBusy] = useState<Method | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -151,7 +159,7 @@ export default function LoginScreen({ actions, googleConfigured, apple, notice =
           disabled={busy !== null && busy !== 'guest'}
           onPress={() => run('guest')}
         />
-        <Text style={[styles.hint, styles.hintAfter]}>บัญชี guest ผูกกับเครื่องนี้ · ลบแอปแล้วจะได้ guest ใหม่ · ตั้งชื่อเองและเลือกรูปโปรไฟล์ไม่ได้</Text>
+        <Text style={[styles.hint, styles.hintAfter]}>{GUEST_HINT}</Text>
 
         <GoogleButton
           testID="login-google"
@@ -160,7 +168,8 @@ export default function LoginScreen({ actions, googleConfigured, apple, notice =
           disabled={!googleConfigured || (busy !== null && busy !== 'google')}
           onPress={() => run('google')}
         />
-        {googleConfigured ? null : (
+        {/* เว็บ: ปุ่มที่ใช้ไม่ได้ถูกซ่อนทั้งปุ่ม (GoogleButton.web) จึงไม่ต้องอธิบาย */}
+        {googleConfigured || Platform.OS === 'web' ? null : (
           <Text testID="login-google-unconfigured" style={styles.hint}>
             ยังไม่ได้ตั้งค่า Google Sign-In ในแอปรุ่นนี้
           </Text>
@@ -174,6 +183,7 @@ export default function LoginScreen({ actions, googleConfigured, apple, notice =
             </Text>
           </View>
         ) : null}
+        <PolicyLink apiBaseUrl={apiBaseUrl} />
       </View>
     </Screen>
   );

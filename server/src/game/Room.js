@@ -1,4 +1,4 @@
-const { ROOM_STATUS } = require('./constants');
+const { ROOM_STATUS, MAX_PLAYERS } = require('./constants');
 
 // หมายเหตุ: ทุก id ในคลาสนี้คือ "pid" (persistent player id ที่ client สุ่มเก็บไว้ใน localStorage)
 // ไม่ใช่ socket.id ของ connection ปัจจุบัน เพื่อให้ผู้เล่นกลับเข้าห้องเดิมได้หลังเน็ตหลุด/รีเฟรช
@@ -7,11 +7,12 @@ const { ROOM_STATUS } = require('./constants');
 // Room เก็บ "สถานะ" ของห้องอย่างเดียว ไม่มีกติกาเกมอยู่ในนี้
 // กติกาของแต่ละโหมดอยู่ใน game/modes/* ส่วนวงจรชีวิตห้องอยู่ใน game/RoomManager.js
 class Room {
-  constructor({ code, hostId, hostNickname, hostSocketId, hostRejoinToken, hostUserId, hostAvatar, mode, initialClueRounds, difficulty = 'standard' }) {
+  constructor({ code, hostId, hostNickname, hostSocketId, hostRejoinToken, hostUserId, hostAvatar, mode, initialClueRounds, difficulty = 'standard', maxPlayers = MAX_PLAYERS }) {
     this.code = code;
     this.mode = mode; // 'blacksheep' | 'quiz' | 'whoami' — คงที่ตลอดอายุห้อง เลือกตอนสร้างห้อง
     // 'standard' (ฟรี · เนื้อหาทุกชั้น) | 'hard' (เนื้อหาชั้นยาก · หัวห้องจ่ายตอนเกมเริ่ม — game/hardMode.js) คงที่ตลอดอายุห้อง
     this.difficulty = difficulty;
+    this.maxPlayers = maxPlayers; // เพดานคนของห้อง (ห้องจากเว็บสูงกว่า) — ตัดสินตอนสร้าง ไม่เปลี่ยนตามหัวห้องคนใหม่
     this.matchmade = false; // true = ห้องที่คิวสร้างให้ (design.md MM-7) — เกมเริ่มเองโดยไม่มีใครตั้งค่า
     this.hostId = hostId; // ย้ายไปคนอื่นได้ตอนหัวห้องออก (ดู RoomManager.removePlayer)
     this.createdAt = Date.now();
@@ -51,6 +52,10 @@ class Room {
     this.status = ROOM_STATUS.LOBBY;
     this.readyPlayers = new Set(); // pid ที่กดพร้อมเล่นรอบถัดไปแล้ว
 
+    // pid -> { nickname, userId } ของคนที่ออกจากห้องระหว่างเกม — ชื่อเขายังอยู่ในคำใบ้/ผล/ตารางคะแนนของเกมนั้น
+    // ใช้ซ่อนชื่อคนที่ผู้ชมบล็อกไว้ (design.md BL-4) · ไม่อยู่ใน payload ใด · ล้างเมื่อกลับห้องรอหรือเริ่มรอบใหม่
+    this.departed = new Map();
+
     // ----- โหมดแกะดำ -----
     this.entityPair = null;
     this.entityPairId = null;
@@ -61,6 +66,7 @@ class Room {
     this.clueRoundsRequired = this.initialClueRounds; // ขยับขึ้นชั่วคราวถ้าโหวตไม่ชี้ขาด แล้ว reset กลับทุกรอบใหม่
     this.clues = [];
     this.votes = new Map(); // pid -> targetId | 'skip'
+    this.inconclusiveCount = 0; // จำนวนครั้งที่โหวตไม่ได้ข้อสรุปในรอบนี้ (GR-6)
     this.lastResult = null; // ผลรอบล่าสุด เก็บไว้ส่งให้คนที่ reconnect ตอนอยู่เฟส reveal
 
     // ----- โหมดทายคำถาม -----

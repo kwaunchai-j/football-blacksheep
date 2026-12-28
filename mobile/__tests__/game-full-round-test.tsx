@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
 
-import { createMemoryStore, MEMBER_TOKEN_KEY } from '../src/auth/storage';
+import { AGE_ANSWER_KEY, createMemoryStore, MEMBER_TOKEN_KEY } from '../src/auth/storage';
 import { createServices, type Services } from '../src/services';
 import {
   PLAYERS,
@@ -54,7 +54,11 @@ function boot() {
   const real: Services = createServices({
     apiBaseUrl: 'https://api.test',
     secure,
-    local: createMemoryStore(),
+    local: (() => {
+      const local = createMemoryStore();
+      void local.setItem(AGE_ANSWER_KEY, 'adult'); // ด่านอายุ (F-18) มีเทสต์ของตัวเองใน account-screens-test
+      return local;
+    })(),
     fetchImpl: server.fetchImpl as unknown as typeof fetch,
     io: jest.fn(() => ({ on: jest.fn(), off: jest.fn(), emit: jest.fn(), connect: jest.fn(), disconnect: jest.fn(), connected: false, active: false })) as never,
   });

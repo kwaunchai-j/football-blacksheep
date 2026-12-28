@@ -203,6 +203,20 @@ function newKey(kid) {
   const devNone = runValidate(false, []);
   check('dev + ไม่ตั้ง → แค่เตือน ไม่ exit', devNone.exited === null && /GOOGLE_CLIENT_IDS/.test(devNone.logs), JSON.stringify(devNone));
 
+  // #155(ค): ปุ่ม Google บนหน้าขอลบบัญชีใช้ GOOGLE_WEB_CLIENT_ID — ไม่อยู่ในรายการที่ server ยอมรับต้องเตือนตอนบูต
+  const savedWeb = env.deletionWeb.googleWebClientId;
+  const webWarned = (production, webId) => {
+    env.deletionWeb.googleWebClientId = webId;
+    const r = runValidate(production, [CLIENT_IOS]);
+    return { exited: r.exited, warned: r.logs.includes('GOOGLE_WEB_CLIENT_ID') };
+  };
+  for (const production of [true, false]) {
+    const results = [webWarned(production, 'web-other.example'), webWarned(production, CLIENT_IOS), webWarned(production, '')];
+    check(`#155. ${production ? 'production' : 'dev'}: GOOGLE_WEB_CLIENT_ID นอกรายการ → เตือน (ไม่ exit) · อยู่ในรายการ/ว่าง → ไม่เตือน`,
+      results[0].warned && !results[1].warned && !results[2].warned && results.every((r) => r.exited === null), JSON.stringify(results));
+  }
+  env.deletionWeb.googleWebClientId = savedWeb;
+
   // T-1309 · TP-1308 ข้อ 13 (UQ-21): APPLE_BUNDLE_ID ใน FATAL_IN_PRODUCTION — ว่าง/ค่าตัวอย่างของ .env.example = ไม่บูต
   const prodNoBundle = runValidate(true, [CLIENT_IOS], '');
   check('production + APPLE_BUNDLE_ID ว่าง → ไม่บูต (exit 1) และบอกชื่อค่า', prodNoBundle.exited === 1 && /APPLE_BUNDLE_ID/.test(prodNoBundle.logs), JSON.stringify(prodNoBundle));

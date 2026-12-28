@@ -1,0 +1,9 @@
+:root { color-scheme: light dark; }
+body { margin: 0; font-family: system-ui, "Sarabun", "Leelawadee UI", sans-serif; line-height: 1.7; }
+main { max-width: 40rem; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+h1 { font-size: 1.5rem; line-height: 1.4; }
+h2 { font-size: 1.15rem; margin-top: 1.75rem; }
+.draft { border: 2px dashed currentColor; border-radius: 0.5rem; padding: 0.5rem 0.75rem; font-weight: 700; }
+button { font: inherit; padding: 0.6rem 1rem; border-radius: 0.5rem; cursor: pointer; }
+button:disabled { cursor: default; }
+#status { font-weight: 700; }

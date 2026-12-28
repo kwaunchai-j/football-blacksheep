@@ -1,16 +1,17 @@
 import { useState, type ReactNode } from 'react';
-import { StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import Button from '../components/Button';
-import PlayerAvatar from '../components/PlayerAvatar';
 import Plate, { PlateFill, plateInk } from '../components/Plate';
-import ReportPlayerButton from '../components/ReportPlayerButton';
+import RoomAvatar, { NameBar } from '../components/RoomAvatar';
 import RoomFrame from '../components/RoomFrame';
 import RoomResync from '../components/RoomResync';
+import RowActions from '../components/RowActions';
 import SectionTitle from '../components/SectionTitle';
 import { useFrameCatalogMap } from '../frames/catalog';
 import { frameAssetFor } from '../game/avatars';
 import { useGameActions, useGameState } from '../game/gameContexts';
+import { useRoomNames } from '../game/useRoomNames';
 import type { Services } from '../services';
 import { SHAPE, type Theme } from '../theme';
 import { useTheme, useThemedStyles } from '../useTheme';
@@ -27,6 +28,7 @@ export default function ClueScreen({ services }: { services: Pick<Services, 'fra
   const { colors } = useTheme();
   const { clue, turnTimeoutMs, pid, players } = useGameState();
   const assetUrls = useFrameCatalogMap(services.frames);
+  const { who, toggle, isRevealed } = useRoomNames();
   if (!clue) return <RoomResync screen="clue" />;
 
   const avatarOf = (id: string) => players.find((p) => p.id === id)?.avatar ?? null;
@@ -43,13 +45,15 @@ export default function ClueScreen({ services }: { services: Pick<Services, 'fra
     group.entries.push({ clue: c.clue, skipped: Boolean(c.skipped) });
   }
 
+  const turn = who(null, clue.currentTurnNickname ?? '');
+
   return (
     <RoomFrame
       title={`ใบ้คำ · รอบ ${clue.roundNumber}/${clue.roundsRequired}`}
       titleTestID="clue-round"
       subtitle={`หมวด ${clue.category}`}
       timer={{ deadline: clue.deadline, totalMs: turnTimeoutMs, size: 48 }}
-      foot={clue.isYourTurn ? <ClueInput /> : <WaitLine testID="waiting-clue">รอ {clue.currentTurnNickname} พูดคำใบ้…</WaitLine>}
+      foot={clue.isYourTurn ? <ClueInput /> : <WaitLine testID="waiting-clue">รอ {turn.pending ? 'ผู้เล่นคนอื่น' : turn.name} พูดคำใบ้…</WaitLine>}
     >
       <View accessible accessibilityRole="progressbar" accessibilityLabel={`รอบใบ้ที่ ${clue.roundNumber} จาก ${clue.roundsRequired}`} style={styles.bars}>
         {Array.from({ length: total }, (_, i) => (
@@ -74,7 +78,7 @@ export default function ClueScreen({ services }: { services: Pick<Services, 'fra
               return (
                 <Plate key={`${name}-${i}`} tone={current ? 'on' : 'surface'} style={styles.chip}>
                   <Text accessibilityState={{ selected: current }} style={[styles.chipText, { color: plateInk(colors, current ? 'on' : 'surface') }]}>
-                    {i + 1}. {name}
+                    {i + 1}. {who(null, name).pending ? '…' : who(null, name).name}
                   </Text>
                 </Plate>
               );
@@ -93,20 +97,33 @@ export default function ClueScreen({ services }: { services: Pick<Services, 'fra
         {groups.map((g, i) => {
           const mine = g.id === pid;
           const reportable = !mine && g.entries.some((e) => !e.skipped);
+          const w = who(g.id, g.nickname);
           return (
             <View key={g.id} testID={`clue-${i}`} style={[styles.clueRow, mine && styles.clueRowMine]}>
-              <PlayerAvatar name={g.nickname} avatar={avatarOf(g.id)} size={36} frameAssetUrl={frameAssetFor(assetUrls, avatarOf(g.id))} />
+              <RoomAvatar who={w} avatar={avatarOf(g.id)} size={36} frameAssetUrl={frameAssetFor(assetUrls, avatarOf(g.id))} />
               <View style={styles.clueBody}>
-                <Text style={styles.clueName}>{g.nickname}</Text>
+                {w.pending ? <NameBar /> : <Text style={styles.clueName}>{w.blocked && !w.covered ? `${w.name} · คุณบล็อกไว้` : w.name}</Text>}
                 <View style={styles.clues}>
-                  {g.entries.map((e, k) => (
-                    <Text key={k} style={[styles.clueText, e.skipped && styles.clueSkipped]}>
-                      {e.skipped ? '(ข้ามตา)' : e.clue}
-                    </Text>
-                  ))}
+                  {g.entries.map((e, k) => {
+                    // คำใบ้ของคนที่บล็อกซ่อนทีละคำ แตะดูเฉพาะคำนั้น (ไม่ผูกกับการแตะดูชื่อ)
+                    const clueKey = `clue:${g.id}:${k}`;
+                    if (w.pending && !e.skipped) return <NameBar key={k} width={72} />;
+                    if (w.blocked && !e.skipped && !isRevealed(clueKey)) {
+                      return (
+                        <Pressable key={k} testID={clueKey} accessibilityRole="button" onPress={() => toggle(clueKey)} style={styles.hiddenClue}>
+                          <Text style={styles.hiddenClueText}>ซ่อนไว้ · แตะเพื่อดู</Text>
+                        </Pressable>
+                      );
+                    }
+                    return (
+                      <Text key={k} style={[styles.clueText, e.skipped && styles.clueSkipped]}>
+                        {e.skipped ? '(ข้ามตา)' : e.clue}
+                      </Text>
+                    );
+                  })}
                 </View>
               </View>
-              {reportable ? <ReportPlayerButton playerId={g.id} nickname={g.nickname} /> : null}
+              {!mine && !w.pending ? <RowActions playerId={g.id} who={w} onToggle={() => toggle(w.key)} reportable={reportable} /> : null}
             </View>
           );
         })}
@@ -186,6 +203,8 @@ const makeStyles = ({ colors: c, fonts: f }: Theme) =>
     clues: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 2 },
     clueText: { color: c.ink, fontFamily: f.bodySemiBold, fontSize: 14.5, lineHeight: 21 },
     clueSkipped: { color: c.muted, fontFamily: f.body },
+    hiddenClue: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 10, borderWidth: 1.5, borderStyle: 'dashed', borderColor: c.edge },
+    hiddenClueText: { color: c.muted, fontFamily: f.body, fontSize: 13, lineHeight: 19 },
     waiting: { color: c.muted, fontFamily: f.body, fontSize: 15, lineHeight: 22, textAlign: 'center', minHeight: 56, paddingTop: 12 },
     yourTurn: { color: c.primary, fontFamily: f.displayBold, fontSize: 16, lineHeight: 24 },
     inputRow: { flexDirection: 'row', gap: 6, alignItems: 'stretch' },

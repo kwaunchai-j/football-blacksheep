@@ -43,6 +43,14 @@ const authLimiter = createLimiter({
   message: 'พยายามเข้าสู่ระบบบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่',
 });
 
+// คำขอลบบัญชีจากหน้าเว็บ (design.md WD-3) — ต้องล็อกอินสำเร็จจึงสร้างคำขอได้ ด่านนี้กันยิงตัวตรวจ token ถล่ม
+// นับต่อ IP ในหน่วยความจำอย่างเดียว ไม่เขียน IP ลงฐานหรือ log (DL-12)
+const deletionWebLimiter = createLimiter({
+  windowMs: 15 * 60 * 1000,
+  limit: 20,
+  message: 'ส่งคำขอบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่',
+});
+
 // ออก nonce ของ Apple (POST /api/auth/apple/nonce · MA-8 ข้อ 2 · T-1312) — **ถังแยกจาก authLimiter** เพื่อไม่ให้การขอ nonce
 // กินโควตาของ /apple · /google · ค่าต่อ IP เท่าเดิม (60/15 นาที) แต่ตัวนับของถังนี้นับเฉพาะเส้น nonce
 const appleNonceLimiter = createLimiter({
@@ -106,4 +114,5 @@ module.exports = {
   paymentLimiter,
   adRewardLimiter,
   writeLimiter,
+  deletionWebLimiter,
 };

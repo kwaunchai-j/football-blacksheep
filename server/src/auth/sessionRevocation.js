@@ -84,4 +84,4 @@ async function setAccountActive(userId, active) {
   return withRevocation((tx) => tx.revoke(userId, { deactivate: true }));
 }
 
-module.exports = { userRoom, attachIo, withRevocation, revokeUserSessions, setAccountActive };
+module.exports = { userRoom, attachIo, disconnectUserSockets, withRevocation, revokeUserSessions, setAccountActive };

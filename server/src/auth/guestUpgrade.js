@@ -1,5 +1,6 @@
 const walletRepository = require('../db/repositories/walletRepository');
 const userRepository = require('../db/repositories/userRepository');
+const blockRepository = require('../db/repositories/blockRepository');
 const sessionRevocation = require('./sessionRevocation');
 const { env } = require('../config/env');
 const { features } = require('../config/features');
@@ -20,6 +21,7 @@ function isUsableGuest(locked, snapshot) {
     && locked.account_kind === 'guest'
     && locked.is_active === true
     && locked.merged_into_user_id === null
+    && !locked.deletion_due_at
     && locked.token_version === snapshot.token_version;
 }
 
@@ -76,7 +78,7 @@ async function mergeGuestIntoMember(guest, member) {
     const lockedMember = locked.get(String(member.id));
     if (!isUsableGuest(lockedGuest, guest)) return null;
     // GA-7: ปลายทางต้องเป็นสมาชิก (ไม่ใช่ guest) และยังใช้งานได้ — ไม่รวมเข้าบัญชีที่ถูกปิด (เหรียญจะติดอยู่ในบัญชีที่เข้าไม่ได้)
-    if (!lockedMember || lockedMember.account_kind !== 'member' || !lockedMember.is_active) return null;
+    if (!lockedMember || lockedMember.account_kind !== 'member' || !lockedMember.is_active || lockedMember.deletion_due_at) return null;
 
     const balance = lockedGuest.coin_balance;
     if (balance > 0) {
@@ -90,6 +92,7 @@ async function mergeGuestIntoMember(guest, member) {
     // กรอบ (GA-6 ฉบับ 2026-12-22): ย้ายแถว user_frames ด้วย SQL ตรงในทรานแซกชันนี้ — **ไม่ผ่าน** frameRepository.grantEventFrame / ด่าน features.betaFrame
     // (เป็นการย้าย ไม่ใช่การแจก: ใน full betaFrame ปิดเสมอ) · ไม่ย้ายการใส่ (users.equipped_frame_code ของสมาชิกคงเดิม)
     await userRepository.moveFramesToMember(client, guest.id, member.id);
+    await blockRepository.moveToMember(client, guest.id, member.id); // BL-6: บล็อกทั้งสองทิศตามตัวคนไป
     await userRepository.markGuestMerged(client, guest.id, member.id);
     await tx.revoke(guest.id, { deactivate: true }); // is_active=false + token_version+1 + ตัด socket หลัง COMMIT
     return userRepository.findById(member.id, client);

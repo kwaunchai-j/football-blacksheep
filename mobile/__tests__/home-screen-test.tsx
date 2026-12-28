@@ -1,5 +1,5 @@
 import { act, fireEvent, screen } from '@testing-library/react-native';
-import { StyleSheet, Text } from 'react-native';
+import { Platform, StyleSheet, Text } from 'react-native';
 
 import HomeScreen from '../src/screens/HomeScreen';
 import { renderGameScreen, setupGame } from '../test-utils/gameHarness';
@@ -269,5 +269,21 @@ describe('<HomeScreen> (T-2101 · T-2107)', () => {
   it('shows the build profile + API_BASE_URL (dev builds)', async () => {
     await open();
     expect(screen.getByTestId('api-base-url').props.children.join('')).toContain('http://192.168.1.50:3000');
+  });
+
+  // review.md #155 (ก): เว็บที่ export แล้วคนเล่นเห็น — ห้ามโชว์ profile/URL ของ server
+  it('an exported web build does not show them', async () => {
+    const env = globalThis as unknown as { __DEV__: boolean };
+    const os = jest.replaceProperty(Platform, 'OS', 'web');
+    env.__DEV__ = false;
+    try {
+      await open();
+      expect(screen.getByTestId('home-user')).toBeTruthy();
+      expect(screen.queryByTestId('build-profile')).toBeNull();
+      expect(screen.queryByTestId('api-base-url')).toBeNull();
+    } finally {
+      env.__DEV__ = true;
+      os.restore();
+    }
   });
 });

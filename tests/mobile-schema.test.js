@@ -102,7 +102,7 @@ async function main() {
 
   section('2. รันบนฐาน fresh: 0001_baseline → 0002_mobile_app · รอบสองไม่มีไฟล์ค้าง (TP-1301 ข้อ 1)');
   const r1 = await run(db);
-  check('รอบแรก exit 0 · รัน 0001 · 0002 · 0003 · 0004 · 0005', r1.exitCode === 0 && JSON.stringify(r1.ran) === JSON.stringify(['0001_baseline', '0002_mobile_app', '0003_event_frames', '0004_art_frames', '0005_retire_plain_coin_frames']), JSON.stringify([r1.exitCode, r1.ran, r1.problems]));
+  check('รอบแรก exit 0 · รัน 0001 · 0002 · 0003 · 0004 · 0005 · 0006', r1.exitCode === 0 && JSON.stringify(r1.ran) === JSON.stringify(['0001_baseline', '0002_mobile_app', '0003_event_frames', '0004_art_frames', '0005_retire_plain_coin_frames', '0006_store_compliance']), JSON.stringify([r1.exitCode, r1.ran, r1.problems]));
   const rows = (await q(db, 'SELECT id, checksum, method FROM schema_migrations ORDER BY id')).rows;
   const expectSum = crypto.createHash('sha256').update(sql.replace(new RegExp('^' + String.fromCharCode(0xfeff)), '').replace(/\r\n/g, '\n')).digest('hex');
   const row2 = rows.find((r) => r.id === '0002_mobile_app');
@@ -130,8 +130,9 @@ async function main() {
   await q(dbOld, "INSERT INTO users (google_id, email, display_name, public_name) VALUES ('g-old', 'old@example.test', 'เก่า', 'old_member')");
   const price0 = (await q(dbOld, "SELECT price_coins FROM item_catalog WHERE code='hard_mode_pass'")).rows[0].price_coins;
   check('ก่อน 0002: hard_mode_pass ราคา 2 (ค่าของ baseline)', price0 === 2, String(price0));
-  const rBoth = await run(dbOld); // dir เริ่มต้น = ของจริง → รันเฉพาะ 0002 ที่ค้าง
-  check('0002 รันบนฐานที่มีสมาชิกเดิมอยู่แล้วได้ (exit 0 · รันเฉพาะไฟล์ที่ค้าง: 0002 · 0003 · 0004 · 0005)', rBoth.exitCode === 0 && JSON.stringify(rBoth.ran) === JSON.stringify(['0002_mobile_app', '0003_event_frames', '0004_art_frames', '0005_retire_plain_coin_frames']), JSON.stringify([rBoth.exitCode, rBoth.ran, rBoth.problems]));
+  // dir เริ่มต้น = ของจริง → รันเฉพาะไฟล์ที่ค้าง · 0006 ถอยกลับไม่ได้ ฐานที่มีอยู่แล้วต้องสั่งด้วยธง
+  const rBoth = await run(dbOld, { allowIrreversible: ['0006_store_compliance'] });
+  check('0002 รันบนฐานที่มีสมาชิกเดิมอยู่แล้วได้ (exit 0 · รันเฉพาะไฟล์ที่ค้าง: 0002 · 0003 · 0004 · 0005 · 0006)', rBoth.exitCode === 0 && JSON.stringify(rBoth.ran) === JSON.stringify(['0002_mobile_app', '0003_event_frames', '0004_art_frames', '0005_retire_plain_coin_frames', '0006_store_compliance']), JSON.stringify([rBoth.exitCode, rBoth.ran, rBoth.problems]));
   const old = (await q(dbOld, "SELECT account_kind, google_id, guest_device_hash, apple_id FROM users WHERE public_name='old_member'")).rows[0];
   check("แถวเดิมทุกแถวได้ account_kind='member' และยังอยู่ครบ (ผ่าน users_identity_check)", old && old.account_kind === 'member' && old.google_id === 'g-old' && old.guest_device_hash === null && old.apple_id === null, JSON.stringify(old));
 
@@ -218,7 +219,8 @@ async function main() {
   const dbHu = await createDb();
   await run(dbHu, { dir: dir1 });
   await q(dbHu, "INSERT INTO item_catalog (code, name_th, price_coins, repeatable) VALUES ('headsup_cat_qa" + rid + "', 'หมวดทดสอบ', 50, false), ('headsupXcat_not', 'ไม่ใช่หมวด', 9, false)");
-  await run(dbHu);
+  const huRun = await run(dbHu, { allowIrreversible: ['0006_store_compliance'] });
+  check('ฐานเก่าที่มีหมวด headsup: รันไฟล์ที่ค้างครบ', huRun.exitCode === 0, JSON.stringify([huRun.exitCode, huRun.problems]));
   const hu = Object.fromEntries((await q(dbHu, "SELECT code, guest_allowed FROM item_catalog WHERE code LIKE 'headsup%'")).rows.map((r) => [r.code, r.guest_allowed]));
   check("headsup_cat_% ที่มีอยู่ → guest_allowed=true · ชื่ออื่นที่ขึ้นต้นคล้ายกัน (headsupXcat_) ไม่โดน (LIKE escape ถูก)", hu['headsup_cat_qa' + rid] === true && hu.headsupXcat_not === false, JSON.stringify(hu));
 }

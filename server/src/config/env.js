@@ -124,6 +124,10 @@ const env = {
   // จำนวนชั้นของ reverse proxy (nginx/cloudflare) ที่อยู่หน้าแอป
   // ต้องตั้งให้ถูก ไม่งั้น rate limit อ่าน IP ผิด (เห็นเป็น IP ของ proxy ทุกคน = แบนยกเข่ง)
   trustProxy: parseInteger(process.env.TRUST_PROXY, 0),
+  // แอปรุ่นเว็บ (web/webApp.js) — โฟลเดอร์ที่ export ไว้ (path เทียบจากรากของ repo เช่น mobile/dist) · ว่าง = ไม่เสิร์ฟหน้าเว็บ
+  webAppDir: process.env.WEB_APP_DIR ? path.resolve(ROOT_DIR, process.env.WEB_APP_DIR) : '',
+  // ปุ่ม Google บนเว็บ — ค่าตั้งต้นปิด · เปิดเมื่อเพิ่ม origin ของเว็บใน Google Cloud แล้ว (ผ่อน CSP ของหน้าเว็บเฉพาะตอนเปิด)
+  webGoogleSignIn: parseBoolean(process.env.WEB_GOOGLE_SIGNIN, false),
   gitCommit: parseGitCommit(process.env.RENDER_GIT_COMMIT), // ส่งออกทาง GET /api/health เท่านั้น
 
   // ----- ระบบสมาชิก -----
@@ -141,6 +145,29 @@ const env = {
     // · production ว่าง/สั้นกว่า 32 ไบต์/มี changeme/ซ้ำ JWT_SECRET = ไม่บูต · นอก production ไม่ตั้ง = nonce ใช้กุญแจสุ่มประจำ process
     nonceSecret: process.env.APPLE_NONCE_SECRET || '',
     nonceSecretBytes: decodeSecretBytes(process.env.APPLE_NONCE_SECRET),
+    // ยกเลิกสิทธิ์ Sign in with Apple ตอนลบบัญชี (design.md DL-4) — ไม่ตั้ง = การลบยังเดินต่อ แต่ revoke นับว่าไม่สำเร็จ · privateKey **ลับ** (ไฟล์ .p8 · ใส่ \n แทนขึ้นบรรทัดได้)
+    teamId: (process.env.APPLE_TEAM_ID || '').trim(),
+    keyId: (process.env.APPLE_KEY_ID || '').trim(),
+    privateKey: (process.env.APPLE_PRIVATE_KEY || '').replace(/\\n/g, '\n'),
+  },
+  // หน้าเว็บสาธารณะ (design.md PP-1) — ไม่มีค่าตั้งต้น: ไม่ตั้ง = /privacy และ /account/delete ตอบ 503
+  privacy: {
+    developerName: (process.env.PRIVACY_DEVELOPER_NAME || '').trim(),
+    contactEmail: (process.env.PRIVACY_CONTACT_EMAIL || '').trim(),
+  },
+  // ล็อกอินบนหน้าขอลบบัญชี (WD-2) — ไม่ใช่ความลับ · googleWebClientId ต้องอยู่ใน GOOGLE_CLIENT_IDS ด้วย
+  deletionWeb: {
+    googleWebClientId: (process.env.GOOGLE_WEB_CLIENT_ID || '').trim(),
+    appleServicesId: (process.env.APPLE_SERVICES_ID || '').trim(),
+    appleRedirectUri: (process.env.APPLE_WEB_REDIRECT_URI || '').trim()
+      || (process.env.PUBLIC_URL ? `${process.env.PUBLIC_URL.replace(/\/+$/, '')}/account/delete` : ''),
+  },
+
+  // ----- socket -----
+  socket: {
+    // การเชื่อมต่อ socket ที่เปิดพร้อมกันได้ต่อ IP (security.md #67) — คอนฟิกกันยิงถล่ม ไม่ใช่กติกาธุรกิจ
+    // ต้องเผื่อกลุ่มเพื่อน 30 คนบน Wi-Fi เดียว: ที่หลุดแล้วต่อใหม่ การเชื่อมต่อเก่าค้างได้ ~45 วินาที และบางคนเปิดสองเครื่อง/สองแท็บ
+    maxConnectionsPerIp: positiveIntegerOrDefault(process.env.SOCKET_MAX_CONNECTIONS_PER_IP, 150),
   },
 
   // ----- บัญชี guest -----
@@ -259,6 +286,11 @@ function validateEnv(logger) {
   logger.info(`NODE_ENV=${env.nodeEnv}${process.env.NODE_ENV === undefined ? ' (ไม่ได้ตั้ง — ใช้ค่าตั้งต้น)' : ''}`);
   logger.info(`RELEASE_MODE=${env.releaseMode}${process.env.RELEASE_MODE === undefined ? ' (ไม่ได้ตั้ง — ใช้ค่าตั้งต้น)' : ''}`);
   logger.info(`GAME_MODE_WHOAMI=${env.gameModeWhoami}${process.env.GAME_MODE_WHOAMI === undefined ? ' (ไม่ได้ตั้ง — ใช้ค่าตั้งต้น)' : ''}`);
+  // เตือนทุกโหมดรวม production (ไม่ถึงกับห้ามบูต): ปุ่ม Google บนหน้าขอลบจะขึ้น แต่ server จะปฏิเสธ token เพราะ aud ไม่อยู่ในรายการ
+  const webClientId = env.deletionWeb.googleWebClientId;
+  if (webClientId && !env.googleClientIds.includes(webClientId)) {
+    logger.warn('GOOGLE_WEB_CLIENT_ID ไม่อยู่ใน GOOGLE_CLIENT_IDS — ขอลบบัญชีด้วย Google บนหน้าเว็บจะไม่ผ่าน');
+  }
   if (env.isProduction) {
     const problems = FATAL_IN_PRODUCTION.filter((rule) => !rule.ok()).map((rule) => rule.message);
     if (problems.length > 0) {

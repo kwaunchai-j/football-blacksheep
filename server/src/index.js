@@ -1,10 +1,11 @@
-const http = require('http');
 const createApp = require('./app');
 const createRealtimeServer = require('./realtime');
 const { env, validateEnv } = require('./config/env');
 const { closePool } = require('./db/pool');
 const { getStatus, isProductionTarget } = require('./db/migrate');
 const logger = require('./shared/logger');
+const { createHttpServer } = require('./shared/httpLimits');
+const accountDeletion = require('./account/accountDeletion');
 
 // ด่านตอนบูต (design.md §4.2 MR-12 · plan.md T-2506): ฐานต้องตรงกับไฟล์ใน db/migrations/ — เทียบด้วยโมดูลเดียวกับ
 // runner (db/migrate.js getStatus) ห้ามเขียนตรรกะซ้ำที่นี่ · ไม่มีตาราง / มีไฟล์ค้าง / checksum ไม่ตรง:
@@ -40,8 +41,11 @@ async function bootstrap() {
   await checkMigrations();
 
   const app = createApp();
-  const server = http.createServer(app);
+  const server = createHttpServer(app); // ตั้งเวลารับคำขอ (security.md #79)
   const { io } = createRealtimeServer(server);
+
+  // บัญชีที่ครบกำหนดลบระหว่าง server หลับ (design.md DL-6 ข้อ 1) — หลังด่าน migration · ไม่บล็อก listen
+  accountDeletion.maybeSweep();
 
   server.listen(env.port, () => {
     logger.info(`เกมแกะดำฟุตบอล กำลังทำงานที่ http://localhost:${env.port}`);

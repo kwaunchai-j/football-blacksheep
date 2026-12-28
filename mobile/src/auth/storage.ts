@@ -15,6 +15,8 @@ export const ROOM_SESSION_KEY = 'futdiva.room';
 export const THEME_PREFERENCE_KEY = 'futdiva.theme';
 // device secret 256 บิตของ guest (GA-2) — AsyncStorage เท่านั้น ไม่ใช่ SecureStore (Keychain ของ iOS รอดหลังลบแอป ซึ่งผิดกติกา "ลบแอป = ได้ guest ใหม่")
 export const GUEST_DEVICE_SECRET_KEY = 'futdiva.guest_device_secret';
+// คำตอบของ "อายุ 13 ปีขึ้นไปหรือไม่" (F-18 ST-19 · PP-3) 'adult' | 'under' — อยู่ในเครื่อง/เบราว์เซอร์เท่านั้น ไม่ส่งไป server · ออกจากระบบไม่ล้าง
+export const AGE_ANSWER_KEY = 'futdiva.age_answer';
 // คำตอบล่าสุดของ GET /api/app/config (T-2707) — ไว้ใช้ตอนออฟไลน์เท่านั้น · ไม่ใช่ความลับ
 // RM-8: แคชแยกตาม API_BASE_URL — สลับ profile/server แล้วต้องไม่หยิบคำตอบของอีก server มาใช้ (หนึ่ง key ต่อหนึ่ง server)
 export const APP_CONFIG_CACHE_KEY = 'futdiva.app_config';

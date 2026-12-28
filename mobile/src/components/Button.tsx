@@ -10,7 +10,7 @@ export type ButtonProps = {
   label: string;
   onPress: () => void;
   variant?: 'primary' | 'secondary' | 'text';
-  /** danger = การกระทำที่ย้อนไม่ได้ (พื้นแดง) — ใช้กับปุ่มยืนยันของกล่องยืนยัน */
+  /** danger = การกระทำที่ย้อนไม่ได้ — primary พื้นแดง (ปุ่มยืนยันของกล่อง) · secondary กรอบและตัวหนังสือแดง (ปุ่มเปิดกล่อง เช่น ลบบัญชี) */
   tone?: 'default' | 'danger';
   shape?: 'slanted' | 'straight';
   /** ปุ่มรองในแถบล่าง/กล่องยืนยัน: สูง 48 ตัวอักษร 16 (ร่าง `.btnN.h48`) — ไม่ใส่ = ปุ่มหลักสูง 56 */
@@ -50,13 +50,13 @@ export default function Button({
   const plate: ViewStyle[] = [shape === 'slanted' ? styles.plateSlanted : styles.plateStraight];
   if (inactive) plate.push(styles.plateInactive);
   else if (variant === 'primary') plate.push({ backgroundColor: fill, borderColor: fill });
-  else if (variant === 'secondary') plate.push(accent ? { borderColor: accent } : styles.plateSecondary);
+  else if (variant === 'secondary') plate.push(accent ? { borderColor: accent } : tone === 'danger' ? { borderColor: colors.danger } : styles.plateSecondary);
 
   const labelStyle = [
     styles.label,
     (variant === 'secondary' || compact) && styles.labelSecondary,
     variant === 'text' && styles.labelText,
-    solid ? { color: colors.onPrimary } : variant === 'primary' || inactive ? { color: colors.muted } : variant === 'secondary' ? { color: colors.ink } : null,
+    solid ? { color: colors.onPrimary } : variant === 'primary' || inactive ? { color: colors.muted } : variant === 'secondary' ? { color: tone === 'danger' ? colors.danger : colors.ink } : null,
   ];
 
   return (

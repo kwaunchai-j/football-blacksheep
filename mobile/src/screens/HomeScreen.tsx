@@ -1,6 +1,6 @@
 import { Link, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import type { FeatureKey } from '../api/appConfig';
 import { useUserState } from '../auth/useUser';
@@ -9,11 +9,13 @@ import Logo from '../components/LogoC';
 import ModePicture, { type ModePictureKind } from '../components/ModePicture';
 import PlayerAvatar from '../components/PlayerAvatar';
 import Screen from '../components/Screen';
+import { resolveApiBaseUrl } from '../config/apiBase';
 import { appConfig } from '../config/env';
 import { useFeatures } from '../features/useFeatures';
 import { useFrameCatalogMap } from '../frames/catalog';
 import { useGameActions, useGameState } from '../game/gameContexts';
 import { ROOM_CODE_LENGTH, normalizeRoomCode, type GameMode } from '../game/gameStore';
+import { PLAYERS_LABEL } from '../game/roomOptions';
 import type { Services } from '../services';
 import { SHAPE, type Theme } from '../theme';
 import { useThemedStyles, useTheme } from '../useTheme';
@@ -32,10 +34,10 @@ type Card = { value: Choice; label: string; desc: string; meta: string; picture:
 
 // ลำดับตามฉบับอนุมัติ: แกะดำ · ทายคำถามฟุตบอล · ทายนักเตะบนหัว (+ ใครคือใคร เมื่อสวิตช์เปิด — ฉบับ POC ซ่อนทั้งใบ)
 export const MODE_CARDS: readonly Card[] = [
-  { value: 'blacksheep', label: 'แกะดำ', desc: 'ใบ้คำ แล้วจับคนที่ไม่เหมือนใคร', meta: '3–12 คน', picture: 'sheep' },
-  { value: 'quiz', label: 'ทายคำถามฟุตบอล', desc: 'ตอบเร็วและถูก ได้แต้มเยอะ', meta: '3–12 คน', picture: 'question' },
+  { value: 'blacksheep', label: 'แกะดำ', desc: 'ใบ้คำ แล้วจับคนที่ไม่เหมือนใคร', meta: PLAYERS_LABEL, picture: 'sheep' },
+  { value: 'quiz', label: 'ทายคำถามฟุตบอล', desc: 'ตอบเร็วและถูก ได้แต้มเยอะ', meta: PLAYERS_LABEL, picture: 'question' },
   { value: 'headsup', label: 'ทายนักเตะบนหัว', desc: 'แปะมือถือที่หน้าผาก ให้เพื่อนใบ้', meta: 'เครื่องเดียว', picture: 'forehead', feature: 'headsup' },
-  { value: 'whoami', label: 'ใครคือใคร', desc: 'ทุกคนเห็นตัวตนคุณ ยกเว้นคุณ', meta: '3–12 คน', picture: null, feature: 'whoami' },
+  { value: 'whoami', label: 'ใครคือใคร', desc: 'ทุกคนเห็นตัวตนคุณ ยกเว้นคุณ', meta: PLAYERS_LABEL, picture: null, feature: 'whoami' },
 ];
 const CLUE_ROUNDS = [3, 5, 7] as const;
 
@@ -213,14 +215,14 @@ export default function HomeScreen({ services }: { services: Pick<Services, 'use
           </Link>
         ) : null}
 
-        {/* ไว้ตรวจว่าชี้ server ถูกตัวบนเครื่องจริง — ไม่โชว์ใน build production */}
-        {appConfig.appEnv !== 'production' ? (
+        {/* ไว้ตรวจว่าชี้ server ถูกตัวบนเครื่องจริง — ไม่โชว์ใน build production และเว็บที่ export แล้ว (คนเล่นเห็น · review.md #155) */}
+        {appConfig.appEnv !== 'production' && (Platform.OS !== 'web' || __DEV__) ? (
           <View>
             <Text testID="build-profile" style={styles.dev}>
               profile: {appConfig.appEnv}
             </Text>
             <Text testID="api-base-url" style={styles.dev}>
-              API_BASE_URL: {appConfig.apiBaseUrl}
+              API_BASE_URL: {resolveApiBaseUrl(appConfig.apiBaseUrl)}
             </Text>
           </View>
         ) : null}

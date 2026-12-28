@@ -31,3 +31,16 @@ export function getOrCreateDeviceSecret(store: KeyValueStore, randomBytes: Rando
   }
   return p;
 }
+
+/** "เริ่มเป็น guest ใหม่" จากหน้าบัญชีรอลบ (DL-7): สร้าง secret ใบใหม่โดยยังไม่ทับของเดิม — เก็บ (storeDeviceSecret) หลัง server สร้าง guest ใหม่สำเร็จแล้วเท่านั้น
+ *  ล้มกลางทาง = secret เดิมยังอยู่ ผู้ใช้ยังยกเลิกการลบบัญชีเดิมได้ */
+export async function newDeviceSecret(randomBytes: RandomBytes): Promise<string> {
+  const secret = toHex(await randomBytes(DEVICE_SECRET_BYTES));
+  if (!DEVICE_SECRET_PATTERN.test(secret)) throw new Error('สุ่ม device secret ไม่สำเร็จ');
+  return secret;
+}
+
+export async function storeDeviceSecret(store: KeyValueStore, secret: string): Promise<void> {
+  await store.setItem(GUEST_DEVICE_SECRET_KEY, secret);
+  inFlight.set(store, Promise.resolve(secret));
+}

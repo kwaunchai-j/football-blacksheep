@@ -1,17 +1,18 @@
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import BetaFrameNotice from '../components/BetaFrameBanner';
 import Button from '../components/Button';
 import ConfirmDialog from '../components/ConfirmDialog';
-import PlayerAvatar from '../components/PlayerAvatar';
 import Plate, { plateInk } from '../components/Plate';
 import RankList from '../components/RankList';
+import RoomAvatar, { NameBar } from '../components/RoomAvatar';
 import RoomFrame from '../components/RoomFrame';
 import RoomResync from '../components/RoomResync';
 import SectionTitle from '../components/SectionTitle';
 import { useFrameCatalogMap } from '../frames/catalog';
 import { useGameActions, useGameState } from '../game/gameContexts';
+import { useRoomNames } from '../game/useRoomNames';
 import type { Services } from '../services';
 import { frameAssetFor } from '../game/avatars';
 import type { Theme } from '../theme';
@@ -29,6 +30,7 @@ export default function QuizFinishedScreen({ services }: { services: Pick<Servic
   const { quizFinal, isHost, players, pid } = useGameState();
   const { playAgain } = useGameActions();
   const assetUrls = useFrameCatalogMap(services.frames);
+  const { who, toggle } = useRoomNames();
   const [confirming, setConfirming] = useState(false);
   if (!quizFinal) return <RoomResync screen="quizFinished" />;
 
@@ -36,6 +38,9 @@ export default function QuizFinishedScreen({ services }: { services: Pick<Servic
   const winners = quizFinal.winners ?? scoreboard.slice(0, 1);
   const winner = winners[0];
   const shared = winners.length > 1;
+  const named = winners.map((w) => who(null, w.nickname));
+  const spoken = named.map((w) => (w.pending ? 'ผู้เล่น' : w.name));
+  const anyHidden = named.some((w) => w.blocked);
   const noWinner = quizFinal.winners?.length === 0;
   const me = players.find((p) => p.id === pid)?.nickname ?? null;
 
@@ -57,34 +62,39 @@ export default function QuizFinishedScreen({ services }: { services: Pick<Servic
         <Plate
           tone="on"
           testID="winner"
-          accessible
-          accessibilityLabel={
-            shared
-              ? `ผู้ชนะร่วมคือ ${winners.map((w) => w.nickname).join(', ')} คนละ ${winner.points} แต้ม`
-              : `ผู้ชนะคือ ${winner.nickname} ด้วย ${winner.points} แต้ม`
-          }
+          // มีคนที่บล็อกอยู่ในการ์ด = แต่ละคนเป็นปุ่มของตัวเอง (แตะเพื่อดู/ซ่อน) การ์ดจึงไม่รวมเป็นชิ้นเดียว
+          accessible={!anyHidden}
+          accessibilityLabel={shared ? `ผู้ชนะร่วมคือ ${spoken.join(', ')} คนละ ${winner.points} แต้ม` : `ผู้ชนะคือ ${spoken[0]} ด้วย ${winner.points} แต้ม`}
           style={styles.winnerCard}
         >
           <Text style={[styles.winnerCaption, { color: plateInk(colors, 'on') }]}>{shared ? 'ผู้ชนะร่วมคือ' : 'ผู้ชนะคือ'}</Text>
-          {shared ? (
-            <View style={styles.sharedRow}>
-              {winners.map((w, i) => (
-                <View key={`${w.nickname}-${i}`} testID={`co-winner-${i}`} style={styles.sharedCell}>
+          <View style={shared ? styles.sharedRow : styles.soloRow}>
+            {winners.map((entry, i) => {
+              const w = named[i];
+              return (
+                <Pressable
+                  key={`${entry.nickname}-${i}`}
+                  testID={shared ? `co-winner-${i}` : 'winner-solo'}
+                  accessible={w.blocked}
+                  accessibilityRole={w.blocked ? 'button' : undefined}
+                  accessibilityLabel={w.blocked ? `${w.name} ${w.covered ? 'แตะเพื่อดูชื่อ' : 'แตะเพื่อซ่อนอีกครั้ง'}` : undefined}
+                  disabled={!w.blocked}
+                  onPress={() => toggle(w.key)}
+                  style={shared ? styles.sharedCell : styles.soloCell}
+                >
                   <View style={styles.winnerAvatar}>
-                    <PlayerAvatar name={w.nickname} avatar={w.avatar} size={56} frameAssetUrl={frameAssetFor(assetUrls, w.avatar)} />
+                    <RoomAvatar who={w} avatar={entry.avatar} size={shared ? 56 : 72} frameAssetUrl={frameAssetFor(assetUrls, entry.avatar)} />
                   </View>
-                  <Text style={[styles.sharedName, { color: plateInk(colors, 'on') }]}>{w.nickname}</Text>
-                </View>
-              ))}
-            </View>
-          ) : (
-            <>
-              <View style={styles.winnerAvatar}>
-                <PlayerAvatar name={winner.nickname} avatar={winner.avatar} size={72} frameAssetUrl={frameAssetFor(assetUrls, winner.avatar)} />
-              </View>
-              <Text style={[styles.winnerName, { color: plateInk(colors, 'on') }]}>{winner.nickname}</Text>
-            </>
-          )}
+                  {w.pending ? (
+                    <NameBar />
+                  ) : (
+                    <Text style={[shared ? styles.sharedName : styles.winnerName, w.covered && styles.hiddenName, { color: plateInk(colors, 'on') }]}>{w.name}</Text>
+                  )}
+                  {w.blocked ? <Text style={[styles.winnerCaption, { color: plateInk(colors, 'on') }]}>{w.covered ? 'แตะเพื่อดูชื่อ' : 'แตะเพื่อซ่อนอีกครั้ง'}</Text> : null}
+                </Pressable>
+              );
+            })}
+          </View>
           <Text style={[styles.winnerPoints, { color: plateInk(colors, 'on') }]}>
             {shared ? 'คนละ' : 'ด้วย'} {winner.points} แต้ม
           </Text>
@@ -97,7 +107,7 @@ export default function QuizFinishedScreen({ services }: { services: Pick<Servic
 
       <View>
         <SectionTitle>ตารางคะแนนสุดท้าย</SectionTitle>
-        <RankList rows={scoreboard} unit="แต้ม" highlightName={me} assetUrls={assetUrls} />
+        <RankList rows={scoreboard} unit="แต้ม" highlightName={me} assetUrls={assetUrls} who={(name) => who(null, name)} />
       </View>
 
       <ConfirmDialog
@@ -124,6 +134,9 @@ const makeStyles = ({ colors: c, fonts: f }: Theme) =>
     winnerName: { fontFamily: f.displayBold, fontSize: 30, lineHeight: 40, textAlign: 'center' },
     winnerPoints: { fontFamily: f.bodySemiBold, fontSize: 15, lineHeight: 22 },
     sharedRow: { alignSelf: 'stretch', flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 12, rowGap: 8, marginBottom: 8 },
+    soloRow: { alignSelf: 'stretch' },
+    soloCell: { alignItems: 'center' },
+    hiddenName: { fontSize: 20, lineHeight: 28 },
     sharedCell: { flexGrow: 1, flexBasis: '40%', minWidth: 0, alignItems: 'center' },
     sharedName: { alignSelf: 'stretch', fontFamily: f.displayBold, fontSize: 20, lineHeight: 28, textAlign: 'center' },
     noWinner: { color: c.ink, fontFamily: f.displayBold, fontSize: 20, lineHeight: 28, textAlign: 'center' },

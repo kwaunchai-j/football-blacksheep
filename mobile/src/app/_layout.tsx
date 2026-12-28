@@ -1,6 +1,6 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { entryGate } from '../auth/entryGate';
@@ -8,6 +8,7 @@ import { useSession } from '../auth/useSession';
 import { useUserState } from '../auth/useUser';
 import BootOverlay from '../components/BootOverlay';
 import NoticeBar from '../components/NoticeBar';
+import WebFrame from '../components/WebFrame';
 import GameNavigator from '../game/GameNavigator';
 import GameProvider from '../game/GameProvider';
 import { headsUpDevice } from '../game/headsupDevice';
@@ -16,9 +17,11 @@ import { services } from '../servicesInstance';
 import { SPLASH_MAX_HOLD_MS, holdSplash, releaseSplash } from '../splash';
 import { themeStore } from '../themeInstance';
 import { ThemeProvider, useTheme } from '../useTheme';
+import { setupWeb } from '../webSetup';
 
 // splash ค้างตั้งแต่ก่อน render แรก — ปล่อยเมื่อธีมและ session ในเครื่องอ่านเสร็จ (AppShell) หรือครบ SPLASH_MAX_HOLD_MS (กันค้าง) · T-2803 · MA-17
 holdSplash();
+setupWeb(); // ฟอนต์บนเว็บ · native = ไม่ทำอะไร
 
 // เปลือกการนำทางของแอป (T-1203) — Expo Router (file-based) ตามคำแนะนำของ Expo สำหรับแอปใหม่
 // https://docs.expo.dev/router/introduction/ · https://docs.expo.dev/router/advanced/protected/
@@ -43,7 +46,9 @@ export default function RootLayout() {
   // ธีมต้องอยู่นอกสุด: BootOverlay/NoticeBar/ทุกจออ่านสีผ่าน useTheme() (T-2802 · MA-17) — ThemeProvider รออ่านค่าธีมที่เก็บไว้ก่อนวาดจอแรก
   return (
     <ThemeProvider store={themeStore}>
-      <AppShell />
+      <WebFrame>
+        <AppShell />
+      </WebFrame>
     </ThemeProvider>
   );
 }
@@ -60,18 +65,22 @@ function AppShell() {
       .load()
       .catch(() => undefined)
       .finally(() => setSessionLoaded(true));
+    void services.age.load();
     return stopSync;
   }, []);
 
   // อ่าน session ในเครื่องเสร็จ (สำเร็จหรือไม่ก็ตาม — .finally ข้างบน) = บูตฝั่ง JS เสร็จ → ปล่อย splash ให้ BootOverlay/จอ login ทำต่อ
+  const age = useSyncExternalStore(services.age.subscribe, services.age.get, services.age.get);
+  const deletion = useSyncExternalStore(services.deletion.subscribe, services.deletion.get, services.deletion.get);
+  const booted = sessionLoaded && age !== 'checking';
   useEffect(() => {
-    if (sessionLoaded) releaseSplash();
-  }, [sessionLoaded]);
+    if (booted) releaseSplash();
+  }, [booted]);
 
   const session = useSession(services.session);
   const user = useUserState(services.user);
   const { features } = useFeatures(services.features);
-  const gate = entryGate({ sessionLoaded, session, user });
+  const gate = entryGate({ sessionLoaded, age, deletion, session, user });
   const inApp = gate === 'app';
 
   return (
@@ -85,12 +94,21 @@ function AppShell() {
           <Stack.Protected guard={gate === 'login' || gate === 'booting' || gate === 'error'}>
             <Stack.Screen name="login" />
           </Stack.Protected>
+          {/* F-18: ด่านอายุ 13 ปี และบัญชีรอลบ — ระหว่างนั้นไม่มีจออื่นให้ไป */}
+          <Stack.Protected guard={gate === 'age'}>
+            <Stack.Screen name="age" options={{ gestureEnabled: false }} />
+          </Stack.Protected>
+          <Stack.Protected guard={gate === 'deletion-pending'}>
+            <Stack.Screen name="deletion-pending" options={{ gestureEnabled: false }} />
+          </Stack.Protected>
           <Stack.Protected guard={gate === 'set-name'}>
             <Stack.Screen name="set-name" options={{ gestureEnabled: false }} />
           </Stack.Protected>
           <Stack.Protected guard={inApp}>
             <Stack.Screen name="index" />
             <Stack.Screen name="profile" />
+            <Stack.Screen name="delete-account" />
+            <Stack.Screen name="blocked-players" />
             {/* จอในห้อง: เปลี่ยนตามสถานะของ server (GameNavigator) — ปัดย้อนกลับไม่ได้ ออกผ่านปุ่มออก + ยืนยันเท่านั้น */}
             <Stack.Screen name="queue" options={{ gestureEnabled: false }} />
             <Stack.Screen name="lobby" options={{ gestureEnabled: false }} />

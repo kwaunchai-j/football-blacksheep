@@ -1,13 +1,15 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import Button from '../components/Button';
-import PlayerAvatar from '../components/PlayerAvatar';
 import { PlateFill } from '../components/Plate';
+import RevealButton from '../components/RevealButton';
+import RoomAvatar, { NameBar } from '../components/RoomAvatar';
 import RoomFrame from '../components/RoomFrame';
 import RoomResync from '../components/RoomResync';
 import { useFrameCatalogMap } from '../frames/catalog';
 import { frameAssetFor } from '../game/avatars';
 import { useGameActions, useGameState } from '../game/gameContexts';
+import { useRoomNames } from '../game/useRoomNames';
 import type { Services } from '../services';
 import type { Theme } from '../theme';
 import { useThemedStyles } from '../useTheme';
@@ -22,6 +24,7 @@ export default function VotingScreen({ services }: { services: Pick<Services, 'f
   const { voting, votedFor, pid } = useGameState();
   const { submitVote } = useGameActions();
   const assetUrls = useFrameCatalogMap(services.frames);
+  const { who, toggle } = useRoomNames();
   if (!voting) return <RoomResync screen="voting" />;
 
   const hasVoted = votedFor !== null || voting.hasVoted;
@@ -55,27 +58,33 @@ export default function VotingScreen({ services }: { services: Pick<Services, 'f
 
       {choices.map((p) => {
         const selected = votedFor === p.id;
+        const w = who(p.id, p.nickname);
+        const locked = hasVoted || w.pending;
         return (
-          <Pressable
-            key={p.id}
-            testID={`vote-${p.id}`}
-            accessibilityRole="button"
-            accessibilityLabel={`โหวต ${p.nickname}`}
-            accessibilityState={{ selected, disabled: hasVoted }}
-            disabled={hasVoted}
-            onPress={() => submitVote(p.id)}
-            style={[styles.choice, hasVoted && !selected && styles.dim]}
-          >
+          // ปุ่ม "ดู" เป็นพี่น้องของช่องโหวต ไม่ซ้อนข้างใน — แตะดูต้องไม่กลายเป็นการโหวต
+          <View key={p.id} style={[styles.choice, hasVoted && !selected && styles.dim]}>
             <PlateFill tone={selected ? 'line' : 'surface'} />
-            <PlayerAvatar name={p.nickname} avatar={p.avatar} size={44} frameAssetUrl={frameAssetFor(assetUrls, p.avatar)} />
-            <View style={styles.nameBox}>
-              <Text style={styles.name}>{p.nickname}</Text>
-              <Text style={styles.clues}>{cluesOf(p.id) || '—'}</Text>
-            </View>
-            <Text accessibilityElementsHidden importantForAccessibility="no" style={styles.tick}>
-              {selected ? '✓' : ''}
-            </Text>
-          </Pressable>
+            <Pressable
+              testID={`vote-${p.id}`}
+              accessibilityRole="button"
+              accessibilityLabel={w.pending ? 'กำลังตรวจรายชื่อที่คุณบล็อก' : `โหวต ${w.name}`}
+              accessibilityState={{ selected, disabled: locked }}
+              disabled={locked}
+              onPress={() => submitVote(p.id)}
+              style={styles.choiceMain}
+            >
+              <RoomAvatar who={w} avatar={p.avatar} size={44} frameAssetUrl={frameAssetFor(assetUrls, p.avatar)} />
+              <View style={styles.nameBox}>
+                {w.pending ? <NameBar /> : <Text style={styles.name}>{w.name}</Text>}
+                {w.pending ? null : <Text style={styles.clues}>{w.covered ? 'คำใบ้ซ่อนไว้' : cluesOf(p.id) || '—'}</Text>}
+                {w.blocked && !w.covered ? <Text style={styles.clues}>คุณบล็อกไว้</Text> : null}
+              </View>
+              <Text accessibilityElementsHidden importantForAccessibility="no" style={styles.tick}>
+                {selected ? '✓' : ''}
+              </Text>
+            </Pressable>
+            {w.blocked ? <RevealButton testID={`reveal-${p.id}`} revealed={!w.covered} onPress={() => toggle(w.key)} /> : null}
+          </View>
         );
       })}
     </RoomFrame>
@@ -85,7 +94,8 @@ export default function VotingScreen({ services }: { services: Pick<Services, 'f
 const makeStyles = ({ colors: c, fonts: f }: Theme) =>
   StyleSheet.create({
     sub: { color: c.muted, fontFamily: f.body, fontSize: 13, lineHeight: 19 },
-    choice: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 66, paddingVertical: 8, paddingHorizontal: 16 },
+    choice: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 66, paddingHorizontal: 16 },
+    choiceMain: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 66, paddingVertical: 8 },
     dim: { opacity: 0.5 },
     nameBox: { flex: 1, minWidth: 0 },
     name: { color: c.ink, fontFamily: f.displayBold, fontSize: 17, lineHeight: 24 },

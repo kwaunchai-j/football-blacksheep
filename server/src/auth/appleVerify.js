@@ -123,6 +123,8 @@ function createAppleVerifier({ fetchKeys = fetchAppleJwks, now = Date.now, bundl
 const jwksSource = { fetch: fetchAppleJwks };
 
 const defaultVerifier = createAppleVerifier({ fetchKeys: () => jwksSource.fetch() });
+// หน้าเว็บขอลบบัญชี (design.md WD-2) — audience ของ token จากเว็บคือ Services ID ไม่ใช่ bundle id ของแอป
+const webVerifier = createAppleVerifier({ fetchKeys: () => jwksSource.fetch(), bundleId: () => env.deletionWeb.appleServicesId });
 
 module.exports = {
   APPLE_ISSUER,
@@ -130,4 +132,5 @@ module.exports = {
   jwksSource,
   createAppleVerifier,
   verifyAppleIdentityToken: defaultVerifier.verifyAppleIdentityToken,
+  verifyAppleWebIdentityToken: webVerifier.verifyAppleIdentityToken,
 };

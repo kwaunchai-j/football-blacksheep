@@ -2,7 +2,7 @@
 import { act, screen, waitFor } from '@testing-library/react-native';
 import { renderRouter } from 'expo-router/testing-library';
 
-import { createMemoryStore, GUEST_TOKEN_KEY, MEMBER_TOKEN_KEY } from '../src/auth/storage';
+import { createMemoryStore, GUEST_TOKEN_KEY, MEMBER_TOKEN_KEY, AGE_ANSWER_KEY } from '../src/auth/storage';
 import { createServices, type Services } from '../src/services';
 import { createFakeSocket, roomPayload } from '../test-utils/fakeSocket';
 import { BETA_CONFIG, createFakeServer, flush, makeUser, type FakeHandler } from '../test-utils/harness';
@@ -63,6 +63,7 @@ function boot(token: 'member' | 'guest', handlers: Record<string, FakeHandler>, 
   });
   const secure = createMemoryStore();
   const local = createMemoryStore();
+  void local.setItem(AGE_ANSWER_KEY, 'adult'); // ด่านอายุ (F-18) มีเทสต์ของตัวเองใน account-screens-test
   if (token === 'member') void secure.setItem(MEMBER_TOKEN_KEY, 'T');
   else void local.setItem(GUEST_TOKEN_KEY, 'T');
   const io = fakeIo();

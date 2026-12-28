@@ -5,6 +5,7 @@ import { BackHandler } from 'react-native';
 import { ApiError, NETWORK_ERROR_MESSAGE } from '../api/client';
 import { useUserState } from '../auth/useUser';
 import ConfirmDialog from '../components/ConfirmDialog';
+import PhoneColumn from '../components/PhoneColumn';
 import { useFeatures } from '../features/useFeatures';
 import { useFrameCatalogMap } from '../frames/catalog';
 import {
@@ -166,6 +167,7 @@ export default function HeadsUpScreen({
     if (starting || categories.status !== 'ready') return;
     const picked = categories.list.find((c) => c.code === selected && c.owned);
     if (!picked) return;
+    device.prepare?.();
     setStarting(true);
     setStartError(null);
     const res = await requestDeck(picked.code, seconds);
@@ -180,6 +182,7 @@ export default function HeadsUpScreen({
 
   async function playAgain() {
     if (!round || againBusy) return;
+    device.prepare?.();
     setAgainBusy(true);
     setAgainError(null);
     const res = await requestDeck(round.code, round.seconds);
@@ -350,19 +353,21 @@ export default function HeadsUpScreen({
   return (
     <>
       {phase === 'setup' ? (
-        <HeadsUpSetup
-          categories={categories}
-          selected={selected}
-          seconds={seconds}
-          starting={starting}
-          startError={startError}
-          onPick={pick}
-          onSeconds={setSeconds}
-          onStart={() => void start()}
-          onRetry={retryCategories}
-          onBack={goHome}
-          imageSource={services.api.imageSource}
-        />
+        <PhoneColumn>
+          <HeadsUpSetup
+            categories={categories}
+            selected={selected}
+            seconds={seconds}
+            starting={starting}
+            startError={startError}
+            onPick={pick}
+            onSeconds={setSeconds}
+            onStart={() => void start()}
+            onRetry={retryCategories}
+            onBack={goHome}
+            imageSource={services.api.imageSource}
+          />
+        </PhoneColumn>
       ) : null}
       {phase === 'ready' && round ? (
         <HeadsUpReady key={readyEpoch} summary={`${round.label} · ${round.seconds} วินาที`} sensor={sensor} onDone={onReadyDone} onCancel={backToSetup} />
@@ -370,25 +375,27 @@ export default function HeadsUpScreen({
       {phase === 'play' && engine ? <HeadsUpPlay engine={engine} sensor={sensor} onLeave={openLeave} /> : null}
       {phase === 'timeup' && es ? <HeadsUpTimeUp reason={es.endReason ?? 'time'} onView={() => setPhase('summary')} /> : null}
       {phase === 'summary' && es && round ? (
-        <HeadsUpSummary
-          judged={es.judged}
-          hits={es.hits}
-          passes={es.passes}
-          seconds={round.seconds}
-          finish={finish ?? { status: 'saving' }}
-          frameEnabled={features.betaFrame}
-          isMember={user?.kind === 'member'}
-          userName={user?.publicName}
-          avatar={user?.avatar}
-          frameAssetUrl={frameAssetUrl}
-          againBusy={againBusy}
-          againError={againError}
-          onRetryFinish={() => void runFinish()}
-          onProfile={() => router.push('/profile')}
-          onAgain={() => void playAgain()}
-          onSettings={backToSetup}
-          onHome={goHome}
-        />
+        <PhoneColumn>
+          <HeadsUpSummary
+            judged={es.judged}
+            hits={es.hits}
+            passes={es.passes}
+            seconds={round.seconds}
+            finish={finish ?? { status: 'saving' }}
+            frameEnabled={features.betaFrame}
+            isMember={user?.kind === 'member'}
+            userName={user?.publicName}
+            avatar={user?.avatar}
+            frameAssetUrl={frameAssetUrl}
+            againBusy={againBusy}
+            againError={againError}
+            onRetryFinish={() => void runFinish()}
+            onProfile={() => router.push('/profile')}
+            onAgain={() => void playAgain()}
+            onSettings={backToSetup}
+            onHome={goHome}
+          />
+        </PhoneColumn>
       ) : null}
       <ConfirmDialog
         testID="headsup-leave-dialog"

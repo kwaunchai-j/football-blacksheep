@@ -11,6 +11,7 @@ const { shuffle, pickRandom } = require('../random');
 const {
   ROOM_STATUS,
   EXTRA_CLUE_ROUNDS_ON_INCONCLUSIVE,
+  INCONCLUSIVE_VOTE_LIMIT,
   MAX_CLUE_LENGTH,
 } = require('../constants');
 
@@ -37,6 +38,7 @@ async function startRound(room) {
   room.clueRoundsRequired = room.initialClueRounds;
   room.clues = [];
   room.votes = new Map();
+  room.inconclusiveCount = 0;
   room.readyPlayers = new Set();
   room.lastResult = null;
   room.roundNumber += 1;
@@ -150,12 +152,17 @@ async function resolveRound(room) {
   }));
 
   // เสมอ หรือ "ข้าม" ได้คะแนนสูงสุด -> ยังชี้ขาดไม่ได้ ไปให้คำใบ้กันต่ออีก 2 รอบแล้วโหวตใหม่
-  if (eliminatedId === null || eliminatedId === 'skip') {
+  // ครบ INCONCLUSIVE_VOTE_LIMIT ครั้งในรอบเดียว = ไม่ต่อแล้ว แกะดำชนะ ทางแต้ม/ผลเดียวกับแกะดำรอด (GR-6)
+  const undecided = eliminatedId === null || eliminatedId === 'skip';
+  if (undecided) room.inconclusiveCount += 1;
+  if (undecided && room.inconclusiveCount < INCONCLUSIVE_VOTE_LIMIT) {
     room.clueRoundsRequired += EXTRA_CLUE_ROUNDS_ON_INCONCLUSIVE;
     room.status = ROOM_STATUS.CLUE;
     room.votes = new Map();
     return {
       inconclusive: true,
+      inconclusiveCount: room.inconclusiveCount,
+      inconclusiveLimit: INCONCLUSIVE_VOTE_LIMIT,
       voteCounts,
       clues: room.clues,
       clueRoundNumber: room.clueRoundsCompleted + 1,
@@ -165,7 +172,7 @@ async function resolveRound(room) {
     };
   }
 
-  const eliminatedIsBlacksheep = eliminatedId === room.blacksheepId;
+  const eliminatedIsBlacksheep = !undecided && eliminatedId === room.blacksheepId;
   const outcome = eliminatedIsBlacksheep ? 'villagers_win' : 'blacksheep_win_survived';
   const pointsAwarded = awardPoints(room, eliminatedIsBlacksheep);
 
@@ -175,8 +182,9 @@ async function resolveRound(room) {
   // ประกอบผลให้เสร็จก่อน await — ระหว่างบันทึกสถิติมีคนออกได้ (รอบอาจถูกยกเลิกและสถานะห้องถูกล้าง)
   const result = {
     inconclusive: false,
-    eliminatedId,
-    eliminatedNickname: room.nicknameOf(eliminatedId),
+    reason: undecided ? 'inconclusive_limit' : undefined, // มีเฉพาะรอบที่จบเพราะโหวตไม่ได้ข้อสรุปครบ (ไม่มีใครถูกโหวตออก)
+    eliminatedId: undecided ? null : eliminatedId,
+    eliminatedNickname: undecided ? null : room.nicknameOf(eliminatedId),
     blacksheepId: room.blacksheepId,
     blacksheepNickname: room.nicknameOf(room.blacksheepId),
     majorityWord: room.entityPair.majorityWord,
@@ -188,7 +196,7 @@ async function resolveRound(room) {
     scoreboard: room.scoreboard(),
   };
   room.lastResult = result;
-  await persistOutcome(room, eliminatedId, outcome);
+  await persistOutcome(room, outcome);
   return result;
 }
 
@@ -221,7 +229,7 @@ function awardPoints(room, eliminatedIsBlacksheep) {
 //
 // ผู้ที่ถูกนับในสถิติ = คนที่อยู่ใน room.turnOrder ตอนนี้: คนที่ออกกลางเกม (leaveRoom หรือหลุดเกิน grace
 // period) ถูกถอดออกจาก turnOrder แล้วโดย handlePlayerRemoved · คนที่เน็ตหลุดแต่ยังอยู่ใน grace 20 วินาที "ยังอยู่"
-async function persistOutcome(room, eliminatedId, outcome) {
+async function persistOutcome(room, outcome) {
   // กรอบ beta แจกนอกการบันทึกสถิติ ไม่พึ่งแถวสถิติ และไม่ล้มการจบเกม (design.md RM-17)
   await awardBetaFrames(room, room.turnOrder);
   const blacksheepWon = outcome === 'blacksheep_win_survived';
@@ -231,8 +239,6 @@ async function persistOutcome(room, eliminatedId, outcome) {
       roundNumber: room.roundNumber,
       entityPairId: room.entityPairId,
       playerCount: room.turnOrder.length,
-      blacksheepNickname: room.nicknameOf(room.blacksheepId),
-      eliminatedNickname: eliminatedId ? room.nicknameOf(eliminatedId) : null,
       outcome,
     });
 

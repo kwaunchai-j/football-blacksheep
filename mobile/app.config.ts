@@ -187,11 +187,14 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       },
       predictiveBackGestureEnabled: false,
     },
-    web: { favicon: './assets/favicon.png' },
+    // เว็บ: SPA ไฟล์เดียว (ทุก path ได้ index.html จาก server/src/web/webApp.js) · สร้างด้วย `npm run export:web -w mobile`
+    // `name` = ชื่อแท็บเบราว์เซอร์ของเว็บที่ export (คนเล่นเห็น) — ไม่ต่อท้ายชื่อ profile เหมือนแอป native (review.md #155)
+    web: { name: APP_NAME.production, favicon: './assets/favicon.png', bundler: 'metro', output: 'single' },
     plugins: [
       'expo-router',
       'expo-status-bar',
       'expo-apple-authentication',
+      'expo-web-browser', // เปิดหน้านโยบายในแอป (UX-62) · ต้อง build dev client ใหม่
       // Heads Up (RM-19 · MA-12 รับรอง 2026-12-07): ตรวจการเอียงด้วย DeviceMotion (iOS ต้องมีคำอธิบายสิทธิ์ motion) · เปิดแอปแนวตั้งแล้วปลดแนวนอนเฉพาะจอเล่น · ต้อง build dev client ใหม่
       ['expo-sensors', { motionPermission: 'ใช้ตรวจการก้มและเงยเครื่องในเกมทายนักเตะบนหัว' }],
       ['expo-screen-orientation', { initialOrientation: 'PORTRAIT' }],

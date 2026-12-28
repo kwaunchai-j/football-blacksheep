@@ -101,7 +101,7 @@ console.log('\n[2] MD-1 — ชื่อกับคำใบ้ใช้ฟั�
   const touching = files.filter((f) => /profanity/i.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(ROOT, f).replace(/\\/g, '/')).sort();
   check('[R] มีแค่ nameFilter.js (ตัวกรอง) + env.js (ที่อยู่ไฟล์เสริม) ที่อ้างถึงรายการคำหยาบ', JSON.stringify(touching) === JSON.stringify(['server/src/config/env.js', 'server/src/shared/nameFilter.js']), touching.join(','));
   const importers = files.filter((f) => /require\([^)]*nameFilter['"]\)/.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(ROOT, f).replace(/\\/g, '/')).sort();
-  check('[R] ผู้ใช้ตัวกรองมีสองจุดเท่านั้น: ชื่อ (profileValidator) กับคำใบ้ (blacksheepMode)', JSON.stringify(importers) === JSON.stringify(['server/src/api/validators/profileValidator.js', 'server/src/game/modes/blacksheepMode.js']), importers.join(','));
+  check('[R] ผู้ใช้ตัวกรองมีสามจุด: ชื่อ (profileValidator) · คำใบ้ (blacksheepMode) · คำถามโหมดใครคือใคร (whoamiMode · design.md PP-5)', JSON.stringify(importers) === JSON.stringify(['server/src/api/validators/profileValidator.js', 'server/src/game/modes/blacksheepMode.js', 'server/src/game/modes/whoamiMode.js']), importers.join(','));
   const dataFiles = fs.readdirSync(dataDir).sort();
   check('[R] รายการคำอยู่ที่ server/data/profanity/ ที่เดียว (ไม่มีสำเนาที่อื่นใน server/ client/)', dataFiles.length >= 4 && !fs.existsSync(path.join(ROOT, 'server', 'src', 'data')) && !fs.existsSync(path.join(ROOT, 'client', 'src', 'profanity.js')));
 }

@@ -113,21 +113,15 @@ const spy = { disconnect: 0, leaveRoom: 0, probeAck: 0, unknown: 0 };
   check('120 ครั้งแรกยังถึงตัวรับจริง', spy.unknown === unknownBefore + 120, `${unknownBefore} -> ${spy.unknown}`);
   d.close();
 
-  // ── E) socket.use ทิ้ง packet เงียบๆ → ack/callback ค้างหรือไม่ ──────────────
-  console.log('\n[E] ack/callback เมื่อ packet ถูกทิ้ง');
+  // ── E) ack/callback — client ของเราไม่ใช้ · floodGuard ตัด packet ที่มี ack id (security.md #80) ───
+  console.log('\n[E] emit ที่ขอ ack');
   __test.buckets.clear();
   const e = await connect(port);
-  const ackOk = await new Promise((resolve) => {
-    const t = setTimeout(() => resolve('timeout'), 800);
-    e.emit('qaProbeAck', {}, (v) => { clearTimeout(t); resolve(v); });
-  });
-  check('โควตาว่าง: ack ตอบกลับปกติ', ackOk === 'ok', String(ackOk));
-  await burst(e, 'startRound', 130, 1600);
-  const ackAfter = await new Promise((resolve) => {
-    const t = setTimeout(() => resolve('timeout'), 1200);
-    e.emit('qaProbeAck', {}, (v) => { clearTimeout(t); resolve(v); });
-  });
-  check('โควตาเต็ม: ack ไม่ถูกเรียกเลย (callback ค้างจนกว่าจะ timeout เอง)', ackAfter === 'timeout', String(ackAfter));
+  const cut = new Promise((resolve) => { e.once('disconnect', resolve); setTimeout(() => resolve('ยังต่ออยู่'), 1200); });
+  let answered = false;
+  e.emit('qaProbeAck', {}, () => { answered = true; });
+  const why = await cut;
+  check('emit ที่ขอ ack → ถูกตัดการเชื่อมต่อ ไม่ถึง handler', why === 'transport close' && !answered, String(why));
   e.close();
 
   // ── F) เพดานต่อ event แยกถังกันจริงไหม ─────────────────────────────────────

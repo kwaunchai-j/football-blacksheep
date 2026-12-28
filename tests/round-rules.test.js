@@ -474,6 +474,88 @@ async function main() {
       closeAll(s);
     }
 
+    section('5จ. #70 โหวตไม่ได้ข้อสรุปครบ 3 ครั้งในรอบเดียว = แกะดำชนะ (GR-6)');
+    {
+      const skipAll = async (g) => {
+        await giveClues(g);
+        for (let i = 0; i < g.players.length; i += 1) await vote(g, i, 'skip');
+      };
+      const inc = (g, i) => g.seen(i, 'votingInconclusive').map((e) => [e.payload.inconclusiveCount, e.payload.inconclusiveLimit]);
+
+      const g = await startSheep(5);
+      const [a, b, c, d] = g.others;
+      const x = a;
+      const required = () => g.room.clueRoundsRequired;
+      const start = required();
+      await skipAll(g);
+      await waitUntil(() => g.seen(x, 'votingInconclusive').length === 1);
+      check('ครั้งที่ 1: เพิ่มรอบใบ้ · บอกว่า 1 จาก 3', required() === start + 2 && JSON.stringify(inc(g, x)) === '[[1,3]]' && g.room.status === 'clue', JSON.stringify([required(), inc(g, x)]));
+
+      // หลุดแล้วกลับเข้ามาระหว่างนับ — ตัวนับเป็นของห้อง ไม่รีเซ็ต
+      g.players[b].sock.disconnect();
+      const back = await comeBack(g, b);
+      g.players[b].sock.onAny((event, payload) => g.events[b].push({ event, payload }));
+      await skipAll(g);
+      await waitUntil(() => g.seen(x, 'votingInconclusive').length === 2);
+      check('หลุดแล้วกลับเข้า → ครั้งที่ 2 นับต่อ · เพิ่มรอบใบ้อีก', back.event === 'rejoined' && required() === start + 4 && JSON.stringify(inc(g, x)) === '[[1,3],[2,3]]' && g.seen(x, 'roundResult').length === 0, JSON.stringify([back.event, required(), inc(g, x)]));
+
+      // ครั้งที่ 3: เสมอ 2-2 (สองคนโหวตแกะดำถูก) → จบด้วยแต้มเดียวกับแกะดำรอด = 5 - 2
+      await giveClues(g);
+      await vote(g, c, g.sheep);
+      await vote(g, d, g.sheep);
+      await vote(g, g.sheep, a);
+      await vote(g, b, a);
+      await vote(g, a, 'skip');
+      await waitUntil(() => g.seen(x, 'roundResult').length === 1);
+      const result = g.seen(x, 'roundResult')[0]?.payload || {};
+      const sheepName = g.room.nicknameOf(g.players[g.sheep].pid);
+      check('ครั้งที่ 3: ไม่เพิ่มรอบใบ้ · roundResult reason inconclusive_limit = แกะดำชนะ ไม่มีใครถูกโหวตออก', result.reason === 'inconclusive_limit' && result.outcome === 'blacksheep_win_survived' && result.eliminatedNickname === null && result.blacksheepNickname === sheepName && required() === start + 4 && g.room.status === 'reveal' && g.seen(x, 'votingInconclusive').length === 2, JSON.stringify([result, required(), g.room.status]));
+      check('แต้มใช้สูตรแกะดำรอด: แกะดำได้ 3 คนเดียว', JSON.stringify(result.pointsAwarded) === JSON.stringify([{ nickname: sheepName, points: 3 }]) && g.room.scores.get(g.players[g.sheep].pid) === 3, JSON.stringify(result.pointsAwarded));
+      check('จบแล้วไม่มีตัวจับเวลาใบ้/โหวตค้าง', ctx.timers.remainingMs(TIMER.CLUE, g.code) === null && ctx.timers.remainingMs(TIMER.VOTE, g.code) === null);
+      g.players[c].sock.disconnect();
+      const reveal = (await comeBack(g, c)).payload;
+      check('กลับเข้าตอนเฉลย → ผลยังมี reason', reveal?.status === 'reveal' && reveal.result?.reason === 'inconclusive_limit', JSON.stringify(reveal?.result));
+      g.players[c].sock.onAny((event, payload) => g.events[c].push({ event, payload }));
+
+      // เกม/รอบใหม่นับใหม่
+      for (const p of g.players) p.sock.emit('readyForNextRound');
+      await waitUntil(() => g.room.status === 'clue' && g.room.roundNumber === 2);
+      await skipAll(g);
+      await waitUntil(() => g.seen(x, 'votingInconclusive').length === 3);
+      check('รอบใหม่เริ่มนับ 1 ใหม่', JSON.stringify(inc(g, x).at(-1)) === '[1,3]', JSON.stringify(inc(g, x)));
+      closeAll(g);
+
+      // 2 ครั้งแล้วจับได้ → ตัดสินตามปกติ · การคืนสิทธิ์โหวต (#141) ไม่นับเป็นครั้ง
+      const n = await startSheep(5);
+      const [p, q, r, s] = n.others;
+      await skipAll(n);
+      await waitUntil(() => n.seen(p, 'votingInconclusive').length === 1);
+      await skipAll(n);
+      await waitUntil(() => n.seen(p, 'votingInconclusive').length === 2);
+      await giveClues(n);
+      await vote(n, p, s);
+      n.players[s].sock.emit('leaveRoom');
+      await waitUntil(() => n.seen(p, 'voteReturned').length === 1);
+      check('คนที่ถูกโหวตออก → คืนสิทธิ์ ไม่นับเป็นโหวตไม่ได้ข้อสรุป', n.room.inconclusiveCount === 2 && n.room.status === 'voting', JSON.stringify([n.room.inconclusiveCount, n.room.status]));
+      for (const i of [p, q, r]) await vote(n, i, n.sheep);
+      await vote(n, n.sheep, p);
+      await waitUntil(() => n.seen(p, 'roundResult').length === 1);
+      const caught = n.seen(p, 'roundResult')[0]?.payload || {};
+      check('2 ครั้งแล้วจับได้ → villagers_win ตามปกติ ไม่มี reason', caught.outcome === 'villagers_win' && !('reason' in caught) && caught.pointsAwarded?.length === 3, JSON.stringify(caught));
+      closeAll(n);
+
+      // 3 คนนั่งเฉยจนหมดเวลาทุกครั้ง = ข้ามทั้งหมด (GR-2) → นับด้วย จบที่ครั้งที่ 3
+      const idle = await startSheep(3);
+      for (let turn = 1; turn <= 2; turn += 1) {
+        await giveClues(idle);
+        await waitUntil(() => idle.seen(idle.others[0], 'votingInconclusive').length === turn, VOTE_MS + 2000);
+      }
+      await giveClues(idle);
+      await waitUntil(() => idle.seen(idle.others[0], 'roundResult').length === 1, VOTE_MS + 2000);
+      check('หมดเวลาไม่มีใครโหวต 3 ครั้ง → แกะดำชนะ (ไม่วนต่อ)', idle.seen(idle.others[0], 'roundResult')[0]?.payload.reason === 'inconclusive_limit' && idle.room.status === 'reveal', idle.room.status);
+      closeAll(idle);
+    }
+
     section('6. #130 ครบเวลาแบบชี้ขาด · โหวตครบ/คนออก สรุปครั้งเดียว · ออกจากรอบเคลียร์ตัวจับเวลา');
     {
       const g = await startSheep(4);

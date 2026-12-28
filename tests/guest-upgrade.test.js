@@ -634,8 +634,13 @@ function newKey(kid) {
     const d2 = await googleLogin(subOffM);
     const d3 = await appleLogin(subOffA, gKeep.token);
     const d4 = await appleLogin(subOffA);
-    check('Google/Apple × มี/ไม่มี guestToken → 403 { error: "บัญชีนี้ถูกปิดการใช้งาน", code: "ACCOUNT_DISABLED" } ทั้งสี่',
-      [d1, d2, d3, d4].every((x) => x.status === 403 && JSON.stringify(x.body) === JSON.stringify(DISABLED_BODY)), JSON.stringify([d1, d2, d3, d4].map((x) => [x.status, x.body])));
+    // ตัวตอบมี deletionToken เพิ่มจากข้อความเดิม (design.md DL-13) — ใช้ขอลบบัญชีได้อย่างเดียว ไม่ใช่สิทธิ์เข้าใช้งาน (ตรวจใน account-deletion)
+    const isDisabledReply = (x) => {
+      const { deletionToken, ...rest } = x.body || {};
+      return x.status === 403 && typeof deletionToken === 'string' && JSON.stringify(rest) === JSON.stringify(DISABLED_BODY);
+    };
+    check('Google/Apple × มี/ไม่มี guestToken → 403 { error: "บัญชีนี้ถูกปิดการใช้งาน", code: "ACCOUNT_DISABLED", deletionToken } ทั้งสี่',
+      [d1, d2, d3, d4].every(isDisabledReply), JSON.stringify([d1, d2, d3, d4].map((x) => [x.status, x.body])));
     check('ผลไม่มี token/user/guestMerge (ไม่ออกสิทธิ์ใด ๆ)', [d1, d2, d3, d4].every((x) => !('token' in x.body) && !('user' in x.body) && !('guestMerge' in x.body)));
     check('แถว guest ไม่ถูกแตะแม้แต่คอลัมน์เดียว (ไม่ล็อก · token_version เท่าเดิม · ไม่ถูกรวม) · token เดิมยังใช้ได้ · socket ไม่หลุด',
       JSON.stringify(await rowOf(gKeep.id)) === keepBefore && (await me(gKeep.token)).status === 200 && !(await waitDisconnected(sockKeep, 400)));
@@ -647,7 +652,7 @@ function newKey(kid) {
     const gOffDev = await newGuest();
     await query('UPDATE users SET is_active = false WHERE id = $1', [gOffDev.id]);
     const offGuest = await call('POST', '/api/auth/guest', { body: { deviceSecret: gOffDev.secret }, headers: { 'x-forwarded-for': nextIp() } });
-    check('POST /api/auth/guest ของ guest ที่ถูกปิด → 403 + code ACCOUNT_DISABLED (ข้อความเดียวกัน)', offGuest.status === 403 && JSON.stringify(offGuest.body) === JSON.stringify(DISABLED_BODY), JSON.stringify(offGuest));
+    check('POST /api/auth/guest ของ guest ที่ถูกปิด → 403 + code ACCOUNT_DISABLED (ข้อความเดียวกัน)', isDisabledReply(offGuest), JSON.stringify(offGuest));
     const okGuest = await call('POST', '/api/auth/guest', { body: { deviceSecret: newSecret() }, headers: { 'x-forwarded-for': nextIp() } });
     check('POST /api/auth/guest ปกติ → 200 { token, user } ไม่มีฟิลด์ guestMerge', okGuest.status === 200 && Object.keys(okGuest.body).sort().join() === 'token,user', JSON.stringify(Object.keys(okGuest.body || {})));
     // เส้นที่ชนแล้วค้นใหม่ (23505): สมาชิกที่ถูกปิดต้องถูกปฏิเสธเหมือนกัน — จำลองด้วยการสลับฟังก์ชันค้น/สร้าง/อัปเกรดของ repository ชั่วคราว (คืนค่าเดิมเสมอ)

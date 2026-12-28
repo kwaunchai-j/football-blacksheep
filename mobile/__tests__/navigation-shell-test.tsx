@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import { renderRouter } from 'expo-router/testing-library';
 
-import { createMemoryStore, GUEST_TOKEN_KEY, MEMBER_TOKEN_KEY } from '../src/auth/storage';
+import { AGE_ANSWER_KEY, createMemoryStore, GUEST_TOKEN_KEY, MEMBER_TOKEN_KEY } from '../src/auth/storage';
 import { createServices, type Services } from '../src/services';
 import { createFakeSocket, roomPayload } from '../test-utils/fakeSocket';
 import { BETA_CONFIG, FULL_CONFIG, createFakeServer, flush, makeUser, type FakeHandler } from '../test-utils/harness';
@@ -41,9 +41,11 @@ type Opts = {
   user?: ReturnType<typeof makeUser>;
   config?: { releaseMode: string; features: Readonly<Record<string, boolean>> } | 'fail';
   handlers?: Record<string, FakeHandler>;
+  /** false = ยังไม่เคยตอบเรื่องอายุ (เปิดแอปครั้งแรก) */
+  answeredAge?: boolean;
 };
 
-function boot({ token, user, config = BETA_CONFIG, handlers = {} }: Opts = {}) {
+function boot({ token, user, config = BETA_CONFIG, handlers = {}, answeredAge = true }: Opts = {}) {
   const server = createFakeServer({
     'GET /api/app/config': config === 'fail' ? { status: 500, body: {} } : { body: config },
     'GET /api/auth/me': { body: { user: user ?? makeUser({ kind: token === 'guest' ? 'guest' : 'member' }) } },
@@ -52,6 +54,7 @@ function boot({ token, user, config = BETA_CONFIG, handlers = {} }: Opts = {}) {
   });
   const secure = createMemoryStore();
   const local = createMemoryStore();
+  if (answeredAge) void local.setItem(AGE_ANSWER_KEY, 'adult');
   if (token === 'member') void secure.setItem(MEMBER_TOKEN_KEY, 'MT');
   if (token === 'guest') void local.setItem(GUEST_TOKEN_KEY, 'GT');
   const real: Services = createServices({
@@ -348,3 +351,57 @@ describe('splash hand-off (T-2803 · MA-17)', () => {
     expect(screen.getByTestId('boot-retry')).toBeTruthy();
   });
 });
+
+// F-18: ด่านอายุ → เข้าระบบ → บัญชีรอลบ → ยกเลิก ผ่าน route จริง
+describe('account gates through the real routes (F-18)', () => {
+  const due = new Date(Date.now() + 7 * 864e5).toISOString();
+  const press = async (id: string) => {
+    await fireEvent.press(await screen.findByTestId(id));
+    await act(() => flush());
+  };
+
+  it('first launch asks the age before login; "under 13" leads nowhere else', async () => {
+    boot({ answeredAge: false });
+    await renderRouter(APP_DIR);
+    expect(await screen.findByText('คุณอายุ 13 ปีขึ้นไปหรือไม่')).toBeTruthy();
+    expect(screen.queryByTestId('login-guest')).toBeNull();
+    await press('age-under-button');
+    expect(await screen.findByTestId('age-under')).toBeTruthy();
+    expect(screen.queryByTestId('login-guest')).toBeNull();
+  });
+
+  it('age → guest → delete account → pending screen → cancel → home', async () => {
+    let deleted = false;
+    const guest = makeUser({ kind: 'guest', publicName: 'guest101', provider: null });
+    const { services, server } = boot({
+      answeredAge: false,
+      handlers: {
+        'GET /api/auth/me': { body: { user: guest } },
+        'POST /api/auth/guest': () =>
+          deleted ? { status: 403, body: { error: 'x', code: 'ACCOUNT_DELETION_PENDING', deletionDueAt: due, cancelToken: 'CT' } } : { body: { token: 'GT', user: guest } },
+        'POST /api/account/deletion': () => {
+          deleted = true;
+          return { body: { deletionDueAt: due } };
+        },
+        'POST /api/account/deletion/cancel': () => {
+          deleted = false;
+          return { body: { token: 'GT2', user: guest, guestMerge: 'none' } };
+        },
+      },
+    });
+    await renderRouter(APP_DIR);
+    await press('age-adult');
+    await press('login-guest');
+    await press('home-profile-link');
+    await press('account-delete');
+    await press('delete-account');
+    await press('delete-dialog-confirm');
+    expect(await screen.findByTestId('deletion-pending-title')).toBeTruthy();
+    expect(screen.queryByTestId('create-room')).toBeNull();
+    await press('deletion-cancel');
+    expect(await screen.findByTestId('create-room')).toBeTruthy();
+    expect(server.callsTo('POST', '/api/account/deletion/cancel')).toHaveLength(1);
+    expect(services.session.getToken()).toBe('GT2');
+  });
+});
+

@@ -82,6 +82,8 @@ async function finishRound(ctx, code) {
       clueRoundsRequired: result.clueRoundsRequired,
       currentTurnNickname: result.currentTurnNickname,
       currentTurnId: result.currentTurnId,
+      inconclusiveCount: result.inconclusiveCount,
+      inconclusiveLimit: result.inconclusiveLimit,
     });
     scheduleClueTimer(ctx, code);
     return;
@@ -92,6 +94,7 @@ async function finishRound(ctx, code) {
 
   ctx.io.to(code).emit(SERVER_EVENTS.ROUND_RESULT, {
     outcome: result.outcome,
+    reason: result.reason, // undefined = ไม่ถูกส่งออกไป
     eliminatedNickname: result.eliminatedNickname,
     blacksheepNickname: result.blacksheepNickname,
     majorityWord: result.majorityWord,

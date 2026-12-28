@@ -2,6 +2,7 @@ const { CLIENT_EVENTS, SERVER_EVENTS } = require('../events');
 const { TIMER } = require('../timers');
 const { rejoinPayload } = require('../payloads');
 const roomFlow = require('../flows/roomFlow');
+const blockFlow = require('../flows/blockFlow');
 const { withdrawFromQueue } = require('../flows/queueFlow');
 const matchmaking = require('../../game/matchmaking');
 const { clearReadyTimer } = require('../flows/readyFlow');
@@ -54,8 +55,8 @@ function registerRoomHandlers(ctx, socket) {
 
   socket.on(
     CLIENT_EVENTS.CREATE_ROOM,
-    safeHandler(socket, async ({ pid: rawPid, mode, clueRounds, difficulty } =
-      /** @type {{ pid?: string, mode?: string, clueRounds?: number, difficulty?: string }} */ ({})) => {
+    safeHandler(socket, async ({ pid: rawPid, mode, clueRounds, difficulty, webRoom } =
+      /** @type {{ pid?: string, mode?: string, clueRounds?: number, difficulty?: string, webRoom?: boolean }} */ ({})) => {
       const pid = sanitizePid(rawPid);
       if (!pid) throw new GameError('เซสชันไม่ถูกต้อง กรุณารีเฟรชหน้า');
       // โหมดที่ปิดด้วยสวิตช์ (RM-18 · "ฉันคือใคร") → error ก่อนแตะฐานข้อมูล (ไม่กินเลขชื่อ guest) · ไม่ตกไปเป็นแกะดำ
@@ -88,6 +89,7 @@ function registerRoomHandlers(ctx, socket) {
         mode,
         clueRounds,
         difficulty,
+        webRoom, // เว็บส่ง true — เป็นคำบอกของ client ไม่ได้ตรวจว่ามาจากเว็บจริง จึงมีผลแค่เลือกเพดานที่ server กำหนด
         userId: user?.id ?? null,
         avatar,
       });
@@ -100,8 +102,10 @@ function registerRoomHandlers(ctx, socket) {
         mode: room.mode,
         difficulty: room.difficulty,
         clueRoundsRequired: room.initialClueRounds,
+        maxPlayers: room.maxPlayers,
         rejoinToken, // ส่งให้เจ้าตัวคนเดียว (socket.emit ไม่ใช่ broadcast)
       });
+      blockFlow.syncRoom(ctx, room.code);
       withdrawFromQueue(ctx, user?.id);
       await releasePreviousSeat(prev, { code: room.code, pid });
     })
@@ -136,9 +140,11 @@ function registerRoomHandlers(ctx, socket) {
         mode: room.mode,
         difficulty: room.difficulty,
         clueRoundsRequired: room.initialClueRounds,
+        maxPlayers: room.maxPlayers,
         rejoinToken, // ส่งให้เจ้าตัวคนเดียว (socket.emit ไม่ใช่ broadcast)
       });
       socket.to(room.code).emit(SERVER_EVENTS.PLAYER_LIST_UPDATE, { players: room.playerList() });
+      blockFlow.syncRoom(ctx, room.code); // มีคนเข้า = ทุกคนในห้องได้รายการของตัวเองใหม่ (BL-4)
       withdrawFromQueue(ctx, user?.id);
       await releasePreviousSeat(prev, { code: room.code, pid });
     })
@@ -181,6 +187,7 @@ function registerRoomHandlers(ctx, socket) {
       bindSocketToRoom(socket, room.code, pid);
       socket.emit(SERVER_EVENTS.REJOINED, rejoinPayload(room, pid, ctx.timers));
       roomFlow.broadcastPlayers(ctx, room);
+      blockFlow.syncRoom(ctx, room.code, { only: socket.id });
       withdrawFromQueue(ctx, user?.id);
       await releasePreviousSeat(prev, { code: room.code, pid });
     } catch (err) {

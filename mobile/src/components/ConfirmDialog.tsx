@@ -13,12 +13,15 @@ export type ConfirmDialogProps = {
   confirmLabel: string;
   cancelLabel?: string;
   destructive?: boolean;
+  /** กำลังทำตามที่ยืนยัน: ปุ่มยืนยันหมุน ปุ่มยกเลิกปิด */
+  busy?: boolean;
+  busyLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
   testID?: string;
 };
 
-export default function ConfirmDialog({ visible, title, message, confirmLabel, cancelLabel = 'ยกเลิก', destructive = false, onConfirm, onCancel, testID }: ConfirmDialogProps) {
+export default function ConfirmDialog({ visible, title, message, confirmLabel, cancelLabel = 'ยกเลิก', destructive = false, busy = false, busyLabel, onConfirm, onCancel, testID }: ConfirmDialogProps) {
   const styles = useThemedStyles(makeStyles);
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel} statusBarTranslucent>
@@ -32,11 +35,13 @@ export default function ConfirmDialog({ visible, title, message, confirmLabel, c
             {message ? <Text style={styles.message}>{message}</Text> : null}
           </View>
           <View style={styles.actions}>
-            <Button compact label={cancelLabel} variant="secondary" onPress={onCancel} testID={testID ? `${testID}-cancel` : undefined} />
+            <Button compact label={cancelLabel} variant="secondary" disabled={busy} onPress={onCancel} testID={testID ? `${testID}-cancel` : undefined} />
             <Button
               compact
               label={confirmLabel}
               onPress={onConfirm}
+              busy={busy}
+              busyLabel={busyLabel}
               tone={destructive ? 'danger' : 'default'}
               testID={testID ? `${testID}-confirm` : undefined}
             />

@@ -50,6 +50,7 @@ async function list({ status = 'pending', limit = 100 } = {}) {
             CASE WHEN r.reported_user_id IS NULL THEN NULL ELSE e.id END AS "reportedAccountId",
             CASE WHEN r.reported_user_id IS NULL THEN NULL ELSE (e.id IS DISTINCT FROM r.reported_user_id) END AS "reportedViaMergedGuest",
             e.public_name AS "reportedCurrentName", e.is_active AS "reportedIsActive",
+            e.deletion_due_at AS "reportedDeletionDueAt",
             e.account_kind AS "reportedAccountKind",
             a.total AS "reportedTotal", a.distinct_reporters AS "reportedDistinctReporters",
             e.merged_into_user_id AS "accountMergedInto"

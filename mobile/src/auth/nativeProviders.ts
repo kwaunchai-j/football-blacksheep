@@ -11,7 +11,8 @@ export type GoogleAdapter = {
 };
 
 export type AppleFullName = { givenName?: string | null; middleName?: string | null; familyName?: string | null };
-export type AppleCredential = { identityToken: string; fullName: AppleFullName | null };
+/** authorizationCode = ใช้ตอนลบบัญชีเท่านั้น (server ใช้ยกเลิกสิทธิ์กับ Apple — DL-4) */
+export type AppleCredential = { identityToken: string; fullName: AppleFullName | null; authorizationCode?: string | null };
 
 export type AppleAdapter = {
   /** เครื่องนี้ใช้ Sign in with Apple ได้ไหม (iOS เท่านั้น — MA-8) */
@@ -67,6 +68,7 @@ export function createAppleAdapter(): AppleAdapter | null {
         const n = cred.fullName;
         return {
           identityToken: cred.identityToken,
+          authorizationCode: cred.authorizationCode ?? null,
           fullName: n ? { givenName: n.givenName, middleName: n.middleName, familyName: n.familyName } : null,
         };
       } catch (err) {

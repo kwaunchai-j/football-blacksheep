@@ -195,7 +195,8 @@ function race(sock, events, timeoutMs = 4000) {
     console.log('\n[4] รูปของ response — ไม่มี DAU/แยกโหมด · ตัวเลขรวมเท่านั้น');
     const shape = (await raw('GET', '/api/admin/stats?days=3')).body;
     const keys = (o) => Object.keys(o).sort();
-    check('คีย์ชั้นบนตรงสัญญาเป๊ะ', isDeepStrictEqual(keys(shape), ['accounts', 'days', 'games', 'gamesPerDay', 'generatedAt', 'live', 'metrics', 'newAccountsPerDay', 'timezone']), keys(shape).join());
+    check('คีย์ชั้นบนตรงสัญญาเป๊ะ', isDeepStrictEqual(keys(shape), ['accounts', 'days', 'games', 'gamesPerDay', 'generatedAt', 'live', 'metrics', 'newAccountsPerDay', 'reports', 'timezone']), keys(shape).join());
+    check('reports = {overdue} — จำนวนรายงานค้างเกิน 3 วัน (PP-4)', isDeepStrictEqual(keys(shape.reports), ['overdue']));
     check('accounts = {deactivated,guests,members,newToday,total} · games = {today,total} (ไม่มีแยกโหมด) · แถวรายวันมีแค่ {day,members,guests} / {day,games,rooms}',
       isDeepStrictEqual(keys(shape.accounts), ['deactivated', 'guests', 'members', 'newToday', 'total']) && isDeepStrictEqual(keys(shape.games), ['today', 'total'])
       && shape.newAccountsPerDay.length === 3 && shape.newAccountsPerDay.every((r) => isDeepStrictEqual(keys(r), ['day', 'guests', 'members']))

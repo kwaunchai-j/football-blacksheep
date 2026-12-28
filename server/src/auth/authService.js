@@ -4,11 +4,8 @@ const walletRepository = require('../db/repositories/walletRepository');
 const { env } = require('../config/env');
 const { features } = require('../config/features');
 const logger = require('../shared/logger');
-const { UnauthorizedError, ForbiddenError } = require('../shared/errors');
-
-// 403 ของบัญชีที่ถูกปิด (design.md GA-12 · MD-10) — ข้อความเดิมของ guest · code ให้แอปแยกจาก 403 อื่น
-const ACCOUNT_DISABLED_MESSAGE = 'บัญชีนี้ถูกปิดการใช้งาน';
-const ACCOUNT_DISABLED_CODE = 'ACCOUNT_DISABLED';
+const { UnauthorizedError, ACCOUNT_DISABLED_MESSAGE, ACCOUNT_DISABLED_CODE } = require('../shared/errors');
+const accountDeletion = require('../account/accountDeletion');
 const { publicAvatar } = require('../shared/avatar');
 const { verifyAuthToken } = require('./tokens');
 const guestUpgrade = require('./guestUpgrade');
@@ -71,16 +68,28 @@ async function resolveGuestForUpgrade(guestToken) {
 // สมาชิกที่ถูกปิด → 403 ACCOUNT_DISABLED (design.md GA-12) — ด่านเดียวของทุกทางที่คืนสมาชิกที่มีอยู่ (หาเจอตรง ๆ · หาเจอหลังชน UNIQUE · หาเจอหลังรวมไม่เข้าเงื่อนไข)
 // ต้องเรียก **ก่อน** แตะแถว guest เสมอ: ไม่ล็อก ไม่รวม ไม่อัปเกรด ไม่ออก token ที่ใช้ไม่ได้ ไม่ให้โบนัส · ใช้ทั้ง beta และ full
 function assertMemberActive(member) {
-  if (!member.is_active) throw new ForbiddenError(ACCOUNT_DISABLED_MESSAGE, ACCOUNT_DISABLED_CODE);
+  if (!member.is_active) throw accountDeletion.disabledError(member);
   return member;
+}
+
+// DL-3 — บัญชีรอลบ: ยังไม่ครบกำหนด → 403 ACCOUNT_DELETION_PENDING พร้อม cancelToken (ไม่ออก token ใช้งาน ไม่แตะ guest)
+// · ครบกำหนดแล้วแต่ยังไม่ถูกกวาด → ลบตอนนี้เลยแล้วคืน null = ทำต่อเหมือนไม่เคยมีบัญชี
+// ต้องเรียก **หลัง** ด่านบัญชีถูกปิดเสมอ (บัญชีที่ปิดยกเลิกการลบไม่ได้)
+async function passDeletionGate(user) {
+  if (!user.deletion_due_at) return user;
+  if (user.deletion_due) {
+    const { status } = await accountDeletion.purgeAccount(user.id);
+    if (status === 'purged' || status === 'gone') return null;
+  }
+  throw accountDeletion.pendingError(user);
 }
 
 // มีสมาชิกด้วย identity นี้อยู่แล้ว + มี guest → รวม (GA-6) · ไม่เข้าเงื่อนไขตอนล็อกแถว (null) → login ปกติเป็นสมาชิกคนนั้น ('none')
 async function mergeOrPlainLogin(guest, existing, find) {
   const merged = await guestUpgrade.mergeGuestIntoMember(guest, existing);
   if (merged) return { user: merged, guestMerge: 'merged' };
-  // ไม่รวม: สมาชิกอาจถูกปิดคั่นกลางระหว่างเช็กกับล็อกแถว → อ่านสถานะล่าสุดอีกครั้งก่อนตอบ (ไม่ออก token ที่ใช้ไม่ได้)
-  return { user: assertMemberActive((await find()) || existing), guestMerge: 'none' };
+  // ไม่รวม: สมาชิกอาจถูกปิดหรือขอลบคั่นกลางระหว่างเช็กกับล็อกแถว → อ่านสถานะล่าสุดอีกครั้งก่อนตอบ (ไม่ออก token ที่ใช้ไม่ได้)
+  return { user: (await find()) || assertMemberActive(existing), guestMerge: 'none' };
 }
 
 // หา-หรือ-สร้างสมาชิก โดยอ้างด้วย id ของผู้ให้บริการอย่างเดียว (google_id / apple_id) — ห้ามจับคู่ด้วยอีเมล (MA-9)
@@ -88,9 +97,13 @@ async function mergeOrPlainLogin(guest, existing, find) {
 // guest (มีเมื่อแนบ guestToken ที่ใช้ได้ใน full): ไม่มีสมาชิกด้วย identity นี้ → อัปเกรดแถว guest เป็นสมาชิก (GA-5 · `upgrade`)
 // · มีแล้ว → รวม guest เข้าสมาชิกนั้น (GA-6) · ทั้งสองทางไม่เข้าเงื่อนไข → ไหลเข้าเส้น login ปกติข้างล่าง
 // คืน { user, guestMerge } (GA-12): 'upgraded' = แถว guest กลายเป็นสมาชิก · 'merged' = รวมเข้าสมาชิกเดิมแล้ว (commit แล้วเท่านั้น) · 'none' = ที่เหลือทั้งหมด
-async function findOrCreateMember({ find, create, upgrade, guest = null }) {
+async function findOrCreateMember({ find: findRow, create, upgrade, guest = null }) {
+  // ทุกทางที่คืนสมาชิกที่มีอยู่ต้องผ่านด่านเดียวกัน: ถูกปิด (GA-12) → รอลบ (DL-3)
+  const find = async () => {
+    const member = await findRow();
+    return member ? passDeletionGate(assertMemberActive(member)) : null;
+  };
   let existing = await find();
-  if (existing) assertMemberActive(existing);
   if (guest && existing) return mergeOrPlainLogin(guest, existing, find);
   if (guest && !existing) {
     try {
@@ -101,11 +114,9 @@ async function findOrCreateMember({ find, create, upgrade, guest = null }) {
       if (err.code !== '23505') throw err;
       existing = await find();
       if (!existing) throw err;
-      assertMemberActive(existing);
       return mergeOrPlainLogin(guest, existing, find);
     }
     existing = await find(); // upgrade ได้ null (guest ถูกใช้ไปก่อน) — อาจมีสมาชิกที่คำขอคู่ขนานเพิ่งสร้าง
-    if (existing) assertMemberActive(existing);
   }
   if (existing) return { user: existing, guestMerge: 'none' };
   let user;
@@ -114,7 +125,7 @@ async function findOrCreateMember({ find, create, upgrade, guest = null }) {
   } catch (err) {
     if (err.code === '23505') {
       const winner = await find();
-      if (winner) return { user: assertMemberActive(winner), guestMerge: 'none' };
+      if (winner) return { user: winner, guestMerge: 'none' };
     }
     throw err;
   }
@@ -158,10 +169,20 @@ function guestDeviceHash(deviceSecret) {
   return crypto.createHash('sha256').update(deviceSecret).digest('hex');
 }
 
+// แถว guest ของเครื่องนี้ก่อนตัดสินเพดานการสร้าง — ที่ครบกำหนดลบแล้วถูกลบตรงนี้ คำขอจึงนับเป็นการสร้างใหม่ (DL-3 · GA-3)
+async function findGuestForLogin(hash) {
+  const user = await userRepository.findByGuestDeviceHash(hash);
+  if (!user || !user.is_active || !user.deletion_due) return user;
+  const { status } = await accountDeletion.purgeAccount(user.id);
+  return status === 'purged' || status === 'gone' ? null : user;
+}
+
 // สร้าง/กลับเข้าบัญชี guest (design.md GA-1 · GA-2 · plan.md T-1401) — ไม่มีโบนัสสมัคร ไม่ผ่าน grantSignupBonus (GA-4)
 // existing = แถวที่ผู้เรียกหาไว้แล้วด้วย hash เดียวกัน (route ใช้ตัดสินว่าคำขอนี้ต้องนับเพดานการสร้างไหม)
 async function loginAsGuest(hash, existing = null) {
   let user = existing || (await userRepository.findByGuestDeviceHash(hash));
+  // รอลบ (DL-3) — บัญชีที่ถูกปิดตอบ ACCOUNT_DISABLED ข้างล่างก่อน · ครบกำหนดแล้ว = ลบแล้วสร้างใหม่ด้วย secret เดิมได้
+  if (user && user.is_active) user = await passDeletionGate(user);
   // 23505 ได้สองสาเหตุ: คำขอพร้อมกันของเครื่องเดียวกันสร้างไปก่อน (หาแถวนั้นกลับมา) หรือเลข SEQUENCE ชนชื่อที่มีอยู่ (ลองเลขถัดไป)
   for (let attempt = 1; !user; attempt += 1) {
     try {
@@ -172,8 +193,8 @@ async function loginAsGuest(hash, existing = null) {
       if (!user && attempt >= 3) throw err;
     }
   }
-  // บัญชีที่ถูกปิด (MD-10): ตอบ 403 ไม่ออก token ที่ใช้ไม่ได้ และไม่สร้างแถวใหม่ให้ secret เดิม
-  if (!user.is_active) throw new ForbiddenError(ACCOUNT_DISABLED_MESSAGE, ACCOUNT_DISABLED_CODE);
+  // บัญชีที่ถูกปิด (MD-10): ตอบ 403 ไม่ออก token ที่ใช้ไม่ได้ และไม่สร้างแถวใหม่ให้ secret เดิม · แนบทางขอลบ (DL-13)
+  if (!user.is_active) throw accountDeletion.disabledError(user);
   return user;
 }
 
@@ -187,8 +208,9 @@ async function findClaimedUser(claims) {
   return userRepository.findById(claims.sub);
 }
 
+// บัญชีรอลบใช้ไม่ได้ (DL-2) — token เดิมตายจาก token_version อยู่แล้ว เงื่อนไขนี้กันซ้ำอีกชั้น
 function isSessionValid(user, claims) {
-  return Boolean(user && user.is_active && user.token_version === claims.tv);
+  return Boolean(user && user.is_active && !user.deletion_due_at && user.token_version === claims.tv);
 }
 
 async function resolveUserFromClaims(claims) {
@@ -207,4 +229,4 @@ async function authenticateClaims(claims) {
   return isSessionValid(user, claims) ? user : null;
 }
 
-module.exports = { signInWithGoogle, signInWithApple, loginWithGoogle, loginWithApple, loginAsGuest, guestDeviceHash, resolveGuestForUpgrade, resolveUserFromClaims, authenticateClaims, toPublicUser };
+module.exports = { signInWithGoogle, signInWithApple, loginWithGoogle, loginWithApple, findGuestForLogin, loginAsGuest, guestDeviceHash, resolveGuestForUpgrade, resolveUserFromClaims, authenticateClaims, toPublicUser };

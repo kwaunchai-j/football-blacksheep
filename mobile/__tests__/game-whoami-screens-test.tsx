@@ -28,6 +28,16 @@ const PENDING_OTHER = { askerId: 'ME', askerNickname: 'สมชาย', targetI
 describe('<WhoamiTurnScreen> (T-2101 · B-812…B-814)', () => {
   const ui: Ui = () => <WhoamiTurnScreen />;
 
+  // F-18 · review.md #155 (จ)
+  it('never shows the name of a blocked player, on screen or to a screen reader', async () => {
+    const h = await mount(ui, [started(), ['whoamiTurnUpdate', whoamiTurnUpdatePayload({ pendingQuestion: PENDING_ME })]]);
+    expect(screen.queryAllByText(/guest101/).length).toBeGreaterThan(0);
+    await fire(h, 'blockedPlayers', { pids: ['P2'], nicknames: ['guest101'] });
+    expect(screen.queryByText(/guest101/)).toBeNull();
+    expect(screen.queryAllByLabelText(/guest101/)).toHaveLength(0);
+    expect(screen.getByTestId('pending-question')).toBeTruthy();
+  });
+
   it('shows the other players’ identities, hides your own ("?"), the turn counter and the countdown', async () => {
     await mount(ui, [started()]);
     expect(screen.getByText('คุณคือใคร?')).toBeTruthy();

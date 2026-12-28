@@ -134,7 +134,7 @@ function parseCsp(header) {
     const jsFiles = files.filter((f) => f.name.endsWith('.js')).map((f) => ({ name: f.name, code: f.text.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n') })); // ตัดบรรทัดคอมเมนต์ ตรวจเฉพาะโค้ด
     const allCode = jsFiles.map((f) => f.code).join('\n');
     const codeOf = (name) => (jsFiles.find((f) => f.name === name) || { code: '' }).code;
-    check('มีไฟล์ js ของทุกหน้า (dashboard · quiz · pairs · entities · headsup · reports)', ['dashboard.js', 'quiz.js', 'pairs.js', 'entities.js', 'headsup.js', 'reports.js', 'api.js', 'admin.js'].every((n) => codeOf(n).length > 0));
+    check('มีไฟล์ js ของทุกหน้า (dashboard · quiz · pairs · entities · headsup · reports)', ['dashboard.js', 'quiz.js', 'pairs.js', 'entities.js', 'headsup.js', 'reports.js', 'deletions.js', 'api.js', 'admin.js'].every((n) => codeOf(n).length > 0));
     check('คีย์ใช้ sessionStorage (api.js)', /sessionStorage\.setItem\(/.test(codeOf('api.js')) && /sessionStorage\.getItem\(/.test(codeOf('api.js')));
     check('ไม่มี cookie / indexedDB ในไฟล์ใดเลย', !/document\.cookie|indexedDB/.test(allCode));
     check('localStorage อยู่ใน theme.js ไฟล์เดียว และไม่แตะคีย์', jsFiles.filter((f) => /localStorage/.test(f.code)).map((f) => f.name).join() === 'theme.js' && !/adminKey|x-admin-key/i.test(codeOf('theme.js')));
@@ -151,7 +151,7 @@ function parseCsp(header) {
 
     console.log('[3b] ขอบเขตของหน้า (ตามที่ผู้ใช้อนุมัติ 2026-12-06)');
     const routes = [...htmlNoComments.matchAll(/data-route="([a-z]+)"/g)].map((m) => m[1]);
-    check('เมนูมี 6 รายการ: ภาพรวม · ทายคำถาม · คู่คำ · คลังคำ · Heads Up · หมวด (T-2407) · รายงานผู้เล่น', JSON.stringify(routes) === JSON.stringify(['dashboard', 'quiz', 'pairs', 'entities', 'headsup', 'reports']), JSON.stringify(routes));
+    check('เมนูมี 7 รายการ: ภาพรวม · ทายคำถาม · คู่คำ · คลังคำ · Heads Up · หมวด (T-2407) · รายงานผู้เล่น · คำขอลบ (WD-4)', JSON.stringify(routes) === JSON.stringify(['dashboard', 'quiz', 'pairs', 'entities', 'headsup', 'reports', 'deletions']), JSON.stringify(routes));
     check('เมนูรายงานผู้เล่นอยู่ใต้กลุ่ม "ดูแลชุมชน" (ตามร่างที่อนุมัติ)', /ดูแลชุมชน<\/div>\s*<a href="#\/reports" data-route="reports"><span>รายงานผู้เล่น<\/span>/.test(htmlNoComments));
     check('ใช้ชื่อ "คลังคำ" ไม่เหลือ "ตัวตน / คำ" ในหน้า', html.includes('คลังคำ') && files.every((f) => !/ตัวตน \/ คำ/.test(f.text)));
     check('ไม่มี DAU / "คนที่เล่นจริง" / ป้ายที่มาของร่าง ในหน้าจริง', !/DAU|คนที่เล่นจริง|ต้องให้ server ทำเพิ่ม|ต้องให้คุณตัดสิน|ป้ายที่มา/.test(`${allCode}
@@ -223,6 +223,17 @@ ${htmlNoComments}`));
     const Rp = boot(reply(200, {}));
     vm.runInContext(files.find((x) => x.name === 'reports.js').text, Rp, { filename: 'reports.js' });
     const L = Rp.Admin.reportsLogic;
+
+      // review.md #153: กล่องปฏิเสธคำขอลบต้องไม่สัญญาว่า "บัญชีไม่ถูกลบ" เมื่อบัญชีกดลบในแอปไว้ด้วย
+      const Dp = { Admin: { dom: {}, ui: {} }, Intl, Date, Number, Math };
+      Dp.window = Dp;
+      vm.createContext(Dp);
+      vm.runInContext(files.find((x) => x.name === 'deletions.js').text, Dp, { filename: 'deletions.js' });
+      const { rejectNote } = Dp.Admin.deletionsLogic;
+      const both = rejectNote({ appDeletionDueAt: '2027-01-05T03:00:00Z' });
+      const webOnly = rejectNote({ appDeletionDueAt: null });
+      check('ปฏิเสธคำขอของบัญชีที่กดลบในแอปด้วย → บอกว่ายังถูกลบตามกำหนด พร้อมวันที่ · ไม่บอกว่าไม่ถูกลบ', /ยังถูกลบตามกำหนด \(5 ม\.ค\. 2570\)/.test(both) && !both.includes('บัญชีไม่ถูกลบ'), both);
+      check('ปฏิเสธคำขอจากเว็บอย่างเดียว → บอกว่าไม่ถูกลบ "จากคำขอนี้" และกรณีกดลบในแอป', webOnly.includes('ไม่ถูกลบจากคำขอนี้') && webOnly.includes('ถ้าเจ้าของกดลบในแอปด้วย'), webOnly);
     check('reports.js ลงทะเบียนหน้า reports ใน Admin.pages', typeof Rp.Admin.pages.reports.mount === 'function');
     check('ตัวนับ null = "นับไม่ได้" (ไม่ใช่ 0) · undefined ก็นับไม่ได้ · 0 จริงแสดง 0', L.countText(null, 'ครั้ง') === 'นับไม่ได้' && L.countText(undefined, 'คน') === 'นับไม่ได้' && L.countText(0, 'ครั้ง') === '0 ครั้ง' && L.countText(1234, 'คน') === '1,234 คน', JSON.stringify([L.countText(null, 'x'), L.countText(0, 'ครั้ง')]));
     check('ข้อความหลักฐาน: null/ว่าง/ช่องว่างล้วน = ไม่มีข้อความ (ข้อความกลางข้อเดียว) · มีตัวอักษร = มี', !L.hasText({ contextText: null }) && !L.hasText({}) && !L.hasText({ contextText: '  \n ' }) && L.hasText({ contextText: 'ซัวเรซ' }) && /ไม่มีข้อความ/.test(L.NO_TEXT) && /ไม่เคยมี/.test(L.NO_TEXT) && /ถูกลบ/.test(L.NO_TEXT));

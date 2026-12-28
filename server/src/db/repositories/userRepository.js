@@ -10,22 +10,23 @@ const { ConflictError } = require('../../shared/errors');
 // account_kind: 'guest' | 'member' — **ด่านสิทธิ์ทุกด่านต้องอ่านจากคอลัมน์นี้ (ที่มาจากฐาน) ไม่ใช่จาก claim ใน token** (design.md MA-4)
 const PUBLIC_COLUMNS = `id, email, display_name, public_name, public_name_set_at, coin_balance, token_version, is_active, created_at,
   avatar_kind, avatar_ref, equipped_frame_code, account_kind,
+  deletion_due_at, (deletion_due_at <= now()) AS deletion_due,
   (google_id IS NOT NULL) AS has_google, (apple_id IS NOT NULL) AS has_apple`;
 
 async function findByGoogleId(googleId) {
-  const { rows } = await query(`SELECT ${PUBLIC_COLUMNS} FROM users WHERE google_id = $1`, [googleId]);
+  const { rows } = await query(`SELECT ${PUBLIC_COLUMNS}, merged_into_user_id FROM users WHERE google_id = $1`, [googleId]);
   return rows[0] || null;
 }
 
 // อ้างด้วย apple_id (= claim `sub` ของ identity token) เท่านั้น — ห้ามหาด้วยอีเมลเด็ดขาด (design.md MA-9)
 async function findByAppleId(appleId) {
-  const { rows } = await query(`SELECT ${PUBLIC_COLUMNS} FROM users WHERE apple_id = $1`, [appleId]);
+  const { rows } = await query(`SELECT ${PUBLIC_COLUMNS}, merged_into_user_id FROM users WHERE apple_id = $1`, [appleId]);
   return rows[0] || null;
 }
 
 // บัญชี guest อ้างด้วย sha256 ของ device secret เท่านั้น (design.md GA-2) — ผู้เรียกส่งค่าที่ hash แล้ว ห้ามส่งค่าดิบมาถึงชั้นนี้
 async function findByGuestDeviceHash(hash) {
-  const { rows } = await query(`SELECT ${PUBLIC_COLUMNS} FROM users WHERE guest_device_hash = $1`, [hash]);
+  const { rows } = await query(`SELECT ${PUBLIC_COLUMNS}, merged_into_user_id FROM users WHERE guest_device_hash = $1`, [hash]);
   return rows[0] || null;
 }
 

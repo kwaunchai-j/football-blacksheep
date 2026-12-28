@@ -33,6 +33,9 @@
   const kindLabel = (kind) => (kind === 'guest' ? 'guest' : kind === 'member' ? 'สมาชิก' : '');
   const hasAccount = (r) => r.reportedUserId !== null && r.reportedUserId !== undefined;
   const isPending = (r) => !r.reviewedAt;
+  // ตรวจรายงานภายใน 3 วัน (design.md PP-4 · ST-18)
+  const OVERDUE_MS = 3 * 24 * 60 * 60 * 1000;
+  const isOverdue = (r, now) => isPending(r) && new Date(r.createdAt).getTime() < (now || Date.now()) - OVERDUE_MS;
   const reporterLabel = (r) => {
     if (r.reporterUserId !== null && r.reporterUserId !== undefined) return `บัญชี #${r.reporterUserId}`;
     if (r.reporterPid) return `pid ${String(r.reporterPid).slice(0, 8)}…`;
@@ -47,11 +50,11 @@
     return [r.reportedName, r.reportedCurrentName, r.roomCode].some((v) => String(v || '').toLowerCase().includes(q));
   }
 
-  Admin.reportsLogic = { LIMIT, NO_TEXT, UNCOUNTABLE, when, countText, hasText, displayName, kindLabel, hasAccount, isPending, reporterLabel, matches };
+  Admin.reportsLogic = { LIMIT, NO_TEXT, UNCOUNTABLE, when, countText, hasText, displayName, kindLabel, hasAccount, isPending, isOverdue, reporterLabel, matches };
 
   /* ---------- ชิ้นส่วนเล็ก ---------- */
   const kindFlag = (r) => (kindLabel(r.reportedAccountKind) ? h('span', { class: 'flag' }, kindLabel(r.reportedAccountKind)) : null);
-  const accountLine = (r) => (hasAccount(r) ? `บัญชี #${r.reportedUserId}` : 'ไม่มีบัญชีผูก (รายงานเก่า)');
+  const accountLine = (r) => (hasAccount(r) ? `บัญชี #${r.reportedUserId}` : 'ไม่มีบัญชีผูก (รายงานเก่า หรือบัญชีถูกลบแล้ว)');
   const renamed = (r) => Boolean(r.reportedCurrentName && r.reportedName && r.reportedCurrentName !== r.reportedName);
   const countCell = (value, unit) => (hasNum(value) ? countText(value, unit) : h('span', { class: 'wmsg' }, UNCOUNTABLE));
 
@@ -59,6 +62,8 @@
     return [
       isPending(r) ? h('span', { class: 'flag warn' }, 'รอตรวจ') : h('span', { class: 'flag on' }, 'ตรวจแล้ว'),
       r.reportedIsActive === false ? [' ', h('span', { class: 'flag bad' }, 'บัญชีปิดอยู่')] : null,
+      r.reportedDeletionDueAt ? [' ', h('span', { class: 'flag warn' }, 'รอลบ')] : null,
+      isOverdue(r) ? [' ', h('span', { class: 'flag bad' }, 'ค้างเกิน 3 วัน')] : null,
     ];
   }
 
@@ -116,6 +121,8 @@
     const noteField = ui.field('', ui.textArea({ maxlength: NOTE_MAX, rows: 4, value: r.reviewedNote || '', placeholder: 'พิมพ์บันทึก…' }));
     const counter = h('div', { class: 'sub', 'aria-live': 'polite' });
     const reviewHint = h('div', { class: 'sub' });
+    // บันทึกผลตรวจไม่ถูกลบตามบัญชี (design.md DL-5)
+    const noteWarning = h('div', { class: 'sub' }, 'ห้ามใส่ชื่อ อีเมล หรือข้อมูลติดต่อของผู้เล่นในบันทึก — บันทึกยังอยู่หลังบัญชีถูกลบ');
     const labelEl = noteField.el.querySelector('label');
     const syncCounter = () => { counter.textContent = `${noteField.control.value.length} / ${NOTE_MAX}`; };
     noteField.control.addEventListener('input', syncCounter);
@@ -129,7 +136,7 @@
 
     function renderAccount(okText) {
       if (!hasAccount(r)) {
-        replace(acctHost, h('b', null, 'บัญชีผู้ถูกรายงาน'), h('div', { class: 'sub' }, 'รายงานเก่านี้ไม่ได้ผูกกับบัญชี จึงปิดบัญชีจากหน้านี้ไม่ได้'));
+        replace(acctHost, h('b', null, 'บัญชีผู้ถูกรายงาน'), h('div', { class: 'sub' }, 'รายงานนี้ไม่ได้ผูกกับบัญชี (รายงานเก่า หรือบัญชีถูกลบแล้ว) จึงปิดบัญชีจากหน้านี้ไม่ได้'));
         return;
       }
       const known = typeof r.reportedIsActive === 'boolean';
@@ -185,7 +192,7 @@
       hasText(r)
         ? h('div', { class: 'evid', tabindex: '0', role: 'region', 'aria-label': 'ข้อความที่ถูกรายงาน' }, r.contextText)
         : h('div', { class: 'evid gone' }, h('b', null, NO_TEXT), h('div', { class: 'sub' }, 'ระบบแยกสองกรณีนี้ไม่ได้ · จำนวนรายงานที่นับไว้ไม่ถูกลบตามข้อความ')));
-    const review = h('div', { class: 'blk' }, reviewHead, noteField.el, counter, msgHost, reviewHint);
+    const review = h('div', { class: 'blk' }, reviewHead, noteField.el, noteWarning, counter, msgHost, reviewHint);
 
     renderReviewTexts();
     renderAccount('');

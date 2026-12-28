@@ -7,7 +7,6 @@ const { UnauthorizedError } = require('../../shared/errors');
 const asyncHandler = require('../middlewares/asyncHandler');
 const { signAuthToken } = require('../../auth/tokens');
 const { parseGoogleLogin, parseAppleLogin, parseGuestLogin } = require('../validators/authValidator');
-const userRepository = require('../../db/repositories/userRepository');
 
 // ทุกเส้น login คืน { token, user } (design.md MA-4) — client เก็บ token แล้วส่ง Authorization: Bearer ทุกคำขอ
 // ไม่มี Set-Cookie อีกต่อไป · guestToken ที่ client แนบมา: ใน full อัปเกรด/รวม guest เข้าบัญชี (GA-5 · GA-6 · T-1403/T-1404) · ใน beta ถูกเมิน (RM-5)
@@ -29,7 +28,7 @@ const googleLogin = asyncHandler(async (req, res) => {
 const prepareGuestLogin = asyncHandler(async (req, res, next) => {
   const { deviceSecret } = parseGuestLogin(req.body);
   const hash = authService.guestDeviceHash(deviceSecret);
-  res.locals.guest = { hash, existing: await userRepository.findByGuestDeviceHash(hash) };
+  res.locals.guest = { hash, existing: await authService.findGuestForLogin(hash) };
   next();
 }, 'เข้าเล่นแบบ guest ไม่สำเร็จ');
 

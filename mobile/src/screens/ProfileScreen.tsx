@@ -6,6 +6,7 @@ import type { PublicUser } from '../api/auth';
 import { ApiError } from '../api/client';
 import { fetchProfileOptions, setAvatar, setFrame, type FrameOption } from '../api/profile';
 import { useUserState } from '../auth/useUser';
+import AccountSection from '../components/AccountSection';
 import AlertLine from '../components/AlertLine';
 import Button from '../components/Button';
 import PlayerAvatar from '../components/PlayerAvatar';
@@ -28,7 +29,7 @@ import { useThemedStyles } from '../useTheme';
 // หน้าตาตามฉบับอนุมัติ 2026-12-08 (T-2804 · `uxui/redesign-v2.html` จอ "โปรไฟล์และกรอบ" · UX-32 · UX-57): แถบบนมีปุ่มกลับ · แผงตัวตน · ตัวเลือกธีม · แท็บ รูปโปรไฟล์ / กรอบ (เริ่มที่ "กรอบ" ตามสถานะแรกของร่าง) · ช่องเลือก 4 คอลัมน์ · ออกจากระบบติดล่าง
 // สถานะที่ครบ: guest · กำลังโหลด (โครงรอ) · โหลดไม่สำเร็จ + ลองใหม่ · กำลังบันทึก (ตารางจาง + ข้อความ) · บันทึกไม่สำเร็จ · ยังไม่มีกรอบ · ชื่อ/อีเมลยาว (ขึ้นบรรทัดใหม่ ไม่ตัด)
 // server ตอบ { user } ทุกครั้งที่แก้ → ใช้เป็นแหล่งความจริงเสมอ ไม่เดาสถานะเอง
-export default function ProfileScreen({ services }: { services: Pick<Services, 'api' | 'user' | 'features' | 'frames' | 'signOut'> }) {
+export default function ProfileScreen({ services }: { services: Pick<Services, 'api' | 'apiBaseUrl' | 'user' | 'features' | 'frames' | 'signOut'> }) {
   const styles = useThemedStyles(makeStyles);
   const router = useRouter();
   const [tab, setTab] = useState<'avatar' | 'frame'>('frame');
@@ -241,6 +242,13 @@ export default function ProfileScreen({ services }: { services: Pick<Services, '
       ) : null}
 
       {actionError ? <AlertLine testID="profile-action-error">{actionError}</AlertLine> : null}
+
+      <AccountSection
+        guest={user.kind === 'guest'}
+        apiBaseUrl={services.apiBaseUrl}
+        onBlocked={() => router.push('/blocked-players')}
+        onDelete={() => router.push('/delete-account')}
+      />
     </ScreenFrame>
   );
 }

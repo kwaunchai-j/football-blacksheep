@@ -12,11 +12,14 @@ export class ApiError extends Error {
   readonly status: number;
   /** รหัสจาก server (เช่น ACCOUNT_DISABLED) — ไม่มี = undefined */
   readonly code?: string;
-  constructor(status: number, message: string, code?: string) {
+  /** body ของคำตอบที่ล้ม — ใช้กับ code ที่มีข้อมูลประกอบ (ACCOUNT_DELETION_PENDING: deletionDueAt · cancelToken) */
+  readonly data?: Record<string, unknown>;
+  constructor(status: number, message: string, code?: string, data?: Record<string, unknown>) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
+    this.data = data;
   }
 }
 
@@ -107,7 +110,7 @@ export function createApiClient({ baseUrl, getToken, onUnauthorized, fetchImpl }
         else onUnauthorized?.(tokenSent);
       }
       const message = typeof data?.error === 'string' && data.error ? data.error : FALLBACK_ERROR_MESSAGE;
-      throw new ApiError(res.status, message, code);
+      throw new ApiError(res.status, message, code, data as Record<string, unknown> | undefined);
     }
     return data as T;
   }

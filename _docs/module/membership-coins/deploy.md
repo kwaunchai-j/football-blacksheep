@@ -392,7 +392,7 @@ GOOGLE_IOS_CLIENT_ID=<ถ้ามี>
 | PORT | ไม่ตั้ง — Render กำหนดให้ | `env.js` อ่าน `PORT` |
 | SSL ของ pg | ไม่ต้องแก้โค้ด | เอกสาร Render: internal URL "รองรับ TLS แบบเลือกได้" — `pg` ต่อแบบไม่เข้ารหัสผ่านเครือข่ายภายในได้ · `connectionString` ใน Blueprint เป็น internal URL |
 
-**ค่า env ในไฟล์** (ชื่อ — ไม่มีความลับในไฟล์): `NODE_VERSION` · `NODE_ENV=production` · `RELEASE_MODE=beta` · `DATABASE_URL` (fromDatabase) · `ADMIN_KEY` · `JWT_SECRET` · `APPLE_NONCE_SECRET` (สามตัวนี้ `generateValue: true` — Render สุ่มให้) · `GOOGLE_CLIENT_IDS` (`sync: false` — ผู้ใช้กรอก) · `APPLE_BUNDLE_ID=com.futdiva.app` (ค่าจริงจาก `mobile/app.config.ts` · ไม่ใช่ความลับ) · `AD_MOCK_REWARDED=false` · `ADS_REWARDED_ENABLED=false` · `TRUST_PROXY=1` · `SEED_ON_BOOT=false`
+**ค่า env ในไฟล์** (ชื่อ — ไม่มีความลับในไฟล์): `NODE_VERSION` · `NODE_ENV=production` · `RELEASE_MODE=beta` · `DATABASE_URL` (fromDatabase) · `ADMIN_KEY` · `JWT_SECRET` · `APPLE_NONCE_SECRET` (สามตัวนี้ `generateValue: true` — Render สุ่มให้) · `GOOGLE_CLIENT_IDS` (`sync: false` — ผู้ใช้กรอก) · `APPLE_BUNDLE_ID=com.futdiva.app` (ค่าจริงจาก `mobile/app.config.ts` · ไม่ใช่ความลับ) · `AD_MOCK_REWARDED=false` · `ADS_REWARDED_ENABLED=false` · `TRUST_PROXY=2` (แก้จาก `1` เมื่อ 2026-12-27 — วัดจากของจริง §13.9) · `WEB_APP_DIR=mobile/dist` (เพิ่ม 2026-12-27 สำหรับ v0.3.0 — §15) · `SEED_ON_BOOT=false`
 ที่ production บังคับแล้ว server ไม่บูตถ้าขาด (อ่านจาก `server/src/config/env.js` `FATAL_IN_PRODUCTION`): `APPLE_NONCE_SECRET` · `DATABASE_URL` · `JWT_SECRET` · `ADMIN_KEY` · `AD_MOCK_REWARDED` ปิด · `GOOGLE_CLIENT_IDS` · `APPLE_BUNDLE_ID` — ครบทุกตัวในไฟล์ · ตัวที่เหลือมีค่าตั้งต้นในโค้ด
 
 **ผลลองบูตจากฐานว่าง (2026-12-22 · เครื่องของ dev · Windows · PostgreSQL 17 ที่ 127.0.0.1:54330 ฐานชั่วคราว `fbs_render_try` · ใช้สำเนาไฟล์ที่ track ใน git ของ repo ใส่โฟลเดอร์ชั่วคราวแล้วรัน build + start จาก `render.yaml` จริง · `NODE_ENV=production` · ค่าลับสุ่มรูปแบบเดียวกับ `generateValue`)**
@@ -460,7 +460,7 @@ Dashboard → `futdiva-server` → **Environment** → แถว `ADMIN_KEY` →
 
 - **ไม่เคยรัน Blueprint บน Render จริง** — ตรวจชื่อ field กับ blueprint-spec แล้ว และ YAML อ่านผ่าน แต่ Render อาจปฏิเสธตอน Apply (เช่น `ipAllowList: []` กับแผนฟรี · `NODE_VERSION` 22.14.0 มีให้ใช้ไหม) — ถ้าล้ม ส่งข้อความ error มา
 - ลองบูตบน **Windows** ไม่ใช่ Linux ของ Render: start command ใช้ไวยากรณ์ POSIX (`[ ]` · `( )` · `exec`) ที่ Git Bash รับได้ · **ไม่ได้ตรวจว่า `exec` ทำให้ SIGTERM ถึง node และปิดอย่างเรียบร้อย** (บน Windows หยุดด้วย kill แรง)
-- **`TRUST_PROXY=1` เป็นการสันนิษฐาน** — ไม่พบเอกสาร Render ที่ระบุจำนวนชั้น proxy/รูปแบบ `X-Forwarded-For` · ถ้าผิด rate limit อาจเห็น IP ของ proxy แทนผู้เล่น (ผู้เล่นใช้โควตาร่วมกัน) · ยังไม่ได้ตรวจกับ Render จริง
+- **`TRUST_PROXY` บน Render = `2`** (วัดจากของจริง 2026-12-27 — ค่า `1` เดิมผิด ผู้เล่นทุกเครือข่ายใช้โควตาร่วมกัน · รายละเอียดใน §14) · Render ไม่ได้ระบุจำนวนชั้นไว้ในเอกสารที่พบ ถ้าย้ายแผนหรือผู้ให้บริการต้องวัดใหม่
 - **`npm audit --omit=dev` พบช่องโหว่ใน lockfile ปัจจุบัน 9 รายการ** (ไม่ได้แก้ — งานโค้ด/lockfile ไม่ใช่ของ devops): `proxy-addr` ระดับ **critical** (IP spoofing เมื่อใช้ trust proxy — เกี่ยวกับข้อก่อนหน้าโดยตรง) · `body-parser` / `engine.io` (socket.io) / `ws` ระดับ high (DoS) · `qs` / `ip-address` / `uuid` moderate · รายงานให้ backend-engineer พิจารณา `npm audit fix` ก่อนเปิดให้คนนอกใช้
 - build ที่ Render ใช้ commit ที่ push เท่านั้น — สิ่งที่ยังไม่ commit ใน repo ไม่ขึ้น (ตอนลองใช้เฉพาะไฟล์ที่ track ใน git)
 - ฐานฟรีไม่มี backup: ข้อมูลที่แอดมินใส่ใน POC หายได้ทุกเมื่อ (maintenance/หมดอายุ) — ไม่ควรใส่ข้อมูลที่ทำใหม่ไม่ได้
@@ -588,7 +588,7 @@ git rev-list -n 1 v0.1.0
 5. **กติกาที่ควรทำตั้งแต่ตอนเขียน migration** (`system-analyst` / `backend-engineer` — บันทึกไว้ที่นี่เพื่อให้ผู้ใช้ถามได้ ไม่ได้แก้อะไรในโค้ด):
    - **เพิ่มก่อน ลบทีหลัง (expand → contract)**: เวอร์ชันที่ปล่อยทำ migration แบบ **เพิ่มอย่างเดียว** (ตาราง/คอลัมน์ใหม่ที่ยอมให้ว่าง หรือมีค่าตั้งต้น · แถวข้อมูลใหม่) · ส่วนที่ลบ/เปลี่ยนชื่อ/เข้มข้นขึ้น ทำในเวอร์ชันถัด ๆ ไปหลังมั่นใจแล้วว่าไม่ถอย — migration ที่ผ่านมา (0003 0004 0005) เป็นแบบนี้อยู่แล้ว · **ประโยชน์จริงของกติกานี้ ณ ตอนนี้** คือ เมื่อ deploy ล้มหลัง migrate ผ่าน ตัวเก่าที่ยังรันอยู่ยังใช้ฐานใหม่ได้ (แถวที่ 3 ของตารางข้างบน) — **ไม่ได้ทำให้โค้ดเก่า start กับฐานใหม่ได้** เพราะ runner ตรวจจากไฟล์ ไม่ใช่จากว่า migration เพิ่มอย่างเดียวหรือไม่
    - **ทุก deploy ที่มี migration = MINOR + สำรองฐานก่อน** (§14.1, §14.2)
-   - migration ที่ติดป้าย `-- migrate:irreversible` (ลบข้อมูลจริง) บนฐานที่มีข้อมูลแล้ว: runner ปฏิเสธ (exit 3) เพราะ start command ของ Blueprint ไม่ใส่ธงโดยเจตนา → deploy ล้ม · ต้องรันเองจากเครื่องคุณด้วย External URL + `--allow-irreversible <id> --confirm-production` + `pg_dump` (§13.9) · ปัจจุบันยังไม่มีไฟล์ไหนติดป้ายนี้ (ตรวจ `server/src/db/migrations/*.sql` แล้ว)
+   - migration ที่ติดป้าย `-- migrate:irreversible` (ลบข้อมูลจริง) บนฐานที่มีข้อมูลแล้ว: runner ปฏิเสธ (exit 3) เพราะ start command ของ Blueprint ไม่ใส่ธงโดยเจตนา → deploy ล้ม · ต้องรันเองจากเครื่องคุณด้วย External URL + `--allow-irreversible <id> --confirm-production` + `pg_dump` (§13.9) · **แก้ 2026-12-27: `0006_store_compliance` ติดป้ายนี้แล้ว** (ล้างชื่อผู้เล่นใน `game_rounds`) — ขั้นตอนเต็ม + ลำดับ + ทางถอยอยู่ใน **§15** (ไฟล์ก่อนหน้านี้ 0001–0005 ไม่มีป้าย)
    - **ถ้าอยากให้ "ถอยข้าม migration ได้จริง" ต้องแก้โค้ด runner** (เช่น ให้โค้ดเก่ายอมรับ migration ที่ไม่รู้จักโดยตั้งธงชัดเจน) — **ไม่ได้ทำ** เพราะเป็นการผ่อนด่าน MR-12 ที่ `system-analyst` ออกแบบไว้ และไม่ใช่งาน devops · รายงานให้ผู้ใช้ตัดสินแล้ว ถ้าต้องการให้ส่งต่อ `system-analyst` → `backend-engineer`
 6. **ก่อนเปิด open beta**: แผนเสียเงินของ Render Postgres มีระบบกู้คืน/backup ของมันเอง (แผนฟรี "ไม่มีระบบกู้คืน" ตามเอกสาร) — รายละเอียดช่วงเวลาที่กู้ได้ดู [postgresql-backups](https://render.com/docs/postgresql-backups) · ไม่ได้ตรวจราคา/ช่วงเวลาของแต่ละแผนในรอบนี้
 
@@ -639,9 +639,10 @@ Get-Item $out | Select-Object Name, Length
    & "$pg\pg_restore.exe" --dbname=$env:RENDER_DB_URL --verbose --clean --if-exists --no-owner --no-privileges $in
    ```
    (`--clean --if-exists` ลบของเดิมก่อนสร้างใหม่ — รูปแบบเดียวกับตัวอย่าง restore ในเอกสาร Render · เอกสารเตือนให้ restore ลงฐานว่างเป็นหลัก)
+   - **แก้ 2026-12-27 (ซ้อมแล้วกับฐานชั่วคราว):** ถ้าฐานปัจจุบันผ่าน migration `0006` แล้ว (มีตาราง `user_blocks`/`account_deletion_requests` อ้างอิง `users`) คำสั่งข้างบน **ล้ม** (`cannot drop … because other objects depend on it`) → ต้อง `DROP SCHEMA IF EXISTS public CASCADE` ก่อนแล้ว `pg_restore` โดยไม่ใส่ `--clean` — ดู §15.6 · ซ้อมวนรอบ dump→restore บนเครื่องแล้ว (แก้ข้อค้างใน §14.8) แต่ยังไม่ได้ลองกับ Render จริง
 3. ตรวจ: `& "$pg\psql.exe" --dbname=$env:RENDER_DB_URL -c "SELECT id FROM schema_migrations ORDER BY id"` ต้องเห็นรายการ migration เท่ากับตอนสำรอง
 4. ปิด IP (ข้อ ง.) → **Resume** service → Manual Deploy → Deploy a specific commit = commit ของ tag เก่า → ตรวจ Logs/health (§14.2 ข้อ 7) → บันทึก §14.7
-- **ไม่ได้ลองขั้นตอน restore นี้กับ Render จริง** และไม่ได้ลองวนรอบ dump→restore บนเครื่อง · ถ้าอยากมั่นใจก่อนต้องใช้จริง ให้ขอ `devops` ลองกับฐานชั่วคราวบนเครื่อง (ไม่แตะ Render) · ฐานฟรี **ถูกลบเมื่อครบ 30 วัน+14 วันผ่อนผัน** (§13.3) — ถ้าสร้างวันที่ 2026-12-22 ครบ 30 วันประมาณ **2027-01-21** (คำนวณจากวันที่ผู้ใช้บอก — ดูวันที่สร้างจริงที่หน้า Info ของฐาน)
+- **ไม่ได้ลองขั้นตอน restore นี้กับ Render จริง** (วนรอบ dump→restore ลองบนฐานชั่วคราวในเครื่องแล้ว 2026-12-27 — §15.9) · ฐานฟรี **ถูกลบเมื่อครบ 30 วัน+14 วันผ่อนผัน** (§13.3) — ถ้าสร้างวันที่ 2026-12-22 ครบ 30 วันประมาณ **2027-01-21** (คำนวณจากวันที่ผู้ใช้บอก — ดูวันที่สร้างจริงที่หน้า Info ของฐาน)
 
 ### 14.6 ถอยแอปมือถือ (สั้น ๆ)
 
@@ -657,6 +658,7 @@ Get-Item $out | Select-Object Name, Length
 |---|---|---|---|---|---|---|---|
 | `v0.1.0` (ข้อเสนอ) | `1fd96ae` (`1fd96aef51ce69eedfbbbb2369e185f5357870a5`) | 2026-12-22 | Render free · Singapore · `futdiva-server` + `futdiva-db` | 0001–0005 ทั้งหมด (ฐานว่าง — ไม่ต้องสำรอง) | ไม่มี (ฐานใหม่) | ผู้ใช้รายงาน: เปิด `/admin` ได้ · seed คลังคำแล้ว · **`devops` ไม่ได้ตรวจเอง** · ค้างตรวจ: ตั้ง `SEED_ON_BOOT` กลับเป็น `false` แล้วหรือยัง (§13.6) | **ยังไม่ได้สร้าง** — รอผู้ใช้รันคำสั่งใน §14.1 |
 | `v0.2.1` | `6e60d5e` (`6e60d5e3e9a44f55057ab638141909f2d987b7e6`) | 2026-12-27 | Render free · Singapore · `futdiva-server` | ไม่มี | ไม่ต้องใช้ (ไม่มี migration) | **สำเร็จ** — ผู้ใช้สั่งใน chat ให้ session ประสานงานตั้ง `SEED_ON_BOOT=false` และกด Deploy latest commit · ตรวจเอง: `/api/health` ตอบ `commit: 6e60d5e` · Logs ไม่มี error และ "ไม่มีไฟล์ค้าง" · ไฟล์ `/admin` ตรงกับ tag · WebSocket ต่อได้และปฏิเสธคนไม่มี token · ปลอม `X-Forwarded-For` แล้วไม่ได้โควตาใหม่ · **ยังไม่ยืนยัน**: คนละเครือข่ายได้โควตาแยกกันไหม (`TRUST_PROXY`) · มือถือจริง · login Google/Apple จริง · `v0.2.0` ไม่เคย deploy (ข้ามจาก `v0.1.0`) | สร้างและ push แล้ว |
+| `v0.2.1` (เปลี่ยนค่าตั้ง) | `5bf9b53` | 2026-12-27 | Render free · Singapore · `futdiva-server` | ไม่มี | ไม่ต้องใช้ (ไม่มี migration) | **สำเร็จ** — ผู้ใช้อนุมัติใน chat · โค้ด server เท่ากับ `6e60d5e` (ต่างเฉพาะ `deploy.md` กับ `mobile/eas.json`) · เปลี่ยน `TRUST_PROXY` จาก `1` เป็น `2` · ค่า 1: คำขอจากเน็ตมือถือของผู้ใช้ลดโควตาของเครื่องนี้ · ค่า 2: รีเฟรชจากเน็ตมือถือแล้วโควตาของเครื่องนี้ไม่ลด และปลอม header ที่อยู่ 6 แบบไม่ได้โควตาใหม่ · **502 ตอนตื่น**: เห็นหนึ่งครั้ง ตอบก่อนโปรเซสแอปเริ่ม และ log แอปไม่มี error (น่าจะมาจากการปลุกของแผนฟรี) | ไม่มี tag ใหม่ |
 
 **ตารางความเข้ากันได้ server ↔ แอป**: ยังไม่มี (ยังไม่มีแอปที่ปล่อยจริง)
 
@@ -667,7 +669,207 @@ Get-Item $out | Select-Object Name, Length
 - **ถอยข้าม migration ไม่ได้ด้วยโค้ดปัจจุบัน** (§14.4) — เป็นผลของด่าน MR-12 ที่ตั้งใจไว้ ไม่ใช่ข้อบกพร่อง แต่ต้องรู้ก่อนปล่อยเวอร์ชันแรกที่มี migration · ไม่ได้แก้
 - **ตัวเก่าที่ live หลัง migrate ผ่านแต่ start ล้ม** อาจบูตไม่ขึ้นเมื่อถูกปลุก/รีสตาร์ต (อนุมาน ยังไม่ยืนยัน) · ถ้าเจอ ให้รีบ roll forward
 - **ไฟล์สำรองมีข้อมูลผู้ใช้จริง** และอยู่ในเครื่องคุณเครื่องเดียว — เก็บให้ปลอดภัย (ไม่ใส่ git ไม่ส่งแชต)
-- **กระบวนการสำรอง/คืนข้อมูลยังไม่เคยลองวนรอบจริง** (dump → restore) — ไม่ได้ลองกับ Render และไม่ได้ลองบนเครื่อง
-- **Blueprint Auto Sync เปิดอยู่** (ค่าตั้งต้น): การ push ที่แก้ `render.yaml` ทับค่าที่แก้ในหน้าเว็บได้ (เช่น `SEED_ON_BOOT`, `ipAllowList`) และ **อาจ redeploy** service (เอกสาร: "Render automatically redeploys any affected services … you can also disable this") ทั้งที่ตั้ง `autoDeployTrigger: "off"` — ไม่ได้ตรวจว่าสองค่านี้ทำงานร่วมกันอย่างไร · แนะนำตั้ง Auto Sync = No ที่ Settings ของ Blueprint ถ้าอยากควบคุมเอง
+- **กระบวนการสำรอง/คืนข้อมูลยังไม่เคยลองกับ Render จริง** — ลองวนรอบ dump → restore บนฐานชั่วคราวในเครื่องแล้ว 2026-12-27 (§15.9)
+- **Blueprint Auto Sync เปิดอยู่** (ค่าตั้งต้น): การ push ที่แก้ `render.yaml` ทับค่าที่แก้ในหน้าเว็บได้ (เช่น `SEED_ON_BOOT`, `ipAllowList`) และ **อาจ redeploy** service (เอกสาร: "Render automatically redeploys any affected services … you can also disable this") ทั้งที่ตั้ง `autoDeployTrigger: "off"` — ไม่ได้ตรวจว่าสองค่านี้ทำงานร่วมกันอย่างไร · แนะนำตั้ง Auto Sync = No ที่ Settings ของ Blueprint ถ้าอยากควบคุมเอง · **แก้ 2026-12-27: สำหรับ v0.3.0 เป็นขั้นบังคับก่อน push** (§15.3 ก.2 · §15.8) เพราะ `render.yaml` ที่ยังไม่ commit มีการแก้อยู่แล้ว
 - **`/api/health` ไม่บอกเวอร์ชัน** → ตรวจเวอร์ชันที่รันอยู่ได้จากหน้า Deploys ของ Render เท่านั้น (§14.2)
-- ข้อค้างเดิมจาก §13.9 ยังอยู่ครบ (`TRUST_PROXY` สมมติฐาน · `npm audit` 9 รายการรวม `proxy-addr` critical · `Unverified Behaviour` ยังไม่ได้แจ้งก่อน deploy)
+- ข้อค้างเดิมจาก §13.9 ยังอยู่ครบ (`TRUST_PROXY` ปิดแล้ว 2026-12-27 · `npm audit` 9 รายการรวม `proxy-addr` critical · `Unverified Behaviour` ยังไม่ได้แจ้งก่อน deploy)
+
+## 15. ปล่อย v0.3.0 (F-18 ลบบัญชี/บล็อก/นโยบาย · รุ่นเว็บ · GR-6) — เตรียมแล้ว ยังไม่ได้ปล่อย
+
+> เขียนโดย `devops` · วันที่ 2026-12-27 ตามที่ผู้ใช้ระบุ (ผ่าน session ประสานงาน) · **เตรียมเอกสารอย่างเดียว: ไม่ได้ deploy · ไม่ได้ migrate ฐานจริง · ไม่ได้แตะ Render** · agent ไม่รัน git · ซ้อมคำสั่งกับ PostgreSQL 17.4 ชั่วคราวบนเครื่อง (พอร์ต 54331, SSL เปิด ใบรับรองเซ็นเอง) ไม่แตะฐาน dev (5432) · ทุกคำสั่งที่ผู้ใช้รันเป็น PowerShell
+> **โค้ด v0.3.0 (รวม `0006_store_compliance.sql`, `webApp.js`, `publicPages.js`) ยังไม่ได้ commit** ในเครื่องนี้ — ต้อง commit ก่อนถึงจะ deploy ได้ (Render ใช้เฉพาะที่ push)
+
+### 15.0 อ่านข้อนี้ข้อเดียวก็พอ
+
+1. **เลข `v0.3.0`** = MINOR ตาม §14.1 (มี migration ใหม่) · `package.json` ของ root/server **ไม่เปลี่ยน** จาก `v0.2.1` → `buildCommand` เดิมใช้ได้ (ไม่ต้องแก้ build ของ server)
+2. **`0006` ย้อนไม่ได้** (ล้างชื่อผู้เล่นใน `game_rounds` ถาวร) และ **server ใหม่กับฐานเก่า / server เก่ากับฐานใหม่ ไม่บูตทั้งสองทาง** (MR-12) → ต้องทำตามลำดับ **หยุดตัวเก่า → สำรอง → migrate เอง → deploy ตัวใหม่** (§15.3) · Render รัน 0006 เองไม่ได้ (start command ไม่มีธง) deploy ที่ข้ามขั้น migrate จะล้ม exit 3 และตัวเก่ายังรับงานต่อ
+3. **ใน PowerShell อย่าใช้ `npm run … -- --flag`** — PowerShell กลืน `--` ทำให้ npm กินธงไปเอง · ลองแล้ว: `npm run reports:purge-context -- --dry-run` เรียกสคริปต์ **โดยไม่มี `--dry-run`** (หมายถึงรันจริง = ล้างข้อความรายงานจริงถ้าต่อฐานได้) · `npm run db:migrate -- --allow-irreversible …` ธงหาย → ใช้ **`node server\scripts\…` ตรง ๆ** ตามที่เขียนในข้างล่างเสมอ
+4. สิ่งที่ผู้ใช้ต้องตัดสินใจ/ให้มาก่อน: §15.1
+5. ถ้าพัง: คืนไฟล์สำรอง (§15.6) — **โค้ดเก่าไม่ถอยข้าม 0006 ได้** · ไฟล์สำรองมีชื่อผู้เล่นจริง
+
+### 15.1 ผู้ใช้ต้องตัดสินใจ / ให้ค่า ก่อนวันปล่อย
+
+| # | เรื่อง | ตัวเลือก (★ = คำแนะนำของ `devops`) |
+|---|---|---|
+| 1 | **ชื่อผู้พัฒนา + อีเมลติดต่อ** (`PRIVACY_DEVELOPER_NAME`, `PRIVACY_CONTACT_EMAIL`) | ค่าจริงจากผู้ใช้เท่านั้น (agent ไม่เดา) · **ไม่มี = deploy ผ่านและเกมเล่นได้ แต่ `/privacy` กับ `/account/delete` ตอบ 503** (ลองบูตจริงแล้ว) → ส่งสโตร์ไม่ได้ |
+| 2 | **build เว็บ** (§15.4) | ★ **C** build ที่เครื่องผู้ใช้แล้ว commit `mobile/dist` · A build บน Render (ไม่แนะนำ: สคริปต์ build รันข้างความลับ production) · B Static Site แยก (ไม่แนะนำ: เว็บต้อง same-origin) |
+| 3 | **ไฟล์สำรอง** (มีชื่อผู้เล่นจริง) | ★ เก็บในเครื่องผู้ใช้อย่างเดียว ไม่ commit/ไม่ส่งแชต · ลบเมื่อ v0.3.0 นิ่งแล้ว (เสนอ 7 วัน — ผู้ใช้กำหนดเอง) เพราะเป้าหมายของ 0006 คือไม่เหลือชื่อ |
+| 4 | **เวลาปล่อย** | ช่วงไม่มีคนเล่น (ห้องในหน่วยความจำหายหมด) · ใช้เวลาราว 20–30 นาทีถ้าไม่ติดปัญหา (ประมาณ — ไม่ได้จับเวลากับ Render จริง) |
+| 5 | **ตั้ง Auto Sync = No** ที่ Blueprint (§15.3 ข้อ 2) | ★ ตั้ง — ไม่งั้น push ที่แก้ `render.yaml` (มีอยู่แล้ว: `TRUST_PROXY` 1→2) อาจ redeploy ก่อนถึงเวลา |
+| 6 | **Google บนเว็บ** (§15.5) | เปิด/ยังไม่เปิด `WEB_GOOGLE_SIGNIN` — เปิดได้หลังเพิ่ม origin ที่ Google Cloud แล้วเท่านั้น |
+| 7 | **ฐานฟรีหมดอายุ ~2027-01-21** (§14.5) | ตัดสินใจย้ายแผน/สร้างใหม่ก่อนวันนั้น — เกี่ยวกับ v0.3.0 เพราะไฟล์สำรองคือสำรองเดียวที่มี |
+
+### 15.2 ตัวแปร env ทั้งหมดที่เพิ่มใน v0.3.0 (ชื่อเท่านั้น — ค่าลับไม่อยู่ในไฟล์/แชต)
+
+**ไม่มีตัวไหนบังคับใน production** (`FATAL_IN_PRODUCTION` ชุดเดิมเท่าเดิม → deploy ไม่ล้มเพราะขาด env) · ตั้งที่ Render → `futdiva-server` → Environment (ตัวที่ `render.yaml` ไม่ประกาศ Blueprint จะไม่ลบ/ทับ)
+
+| ตัวแปร | ต้องมีก่อน deploy? | หมายเหตุ |
+|---|---|---|
+| `PRIVACY_DEVELOPER_NAME`, `PRIVACY_CONTACT_EMAIL` | ไม่ (แต่ขาด = `/privacy`+`/account/delete` 503) | ค่าจากผู้ใช้ · ไม่ใช่ความลับ |
+| `WEB_APP_DIR` | ไม่ | ค่า `mobile/dist` (อยู่ใน `render.yaml` แล้ว) · ไม่ตั้ง/ไม่มี `index.html` = server ทำงานเหมือนเดิม ไม่เปิดเว็บ |
+| `WEB_GOOGLE_SIGNIN` | ไม่ | **ไม่ประกาศใน `render.yaml` โดยเจตนา** (ประกาศ = Blueprint ทับค่าที่ตั้งในหน้าเว็บทุกครั้งที่ sync) · ตั้ง `true` ที่หน้า Environment เมื่อพร้อม (§15.5) |
+| `GOOGLE_WEB_CLIENT_ID` | ไม่ | ปุ่ม Google บนหน้า `/account/delete` · ต้องอยู่ใน `GOOGLE_CLIENT_IDS` ด้วย · ไม่ตั้ง = หน้านั้นบอกให้ลบจากในแอปหรืออีเมลหาผู้พัฒนา |
+| `APPLE_SERVICES_ID`, `APPLE_WEB_REDIRECT_URI`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, **`APPLE_PRIVATE_KEY`** (ความลับ — ไฟล์ .p8) | ไม่ | ใช้ลบบัญชี Apple · ยังไม่มีบัญชี Apple Developer ก็ปล่อยว่าง · ค่า `.p8` ใส่หน้า Environment เท่านั้น (บรรทัดเดียว ใช้ `\n`) |
+| `PUBLIC_URL` | ไม่ | ใช้ตั้งค่า redirect ของ Apple และ SSV ของโฆษณา — ยังไม่ใช้ใน POC |
+| `SOCKET_MAX_CONNECTIONS_PER_IP` (150) · `GUEST_CREATE_LIMIT_PER_HOUR` (100) · `REPORT_LIMIT_PER_REPORTER` (3) · `REPORT_CONTEXT_RETENTION_DAYS` (90) | ไม่ | มีค่าตั้งต้น ไม่ต้องตั้ง · **`SOCKET_MAX_CONNECTIONS_PER_IP` ขึ้นกับ `TRUST_PROXY=2` ที่ถูกต้อง** (นับต่อ IP — ถ้านับผิดชั้น ทุกคนใช้โควตาร่วม) |
+| `RELEASE_MODE` (`beta`) · `GAME_MODE_WHOAMI` (`auto`) | ไม่ | ไม่เปลี่ยน |
+
+### 15.3 ลำดับขั้นตอน (ผู้ใช้ทำเอง ทีละข้อ)
+
+**ก. ก่อนวันปล่อย — ไม่กระทบตัวที่เปิดอยู่**
+1. ตัดสินใจตาม §15.1 · เอาอีเมล/ชื่อผู้พัฒนามาให้พร้อม
+2. Render → Blueprint ของโปรเจกต์ → Settings → **Auto Sync = No** (ทำ **ก่อน** push ทุกครั้ง)
+3. build เว็บ (ตัวเลือก C — §15.4): ตรวจ/แก้โค้ดให้เสร็จก่อน แล้ว
+   ```powershell
+   npm run export:web -w mobile
+   ```
+4. คุณ commit + push ขึ้น `main` (agent ไม่รัน git) — รวม `mobile/dist` ด้วย: `git add -f -A mobile/dist` (`-f` เพราะ `.gitignore` ข้อ 36 ละเว้น `mobile/dist/` · ไม่ต้องแก้ `.gitignore`) · ถ้า Auto Sync ปิดและ `autoDeployTrigger: "off"` การ push ไม่ทำให้เกิด deploy
+5. ตรวจว่าไม่มีไฟล์ migration นอกจาก 0006: `git diff --name-only v0.2.1 HEAD -- server/src/db/migrations` ต้องได้ `0006_store_compliance.sql` ไฟล์เดียว
+
+**ข. วันปล่อย — หยุด → สำรอง → migrate** (เปิด PowerShell หน้าต่างใหม่หน้าต่างเดียวตลอด — ตัวแปรอยู่เฉพาะหน้าต่างนี้)
+1. **หยุดตัวเก่า**: Render → `futdiva-server` → Settings → **Suspend** (กันตัวเก่าเขียนชื่อผู้เล่นลง `game_rounds` ระหว่าง/หลัง 0006 — review #149) · แผนฟรีที่หลับอยู่ **ไม่ใช่การหยุด** (มีคนเข้าก็ตื่นแล้วเขียนต่อ)
+2. เปิด IP เครื่องคุณที่ `futdiva-db` → Info → Networking และคัดลอก External Database URL (§14.5 ข้อ ก — **ห้ามวาง URL/รหัสในแชตหรือไฟล์**)
+3. ตั้งตัวแปร (รหัสอยู่แค่ในหน้าต่างนี้ — `Read-Host` ไม่เก็บใน history):
+   ```powershell
+   $env:RENDER_DB_URL = Read-Host "วาง External Database URL แล้วกด Enter"
+   ```
+4. **สำรองด้วย `pg_dump`** (รูปแบบ custom — ตรงกับ §14.5 ข้อ ข):
+   ```powershell
+   $pg = "C:\Program Files\PostgreSQL\17\bin"
+   ```
+   ```powershell
+   $out = "C:\football-blacksheep\backups\futdiva_before_v0.3.0.dump"
+   ```
+   ```powershell
+   & "$pg\pg_dump.exe" --dbname=$env:RENDER_DB_URL -n public --no-owner --no-privileges --format=custom --file=$out
+   ```
+5. **ตรวจว่าไฟล์คืนค่าได้จริง** (ข้ามไม่ได้ — ไฟล์ที่ list ได้ ≠ ไฟล์ที่กู้ได้): กู้ลงฐานชั่วคราวในเครื่องคุณแล้วนับแถวเทียบกับฐานจริง (ซ้อมแล้ว: นับตรงกัน)
+   ```powershell
+   & "$pg\createdb.exe" -U postgres futdiva_restore_check
+   ```
+   ```powershell
+   & "$pg\pg_restore.exe" --dbname=postgresql://postgres@localhost:5432/futdiva_restore_check --clean --if-exists --no-owner --no-privileges $out
+   ```
+   ```powershell
+   $q = "SELECT (SELECT count(*) FROM users) AS users, (SELECT count(*) FROM game_rounds) AS rounds, (SELECT count(*) FROM player_reports) AS reports, (SELECT count(*) FROM schema_migrations) AS migrations"
+   ```
+   ```powershell
+   & "$pg\psql.exe" --dbname=$env:RENDER_DB_URL -tA -c $q
+   ```
+   ```powershell
+   & "$pg\psql.exe" --dbname=postgresql://postgres@localhost:5432/futdiva_restore_check -tA -c $q
+   ```
+   ```powershell
+   & "$pg\dropdb.exe" -U postgres futdiva_restore_check
+   ```
+   สองบรรทัดนับต้องเท่ากัน (`migrations` = 5) · ถ้า `pg_restore` พิมพ์ `schema "public" already exists` และ exit 1 แปลว่าลืม `--clean --if-exists` · ถ้าไม่เท่า/ error = **หยุด ไม่ migrate** (ชื่อผู้ใช้/รหัสผ่านของ PG ในเครื่องแก้ตามจริง — ถามรหัสเมื่อต้องใช้)
+6. **ดูก่อนว่ารุ่นใหม่จะล้างข้อความรายงานกี่แถว** (รุ่นใหม่ล้างเองตอนบูต — ย้อนไม่ได้ และไม่มีการ dump ก่อน) · ตั้ง URL สำหรับสคริปต์ Node (ต้องมี `sslmode` — ลองแบบเข้มก่อน):
+   ```powershell
+   $env:DATABASE_URL = $env:RENDER_DB_URL + "?sslmode=require"
+   ```
+   ```powershell
+   node server\scripts\reports-purge-context.js --dry-run
+   ```
+   ต้องได้บรรทัด `[dry-run] … จะล้างข้อความ N แถว (ไม่ลบแถว) · ยังไม่ได้เขียนอะไร` (ซ้อมแล้ว: ไม่มีธง = ไม่มีบรรทัด `[dry-run]` ห้ามรัน) · **แจ้ง N ให้ผู้ใช้ตัดสินใจ** (ถ้ายังไม่อยากล้าง: ตั้ง `REPORT_CONTEXT_RETENTION_DAYS` เป็นเลขใหญ่ขึ้นก่อน deploy — ตั้งผิดรูป = ไม่ล้างอะไร) · ถ้าได้ error ใบรับรอง (`self-signed`, `unable to verify`) ให้เปลี่ยนเป็น `"?sslmode=require&uselibpqcompat=true"` (ยังเข้ารหัส แต่ไม่ตรวจใบรับรองฝั่ง Node) แล้วรันซ้ำ — **ยังไม่ได้ลองกับ Render จริง** (ลองแล้วกับใบรับรองเซ็นเอง: แบบเข้มล้มตามคาด, แบบ `uselibpqcompat` ผ่าน)
+7. **ซ้อม migrate** (ไม่เขียนอะไร): 
+   ```powershell
+   node server\scripts\db-migrate.js --dry-run
+   ```
+   ต้อง **ปฏิเสธ exit 3** ระบุ `--allow-irreversible 0006_store_compliance` + `--confirm-production` (นี่คือด่านทำงานถูก) · แล้ว
+   ```powershell
+   node server\scripts\db-migrate.js --dry-run --allow-irreversible 0006_store_compliance --confirm-production
+   ```
+   ต้องจบด้วย `[dry-run] จะรัน 1 ไฟล์ … ไม่ได้เขียนอะไรลงฐาน` โดยค้างแค่ `0006_store_compliance` (ถ้ามีไฟล์อื่นค้างด้วย หยุด)
+8. **migrate จริง**:
+   ```powershell
+   node server\scripts\db-migrate.js --allow-irreversible 0006_store_compliance --confirm-production
+   ```
+   runner ทำ `pg_dump` ของมันเองก่อน (ไฟล์ SQL ที่ `backups\0006_store_compliance-<เวลา>.sql` · ตรวจขนาด/หัวไฟล์ให้) แล้วรัน 0006 ในทรานแซกชันเดียว · ล้ม = ฐานไม่เปลี่ยน
+9. **ตรวจ** — ต้องได้ `0` และเห็น `0006_store_compliance`:
+    ```powershell
+    & "$pg\psql.exe" --dbname=$env:RENDER_DB_URL -tA -c "SELECT count(*) FROM game_rounds WHERE blacksheep_nickname IS NOT NULL OR eliminated_nickname IS NOT NULL"
+    ```
+    ```powershell
+    & "$pg\psql.exe" --dbname=$env:RENDER_DB_URL -tA -c "SELECT id FROM schema_migrations ORDER BY id DESC LIMIT 2"
+    ```
+    ถ้านับได้มากกว่า 0 (ตัวเก่าเขียนก่อนถูกหยุด): รันซ้ำเฉพาะคำสั่งล้าง (เป็นคำสั่งเดียวกับที่ 0006 ทำ): `UPDATE game_rounds SET blacksheep_nickname = NULL, eliminated_nickname = NULL` ผ่าน `psql -c` แล้วนับใหม่
+10. **เก็บกวาด**: ลบบล็อก IP ที่ `futdiva-db` (Info → Networking) · `Remove-Item Env:RENDER_DB_URL, Env:DATABASE_URL` · จัดการไฟล์ใน `backups\` ตามที่ตัดสินใจ (§15.1 ข้อ 3)
+
+**ค. deploy ตัวใหม่**
+1. ตั้ง env ที่ Render → `futdiva-server` → Environment: `PRIVACY_DEVELOPER_NAME` · `PRIVACY_CONTACT_EMAIL` · `WEB_APP_DIR=mobile/dist` (ตรงกับ `render.yaml`) · (ถ้าพร้อมแล้ว §15.5: `WEB_GOOGLE_SIGNIN=true`) · ถ้า Render ให้เลือก "บันทึกอย่างเดียว" เลือกอันนั้น — ถ้าบันทึกแล้ว deploy เลยก็ไม่เป็นไร เพราะฐานผ่าน 0006 แล้ว (ตัวใหม่บูตได้)
+2. tag + push (§14.2 ข้อ 5): `git tag -a v0.3.0 -m "…"` → `git push origin v0.3.0` → `git rev-list -n 1 v0.3.0` จด SHA
+3. Render → Manual Deploy → **Deploy a specific commit** → SHA ข้อ 2 → Deploy · ถ้าปุ่มใช้ไม่ได้เพราะ service ยัง Suspend อยู่ ให้ **Resume** ก่อน (Resume จะเริ่ม deploy เก่าซึ่ง **ไม่บูต** หลัง 0006 — ปกติ ไม่มีผล) แล้วค่อยกด deploy ข้อนี้ · **พฤติกรรม Suspend/Resume/Manual Deploy บนบริการที่ Suspend ไม่ได้ลองและหาเอกสารไม่พบ** — ถ้าสั่งไม่ได้ ให้บอก `devops` พร้อมข้อความที่เห็น
+4. **ตรวจหลัง deploy** (§15.7) → บันทึกแถวใหม่ใน §14.7
+
+### 15.4 build รุ่นเว็บ (`mobile/dist`) — เทียบทางเลือก
+
+ข้อเท็จจริงที่ลองจริง (Windows, Node 22.14.0, สำเนาสะอาดจากไฟล์ที่ track ใน git 666 ไฟล์): `npm ci --ignore-scripts` 1,575 แพ็กเกจ **160 วินาที** · `npm run export:web -w mobile` **79 วินาที** · ผล **3.0 MB, 106 ไฟล์** · ไม่ต้องมีโฟลเดอร์ `mobile/design/` (ละเว้นใน git) ไม่ต้องรัน install script · **build สองรอบจากโค้ดเดียวกันได้ไฟล์เหมือนกันทุกไบต์** (เทียบแฮชแล้ว) · `mobile/dist` ที่ค้างอยู่ในเครื่องตอนนี้ **ชื่อไฟล์ไม่ตรงกับ build สะอาด** (เก่าหรือสร้างจากโค้ดคนละช่วง) → build ใหม่ก่อน commit เสมอ
+
+| | วิธี | ข้อดี | ข้อเสีย |
+|---|---|---|---|
+| ★ **C** | build ที่เครื่องผู้ใช้ → `git add -f -A mobile/dist` → commit/push → Render เสิร์ฟจาก repo | ไม่มี package ของ build รันข้างความลับ production · Render ไม่ต้อง build เพิ่ม (ไม่กิน pipeline minutes) · ผูก tag เดียวกัน ถอยได้พร้อมกัน · build ซ้ำได้ผลเดิม | ต้องจำ build ก่อนปล่อยทุกครั้งที่แก้ `mobile/` (ลืม = เว็บเก่า) · repo โตราว 3 MB ต่อรุ่นที่ไฟล์เปลี่ยน · commit ไฟล์ที่สร้างอัตโนมัติ |
+| A | ต่อ build บน service เดิม: `buildCommand` เป็น `npm ci --ignore-scripts && npm run export:web -w mobile` | เว็บตรงกับโค้ดเสมอ | **ตัวแปรลับ production (`JWT_SECRET`, `ADMIN_KEY`, `DATABASE_URL`, `APPLE_NONCE_SECRET`) มองเห็นได้ใน build** ข้างแพ็กเกจกว่า 1,500 ตัว (Metro/Babel รันโค้ดของแพ็กเกจ) — `--ignore-scripts` กันเฉพาะ install script ไม่กัน build · ใช้เวลา ~4–5 นาทีต่อ deploy ในโควตา 500 pipeline-minutes/เดือน (ตัวเลขเครื่องผม ไม่ใช่ Render) · ต้องเลิก `--omit=dev` ที่ลดขนาดไว้ |
+| B | Static Site แยกบน Render | แยกความลับสนิท · ฟรี | เว็บเรียก API/socket ที่ origin เดียวกันโดยออกแบบ · rewrite ไป URL ภายนอกทำได้ตามเอกสาร แต่ **ไม่พบข้อความรองรับ WebSocket** → ไม่ลอง ไม่แนะนำ · ต้องแก้โค้ดให้ชี้ origin ข้าม (งานโค้ด) |
+| D | GitHub Actions build แล้วดาวน์โหลดมา commit | runner ไม่มีความลับ production | ตั้งค่าเพิ่ม · ยังไม่ได้ลอง · ได้ไฟล์ที่ต้อง commit อยู่ดี (ไม่ต่างจาก C มาก) |
+
+**คำแนะนำ = C**: ความเสี่ยงหลักที่ security กังวลหายไป และรุ่นเว็บใน POC เปลี่ยนไม่บ่อย · เงื่อนไข: ใส่ขั้น `npm run export:web -w mobile` ในรายการก่อน push (§15.3 ก.3) และถ้าอยากไม่ลืม ให้ `qa-engineer` เทียบ `mobile/dist` กับ build ใหม่ในรอบตรวจรุ่น (ยังไม่มีสคริปต์ตรวจ)
+
+ตัวแปร build ของเว็บ: มาจากโปรไฟล์ `preview` ใน `mobile/eas.json` (`APP_ENV`, `API_BASE_URL`, `GOOGLE_WEB_CLIENT_ID`, `GOOGLE_IOS_CLIENT_ID` — เป็น ID สาธารณะ ไม่มีความลับ) · **`API_BASE_URL` ไม่มีผลบนเว็บ** (เว็บเรียก origin ที่เปิดหน้าอยู่) · ไม่ต้องตั้งอะไรเพิ่มบนเครื่องผู้ใช้ · **ไม่ได้ลองเปิดเว็บที่ build นี้บนเบราว์เซอร์จริง** — ลองแค่ server ที่ผมบูตเสิร์ฟ `/` ได้ 200 และ path ที่ไม่มีไฟล์คืน `index.html` (SPA) · ข้อควรรู้: server ตั้ง CSP ให้หน้าเว็บเอง (script จาก origin ตัวเองเท่านั้น)
+
+### 15.5 Google บนเว็บ (`WEB_GOOGLE_SIGNIN`) — ทำหลังเว็บขึ้นแล้ว ไม่บังคับ
+
+1. Google Cloud Console → APIs & Services → Credentials → OAuth client ชนิด **Web application** (ตัวเดียวกับ `GOOGLE_WEB_CLIENT_ID`) → **Authorized JavaScript origins** → เพิ่ม `https://<โดเมนของ futdiva-server>` (scheme + host เท่านั้น ไม่มี path/เครื่องหมาย `/` ท้าย) — ตามเอกสาร Google Identity Services · ไม่ต้องเพิ่ม redirect URI (ใช้ callback ฝั่ง JavaScript) · Google อาจใช้เวลาสักพักก่อนมีผล (ไม่ได้ตรวจจำนวนนาที)
+2. ที่ Render → Environment ตั้ง `WEB_GOOGLE_SIGNIN=true` → deploy/รีสตาร์ต
+3. ตรวจ: `https://<โดเมน>/web-config.json` ต้องได้ `{"googleSignIn":true}` (ปิดอยู่ = `false`) → เปิดหน้าเว็บ เห็นปุ่ม Google ของ Google เอง และกดแล้วเข้าได้
+4. ไม่มี Apple บนเว็บ (ตามที่ออกแบบ) · ไม่ตั้ง/ยังไม่เพิ่ม origin = ไม่มีปุ่ม (เว็บใช้แบบ guest ได้)
+5. ข้อควรรู้: ตั้ง `WEB_GOOGLE_SIGNIN=true` ผ่อน CSP ให้ `accounts.google.com` เท่านั้น — เปิดเมื่อจะใช้จริง
+
+### 15.6 ถ้าพัง — ทางถอยจริง (หลังข้าม 0006 แล้ว)
+
+| อาการ | ทำอะไร |
+|---|---|
+| deploy ใหม่ล้ม **ก่อน** migrate (ลำดับผิด) | ตัวเก่ายังรับงานอยู่ (ถ้าไม่ได้ Suspend) · ทำตามข้อ ข–ค ต่อ · ระหว่างนี้ตัวเก่าเขียนชื่อต่อ → ตรวจ/ล้างตามข้อ ข.9 |
+| migrate **ล้มกลางทาง** | ฐานไม่เปลี่ยน (ไฟล์เดียวในทรานแซกชันเดียว) · ตัวเก่ายัง Resume ได้ · อ่านข้อความ error ส่งให้ทีม |
+| deploy ใหม่ล้ม **หลัง** migrate | **ถอยโค้ดไม่ได้** (โค้ดเก่าเจอ 0006 ที่ไม่มีไฟล์ → ไม่บูต · ซ้อมแล้ว: `schema_migrations มี id "0006_store_compliance" แต่ไม่มีไฟล์ …`) → ทางเลือก **(1) ไปข้างหน้า**: แก้แล้ว deploy `v0.3.1` (ปกติเร็วสุด ไม่เสียข้อมูล) · **(2) คืนไฟล์สำรอง** ด้านล่าง |
+| ปล่อยแล้วพบว่าข้อมูลผิด | (2) เท่านั้น — ข้อมูลหลังเวลาสำรอง **หายหมด** และชื่อผู้เล่นใน `game_rounds` **กลับมา** (ต้อง migrate 0006 ซ้ำเมื่อ roll forward) |
+
+**คืนไฟล์สำรอง** (ทำลายข้อมูลปัจจุบัน — ซ้อมแล้วบนฐานชั่วคราว: `schema_migrations` กลับเป็น 0001–0005, โค้ดเก่าเห็นฐานตรงกับตัวเอง, ตาราง `user_blocks`/`account_deletion_requests` และคอลัมน์ `deletion_*` หายไป): **`pg_restore --clean --if-exists` เฉย ๆ ใช้ไม่ได้หลัง 0006** (ลบ `users` ไม่ได้เพราะตารางใหม่อ้างอิงอยู่) ต้องล้าง schema ก่อน:
+1. Suspend service · เปิด IP ให้เครื่อง · ตั้ง `$env:RENDER_DB_URL` (เหมือน §15.3 ข ข้อ 1–3)
+2. ล้าง: `& "$pg\psql.exe" --dbname=$env:RENDER_DB_URL -v ON_ERROR_STOP=1 -c "DROP SCHEMA IF EXISTS public CASCADE"` — **ไม่ได้ลองกับ Render** (ฐานบน Render เป็นของผู้ใช้ `futdiva` ซึ่งน่าจะเป็นเจ้าของ schema แต่ยังไม่ยืนยัน · ถ้าล้ม ให้หยุดแล้วบอกทีม ห้ามลบทีละตารางเอง)
+3. คืน: `& "$pg\pg_restore.exe" --dbname=$env:RENDER_DB_URL --no-owner --no-privileges $out` (ไม่ใส่ `--clean` เพราะ schema ว่างแล้ว) → ตรวจ `SELECT id FROM schema_migrations ORDER BY id` ต้องจบที่ `0005_…`
+4. ปิด IP → Resume/Deploy commit ของ **`v0.2.1`** (`5bf9b53`) → ตรวจ §14.2 ข้อ 7 · ไฟล์ `.sql` ที่ runner ทำเอง (`backups\0006_…sql`) เป็นสำรองที่สองในรูปแบบ SQL ธรรมดา (กู้ด้วย `psql -f` ลงฐานว่าง — ไม่ได้ซ้อม)
+
+### 15.7 รายการตรวจหลัง deploy (ผู้ใช้ติ๊ก · ซ้อมบนเครื่องแล้วทุกข้อที่มีเครื่องหมาย ◆)
+
+| ☐ | ตรวจ | ต้องเห็น |
+|---|---|---|
+| ☐ | **Logs** ของ service | ◆ `สถานะฐาน: tracked` · `ไม่มีไฟล์ค้าง` (ไม่มี error/`ปฏิเสธทั้งชุด`) · `NODE_ENV=production` · `RELEASE_MODE=beta` · `เกมแกะดำฟุตบอล กำลังทำงาน` · ถ้ายังไม่ตั้ง PRIVACY_*: `WARN /privacy: ยังไม่ได้ตั้ง …` · `report_text_purged <N>` (N ตรงกับ dry-run ข้อ ข.6 — ล้างตอนบูต) |
+| ☐ | `GET /api/health` | ◆ `{"status":"ok",…,"commit":"<7 ตัวแรกของ SHA ที่ deploy>"}` |
+| ☐ | `/admin` | ◆ 200 (หน้าแอดมิน · ใช้ `ADMIN_KEY` เข้า) |
+| ☐ | `/privacy` และ `/account/delete` | ◆ 200 เมื่อตั้งทั้งสองค่าแล้ว (503 = ยังไม่ตั้ง) · อ่านข้อความแล้วชื่อ/อีเมลถูก |
+| ☐ | เว็บ `/` | ◆ 200 ได้หน้าแอป · `/web-config.json` ◆ `{"googleSignIn":false}` (หรือ `true` ถ้าเปิดตาม §15.5) · path อื่น เช่น `/lobby` ได้หน้าแอปเดิม · **เปิดเว็บบนเบราว์เซอร์จริงแล้วเล่น guest ได้** (ยังไม่ได้ลองจริง) |
+| ☐ | WebSocket / เล่นจริงจากมือถือ | เข้าห้องได้ · ผู้ไม่มี token ถูกปฏิเสธ (เหมือน v0.2.1) |
+| ☐ | **`TRUST_PROXY=2` ไม่เปลี่ยน** | รีเฟรชจากเน็ตมือถือแล้วโควตาของเครื่องอื่นไม่ลด (วิธีเดียวกับที่ใช้ยืนยันวันที่ 2026-12-27) — สำคัญขึ้นเพราะ `SOCKET_MAX_CONNECTIONS_PER_IP` นับตาม IP |
+| ☐ | ฐาน | ◆ `game_rounds` ไม่มีชื่อ (นับ = 0) · `schema_migrations` มี 0001–0006 |
+| ☐ | หลังเสร็จ | ลบบล็อก IP ของ `futdiva-db` แล้ว · บันทึกแถวใน §14.7 · ลบไฟล์สำรองตามที่กำหนด |
+
+### 15.8 ลำดับสลับกันเกิดอะไร + push มีผลอะไร (ตรวจจากโค้ด runner/ด่านบูต)
+
+- **deploy ตัวใหม่ก่อน migrate** → `db-migrate` ใน start command ล้ม exit 3 ("ต้องมี `--allow-irreversible …`") → deploy ล้ม ตัวเก่ายังรับงาน (ไม่เสียหาย) แต่ **ตัวเก่ายังเขียนชื่อผู้เล่นลง `game_rounds` ต่อ** (ข้อดีของข้อ ข.1 คือตัดปัญหานี้)
+- **migrate ก่อนหยุดตัวเก่า** → ตัวเก่าที่ **วิ่งอยู่แล้ว** ไม่ตายทันที (ด่านตรวจตอนบูต) แต่เขียนชื่อต่อ (#149) และ **เมื่อถูกปลุก/รีสตาร์ต (แผนฟรีหลับทุก 15 นาที) จะไม่บูต** (exit 1) → เว็บ/แอปล่มจนกว่าจะ deploy ตัวใหม่ → **ห้ามทิ้งช่องว่างนี้**
+- **push `main`**: `autoDeployTrigger: "off"` → การ push โค้ดอย่างเดียวไม่ deploy (อนุมานจากเอกสาร Render — ไม่ได้ลองจริง) · **แต่ push ที่แก้ `render.yaml` ทำให้ Blueprint sync** ("Each push … that modifies your Blueprint file triggers a deploy of any added or modified resources" — เอกสาร Render ตรวจ 2026-12-27) · push นี้ **จะแก้ `render.yaml` แน่นอน** (`TRUST_PROXY` `"1"`→`"2"` ที่ยังไม่ commit + `WEB_APP_DIR` ใหม่) → ถ้า Auto Sync เปิดอยู่ อาจ deploy ตัวใหม่ทันที ซึ่งจะล้มที่ migrate (exit 3) เพราะ 0006 ยังไม่รัน — **ไม่พัง แต่สับสน** · จึงให้ตั้ง **Auto Sync = No ก่อน push** (§15.3 ก.2) · ไม่ทราบว่า Render ตัดสิน "modified" เทียบกับ yaml เดิมหรือกับค่าที่ตั้งสดในหน้าเว็บ (ผู้ใช้ตั้ง `TRUST_PROXY=2` ในหน้าเว็บไปแล้ว)
+- หลัง v0.3.0 นิ่ง จะเปิด Auto Sync กลับหรือไม่ = ผู้ใช้ (ถ้าเปิด การ push `render.yaml` ครั้งถัดไปอาจ deploy เอง — §14.8)
+
+### 15.9 ซ้อมอะไรไปแล้ว / ยังไม่ได้ซ้อม
+
+| ซ้อมกับฐานชั่วคราว (PG 17.4 · SSL เปิด · ฐานสร้างด้วย 0001–0005 + ข้อมูลจำลอง: 2 ผู้ใช้ · 2 รอบเกมมีชื่อ · 3 รายงานอายุ 120/91/3 วัน) | ผล |
+|---|---|
+| `reports-purge-context.js --dry-run` | บอก 2 แถว (เก่ากว่า 90 วัน) · ไม่เขียน · `sslmode=require` อย่างเดียวล้มกับใบรับรองเซ็นเอง, `&uselibpqcompat=true` ผ่าน |
+| `db-migrate.js` ไม่ใส่ธง / ใส่ธงเดียว | ปฏิเสธ exit 3 ทั้งคู่ ไม่เขียน |
+| `--dry-run` ครบสองธง | `จะรัน 1 ไฟล์` ไม่เขียน (ตาราง `schema_migrations` ยัง 5) |
+| รันจริงครบสองธง | exit 0 · runner dump ให้เอง (54 KB) · ชื่อใน `game_rounds` = 0 · ตารางอื่นนับเท่าเดิม · รันซ้ำ = `ไม่มีไฟล์ค้าง` |
+| `pg_dump` custom → `pg_restore --list` → กู้ลงฐานอื่น | นับแถวตรงกับต้นทาง · ต้องมี `--clean --if-exists` |
+| คืนไฟล์สำรองทับฐานหลัง 0006 | `--clean` เฉย ๆ **ล้ม**; `DROP SCHEMA public CASCADE` + `pg_restore` ผ่าน → `schema_migrations` กลับเป็น 5 · โค้ดเก่าตรวจฐานแล้วไม่มีปัญหา · หลัง 0006 โค้ดเก่าถูกปฏิเสธ (ตามข้อ 15.6) |
+| บูต server จริง `NODE_ENV=production` กับฐานหลัง 0006 + `mobile/dist` ที่ build สะอาด | ดูตารางข้อ 15.7 ที่มี ◆ · ล้างข้อความรายงาน 2 แถวตอนบูต |
+| build เว็บจากสำเนาสะอาด | §15.4 |
+| **ไม่ได้ซ้อม** | Render จริง (Suspend/Resume/Manual Deploy บนบริการที่ Suspend · SSL ของ External URL · สิทธิ์ `DROP SCHEMA` · เวลาจริง) · เปิดเว็บบนเบราว์เซอร์/มือถือจริง · Google Sign-In บนเว็บ · Blueprint Auto Sync ว่า deploy ตอน push หรือไม่ · build ด้วย GitHub Actions (D) · `pg_dump` ขนาดฐานจริง |

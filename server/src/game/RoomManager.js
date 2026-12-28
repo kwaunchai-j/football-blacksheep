@@ -10,6 +10,7 @@ const {
   MID_ROUND_STATUSES,
   MIN_PLAYERS,
   MAX_PLAYERS,
+  MAX_PLAYERS_WEB,
   INITIAL_CLUE_ROUNDS,
   MIN_CLUE_ROUNDS,
   MAX_CLUE_ROUNDS,
@@ -53,7 +54,7 @@ class RoomManager {
   }
 
   // คืน { room, rejoinToken } — rejoinToken ต้องส่งให้เจ้าตัวคนเดียวเท่านั้น ห้าม broadcast
-  createRoom({ pid, socketId, nickname, userId, avatar, mode, clueRounds, difficulty }) {
+  createRoom({ pid, socketId, nickname, userId, avatar, mode, clueRounds, difficulty, webRoom }) {
     this.assertModeOpen(mode);
     let code;
     do {
@@ -72,6 +73,7 @@ class RoomManager {
       mode: ROOM_MODES.includes(mode) ? mode : 'blacksheep',
       initialClueRounds: clampClueRounds(clueRounds),
       difficulty: parseDifficulty(difficulty),
+      maxPlayers: webRoom === true ? MAX_PLAYERS_WEB : MAX_PLAYERS, // ไม่ส่ง/ค่าอื่น = เพดานของแอป
     });
     this.rooms.set(code, room);
     return { room, rejoinToken };
@@ -82,7 +84,7 @@ class RoomManager {
     this.assertModeOpen(room.mode); // ห้องค้างของโหมดที่ปิด (RM-18)
     if (room.status !== ROOM_STATUS.LOBBY) throw new GameError('เกมเริ่มไปแล้ว กรุณารอรอบถัดไป');
     if (room.has(pid)) throw new GameError('คุณอยู่ในห้องนี้อยู่แล้ว');
-    if (room.playerCount() >= MAX_PLAYERS) throw new GameError(`ห้องเต็มแล้ว (สูงสุด ${MAX_PLAYERS} คน)`);
+    if (room.playerCount() >= room.maxPlayers) throw new GameError(`ห้องเต็มแล้ว (สูงสุด ${room.maxPlayers} คน)`);
     // หนึ่งบัญชีนั่งได้ที่เดียวต่อห้อง กันเปิดหลายแท็บมาปั่นจำนวนคน/คะแนน
     if (userId && [...room.players.values()].some((p) => p.userId === userId)) {
       throw new GameError('บัญชีนี้อยู่ในห้องนี้อยู่แล้ว');
@@ -168,6 +170,8 @@ class RoomManager {
 
     // เก็บไว้ก่อนลบ — ชั้น realtime ใช้ตัดสินว่าต้องลบ record ของ guest ทิ้งจาก DB ด้วยไหม (ปิด session แล้ว)
     const removedPlayer = room.players.get(pid);
+    // ในห้องรอไม่มีข้อมูลเกมที่อ้างชื่อเขา จึงไม่ต้องจำ (และเข้า-ออกรัว ๆ ในห้องรอจึงไม่สะสม)
+    if (room.status !== ROOM_STATUS.LOBBY) room.departed.set(pid, { nickname: removedPlayer.nickname, userId: removedPlayer.userId });
     room.players.delete(pid);
     room.connections.delete(pid);
 
@@ -215,12 +219,14 @@ class RoomManager {
   async #runRound(room, previousStatus) {
     if (room.playerCount() < MIN_PLAYERS) throw new GameError(`ต้องมีผู้เล่นอย่างน้อย ${MIN_PLAYERS} คน`);
     room.status = ROOM_STATUS.STARTING;
+    const gone = [...room.departed.keys()]; // ของรอบก่อน — คนที่ออกระหว่างกำลังเริ่มรอบนี้ยังต้องจำ
     try {
       await getMode(room.mode).startRound(room);
     } catch (err) {
       room.status = previousStatus;
       throw err;
     }
+    for (const pid of gone) room.departed.delete(pid);
   }
 
   markReady(code, pid) {

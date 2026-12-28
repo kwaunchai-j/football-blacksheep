@@ -56,9 +56,17 @@ services:
       - key: ADS_REWARDED_ENABLED
         value: "false"
       - key: TRUST_PROXY
-        value: "1"                      # มี reverse proxy ของ Render หน้า 1 ชั้น (ไม่ได้ยืนยันกับเอกสาร Render — ดู deploy.md)
+        value: "2"                      # วัดจากของจริง 2026-12-27: ค่า 1 นับผู้เล่นทุกเครือข่ายรวมกัน · ค่า 2 แยกถูกและปลอม X-Forwarded-For ไม่ได้ (ดู deploy.md)
       - key: SEED_ON_BOOT
         value: "false"                  # เปลี่ยนเป็น "true" เมื่อผู้ใช้ตัดสินใจจะใส่คลังคำตั้งต้น (ดู deploy.md)
+      # ----- v0.3.0 (deploy.md §15) -----
+      - key: WEB_APP_DIR
+        value: mobile/dist              # เสิร์ฟรุ่นเว็บที่ build ไว้ใน repo (เครื่องผู้ใช้ build แล้ว commit) · ไม่มีไฟล์ index.html = server ไม่เปิดเว็บ ทำงานเหมือนเดิม
+      # ตัวแปรที่ตั้งในหน้า Environment เองโดยเจตนา (ไม่ประกาศที่นี่: Blueprint ไม่ทับ/ไม่ลบตัวที่ไม่ได้ประกาศ):
+      #   PRIVACY_DEVELOPER_NAME · PRIVACY_CONTACT_EMAIL  (ค่าจากผู้ใช้ — ขาด = /privacy กับ /account/delete ตอบ 503)
+      #   WEB_GOOGLE_SIGNIN=true                          (เปิดหลังเพิ่ม origin ที่ Google Cloud — ประกาศที่นี่แล้ว sync จะทับค่าที่ตั้งในหน้าเว็บ)
+      #   GOOGLE_WEB_CLIENT_ID · APPLE_*                  (ไม่บังคับ — ดู .env.example) · ห้ามใส่ค่าลับ (เช่น APPLE_PRIVATE_KEY) ในไฟล์นี้
+      # ก่อน push ไฟล์นี้: ตั้ง Blueprint Auto Sync = No (การ push ที่แก้ไฟล์นี้ทำให้ Render deploy ตัวใหม่ก่อนที่ migration 0006 จะรัน)
 
 databases:
   - name: futdiva-db

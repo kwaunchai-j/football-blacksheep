@@ -377,6 +377,19 @@ describe('<HeadsUpScreen> deck request', () => {
 });
 
 describe('<HeadsUpScreen> playing a round', () => {
+  it('tells the device inside the start press, before the deck request (web: iOS asks for the motion sensor only there)', async () => {
+    const dev = fakeDevice();
+    let deckWhenPrepared = -1;
+    const { h } = await open({ device: dev });
+    dev.device.prepare = jest.fn(() => {
+      deckWhenPrepared = deckCalls(h).length;
+    });
+    await screen.findByTestId('headsup-cat-mu');
+    await press('headsup-start');
+    expect(dev.device.prepare).toHaveBeenCalledTimes(1);
+    expect(deckWhenPrepared).toBe(0);
+  });
+
   it('count-in → play: asks the device for landscape + keep-awake + tilt, locks portrait again on the summary', async () => {
     const dev = fakeDevice();
     const { h } = await open({ device: dev });

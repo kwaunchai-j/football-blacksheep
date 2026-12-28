@@ -7,6 +7,9 @@ export function createFakeSocket({ connected = true }: { connected?: boolean } =
   const handlers = new Map<string, Set<Fn>>();
   const emitted: { event: string; args: unknown[] }[] = [];
   let up = connected;
+  // server ส่ง `blockedPlayers` ตามหลังทุก event ที่มีรายชื่อผู้เล่น (F-18) — ปลอมแบบเดียวกัน · ตั้ง autoBlocked = false เพื่อจำลอง server รุ่นเก่า/คำตอบที่มาช้า
+  const blocks = { auto: true, pids: [] as string[] };
+  const WITH_SEATS = ['roomCreated', 'roomJoined', 'matchFound', 'playerListUpdate', 'rejoined'];
 
   const socket: SocketManager = {
     connect: jest.fn(() => null),
@@ -25,8 +28,12 @@ export function createFakeSocket({ connected = true }: { connected?: boolean } =
     getSocket: () => null,
   };
 
-  const fire = (event: string, payload?: unknown) => {
+  const dispatch = (event: string, payload?: unknown) => {
     for (const h of [...(handlers.get(event) ?? [])]) (h as (p?: unknown) => void)(payload);
+  };
+  const fire = (event: string, payload?: unknown) => {
+    dispatch(event, payload);
+    if (blocks.auto && WITH_SEATS.includes(event)) dispatch('blockedPlayers', { pids: blocks.pids });
   };
 
   return {
@@ -36,6 +43,7 @@ export function createFakeSocket({ connected = true }: { connected?: boolean } =
     sent: (event: string) => emitted.filter((e) => e.event === event).map((e) => e.args[0]),
     count: (event: string) => emitted.filter((e) => e.event === event).length,
     fire,
+    blocks,
     listenerCount: (event: string) => handlers.get(event)?.size ?? 0,
     /** socket ต่อ (หรือต่อใหม่) ติด → ยิง 'connect' */
     connect() {

@@ -50,6 +50,28 @@ describe('<LobbyScreen> (T-2101)', () => {
     expect(h.fake.count('startRound')).toBe(1);
   });
 
+  // ผู้ใช้ตัดสิน 2026-12-27: ห้องที่สร้างจากเว็บรับได้ 30 คน — จอเชื่อค่า maxPlayers จาก server ไม่ใช่เดาจากแพลตฟอร์ม
+  const crowd = (n: number) => Array.from({ length: n }, (_, i) => (i === 0 ? PLAYERS.me : { ...PLAYERS.a, id: `X${i}`, nickname: `guest${i}`, isHost: false }));
+
+  it('a web room (maxPlayers: 30) shows "n / 30", says it is a web room, and can start with more than 12 — also in the app', async () => {
+    const h = await lobby({}, { maxPlayers: 30, players: crowd(20) });
+    expect(screen.getByTestId('player-count')).toHaveTextContent('20 / 30 คน');
+    expect(screen.getByTestId('lobby-subtitle')).toHaveTextContent(/ห้องจากเว็บ/);
+    expect(screen.getByText('guest19')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('start-round'));
+    expect(h.fake.count('startRound')).toBe(1);
+    await fire(h, 'playerListUpdate', { players: crowd(31) });
+    expect(screen.getByTestId('start-round').props.accessibilityState).toMatchObject({ disabled: true });
+  });
+
+  it('a capped room (maxPlayers: 12, or a server that does not send it) keeps the 12 limit', async () => {
+    const h = await lobby({}, { maxPlayers: 12, players: crowd(12) });
+    expect(screen.getByTestId('player-count')).toHaveTextContent('12 / 12 คน');
+    expect(screen.getByTestId('start-round').props.accessibilityState).toMatchObject({ disabled: false });
+    await fire(h, 'playerListUpdate', { players: crowd(13) });
+    expect(screen.getByTestId('start-round').props.accessibilityState).toMatchObject({ disabled: true });
+  });
+
   it('a non-host sees "รอหัวห้องเริ่มเกม..." and no start button', async () => {
     await lobby({}, { isHost: false, players: [PLAYERS.a, { ...PLAYERS.me, isHost: false }] });
     expect(screen.getByTestId('waiting-host').props.children).toBe('รอหัวห้องเริ่มเกม...');

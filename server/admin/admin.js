@@ -20,7 +20,7 @@
   const gateMsg = document.getElementById('gateMsg');
   const view = document.getElementById('view');
 
-  const TITLES = { dashboard: 'ภาพรวม', quiz: 'ทายคำถาม', pairs: 'แกะดำ · คู่คำ', entities: 'คลังคำ', headsup: 'Heads Up · หมวด', reports: 'รายงานผู้เล่น' };
+  const TITLES = { dashboard: 'ภาพรวม', quiz: 'ทายคำถาม', pairs: 'แกะดำ · คู่คำ', entities: 'คลังคำ', headsup: 'Heads Up · หมวด', reports: 'รายงานผู้เล่น', deletions: 'คำขอลบ' };
 
   /* ---------- สรุปเนื้อหา (ใช้ทั้งตัวเลขในเมนูและหัวหน้ารายการ) ---------- */
   const sumOf = (list, pick) => list.reduce((n, x) => n + (Number(pick(x)) || 0), 0);

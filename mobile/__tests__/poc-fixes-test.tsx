@@ -344,7 +344,7 @@ describe('#128 login while the server is not answering', () => {
     jest.useFakeTimers();
     const attempts: LoginAttempt[] = [];
     const actions = actionsWithServerWait(attempts);
-    await renderWithSafeArea(<LoginScreen actions={actions} googleConfigured apple={null} />);
+    await renderWithSafeArea(<LoginScreen apiBaseUrl="http://test" actions={actions} googleConfigured apple={null} />);
     await fireEvent.press(screen.getByTestId('login-guest'));
     await act(() => jest.advanceTimersByTimeAsync(SLOW_AFTER_MS - 1));
     expect(screen.queryByTestId('login-slow')).toBeNull();
@@ -365,7 +365,7 @@ describe('#128 login while the server is not answering', () => {
   it('time spent in the Google/Apple sheet is not "slow"', async () => {
     jest.useFakeTimers();
     const actions: LoginActions = { guest: jest.fn(pendingForever), google: jest.fn(pendingForever), apple: jest.fn(pendingForever) };
-    await renderWithSafeArea(<LoginScreen actions={actions} googleConfigured apple={null} />);
+    await renderWithSafeArea(<LoginScreen apiBaseUrl="http://test" actions={actions} googleConfigured apple={null} />);
     await fireEvent.press(screen.getByTestId('login-google'));
     await act(() => jest.advanceTimersByTimeAsync(SLOW_AFTER_MS * 3));
     expect(screen.queryByTestId('login-slow')).toBeNull();
@@ -430,7 +430,7 @@ describe('#128 login while the server is not answering', () => {
       google: async () => null,
       apple: async () => null,
     };
-    await renderWithSafeArea(<LoginScreen actions={actions} googleConfigured apple={null} />);
+    await renderWithSafeArea(<LoginScreen apiBaseUrl="http://test" actions={actions} googleConfigured apple={null} />);
     await fireEvent.press(screen.getByTestId('login-guest'));
     await act(() => jest.advanceTimersByTimeAsync(API_TIMEOUT_MS + 1));
     expect(screen.getByTestId('login-error').props.children).toBe(NETWORK_ERROR_MESSAGE);
@@ -501,7 +501,7 @@ describe('#137 why the session ended', () => {
   it('login screen: shows the notice, and drops it when a login is tried', async () => {
     const onDismissNotice = jest.fn();
     const actions: LoginActions = { guest: jest.fn(async () => ({}) as never), google: jest.fn(async () => null), apple: jest.fn(async () => null) };
-    await renderWithSafeArea(<LoginScreen actions={actions} googleConfigured apple={null} notice="บัญชีนี้ถูกปิดการใช้งาน" onDismissNotice={onDismissNotice} />);
+    await renderWithSafeArea(<LoginScreen apiBaseUrl="http://test" actions={actions} googleConfigured apple={null} notice="บัญชีนี้ถูกปิดการใช้งาน" onDismissNotice={onDismissNotice} />);
     expect(screen.getByTestId('login-error').props.children).toBe('บัญชีนี้ถูกปิดการใช้งาน');
     await fireEvent.press(screen.getByTestId('login-guest'));
     expect(onDismissNotice).toHaveBeenCalled();

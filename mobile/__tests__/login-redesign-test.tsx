@@ -41,7 +41,7 @@ async function open(theme: 'dark' | 'light', props: Partial<React.ComponentProps
   const a = actions();
   await renderWithSafeArea(
     <ThemeProvider store={store}>
-      <LoginScreen actions={a} googleConfigured apple={null} {...props} />
+      <LoginScreen apiBaseUrl="http://test" actions={a} googleConfigured apple={null} {...props} />
     </ThemeProvider>,
   );
   return a;

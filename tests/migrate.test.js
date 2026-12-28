@@ -223,9 +223,10 @@ async function main() {
     const after = (await q(db, MEMBER_COUNTS)).rows[0];
     check('users + user_frames + coin_transactions ที่แทรกระหว่างรอบยังอยู่ครบหลังรอบสอง', JSON.stringify(before) === JSON.stringify(after) && after.users === 1 && after.frames === 1 && after.coins === 1, JSON.stringify({ before, after }));
     const owner = await q(db, "SELECT u.id FROM user_frames f JOIN users u ON u.id = f.user_id JOIN coin_transactions c ON c.user_id = u.id WHERE u.id = $1", [userId]);
-    // FK ไป users: 9 ตัวจาก 0001_baseline (MR-8 ข้อ 8) + 2 ตัวที่ 0002_mobile_app เพิ่ม (iap_purchases.user_id · users.merged_into_user_id) = 11 บนฐานที่รันครบ
-    check('แถวลูกยังผูกกับ users เดิมจริง (ไม่กำพร้า) และ FK ครบ (9 จาก baseline + 2 จาก 0002)', owner.rowCount === 1
-      && (await q(db, "SELECT count(*)::int AS n FROM pg_constraint WHERE contype = 'f' AND confrelid = 'users'::regclass")).rows[0].n === 11);
+    // FK ไป users: 9 ตัวจาก 0001_baseline (MR-8 ข้อ 8) + 2 ตัวที่ 0002_mobile_app เพิ่ม (iap_purchases.user_id · users.merged_into_user_id)
+    // + 3 ตัวที่ 0006_store_compliance เพิ่ม (user_blocks สองคอลัมน์ · account_deletion_requests.user_id) = 14 บนฐานที่รันครบ
+    check('แถวลูกยังผูกกับ users เดิมจริง (ไม่กำพร้า) และ FK ครบ (9 จาก baseline + 2 จาก 0002 + 3 จาก 0006)', owner.rowCount === 1
+      && (await q(db, "SELECT count(*)::int AS n FROM pg_constraint WHERE contype = 'f' AND confrelid = 'users'::regclass")).rows[0].n === 14);
     // MR-AC-2 เทียบ "baseline" กับ legacy — ฐานที่รัน 0002 ต่อแล้วต่างจาก legacy โดยเจตนา จึงเทียบด้วยฐานที่รันเฉพาะ 0001 (T-1301)
     const baselineOnlyDb = await createDb();
     const baselineOnly = await runIn(baselineOnlyDb, { dir: mkdir({ '0001_baseline.sql': baselineSql }) });
@@ -233,9 +234,10 @@ async function main() {
       && schemaDump(baselineOnlyDb, ['-T', 'schema_migrations']) === schemaDump(legacyTpl));
     check('ฐานที่รันครบ (0001 + 0002) ต่างจาก legacy ตามที่ 0002 เพิ่ม: มี account_kind · ตาราง IAP/SSV', (await q(db, "SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name = 'users' AND column_name = 'account_kind'")).rows[0].n === 1
       && (await tableExists(db, 'iap_purchases')) && (await tableExists(db, 'ad_ssv_callbacks')));
-    check('ไม่มีเส้นทางใดรัน DROP TABLE users ซ้ำ: loadMigrations ไม่อ่าน legacy/ และไม่มีไฟล์ชั้นบนมีคำสั่งทำลาย', (() => {
+    check('ไม่มีเส้นทางใดรัน DROP TABLE users ซ้ำ: loadMigrations ไม่อ่าน legacy/ และไม่มีไฟล์ชั้นบนมีคำสั่งทำลาย · ที่ติดป้ายถอยกลับไม่ได้มีไฟล์เดียวคือ 0006', (() => {
       const loaded = loadMigrations(MIG_DIR);
-      return loaded.errors.length === 0 && loaded.migrations.every((m) => m.destructive.length === 0 && !m.irreversible);
+      return loaded.errors.length === 0 && loaded.migrations.every((m) => m.destructive.length === 0)
+        && loaded.migrations.filter((m) => m.irreversible).map((m) => m.id).join() === '0006_store_compliance';
     })());
   }
 
@@ -301,7 +303,13 @@ async function main() {
       && stripDump(pgDumpOf(db, ['-T', 'schema_migrations'])) === rowsBefore);
     const r3 = cli('db-migrate.js', ['--baseline'], db);
     check('--baseline ซ้ำบนฐาน tracked → exit 2 (ใช้ได้เฉพาะ legacy)', r3.status === 2, r3.out);
-    const r4 = cli('db-migrate.js', [], db);
+    // 0006 ถอยกลับไม่ได้: ฐานที่มีอยู่แล้วต้องสั่งด้วยธง ไม่งั้นไม่รันอะไรเลยทั้งชุด
+    const refused = cli('db-migrate.js', [], db);
+    check('หลัง baseline: db:migrate ไม่ใส่ธง → exit 3 · บอกธงของ 0006 · ไม่รันไฟล์ใด', refused.status === 3
+      && refused.out.includes('--allow-irreversible 0006_store_compliance') && (await appliedRows(db)).length === 1, refused.out);
+    // ใส่ธงผ่าน runner ในโปรเซสนี้ เพื่อให้สำเนา pg_dump ลงโฟลเดอร์ชั่วคราว (CLI เขียนลง backups/ ของ repo)
+    const flagged = await runIn(db, { allowIrreversible: ['0006_store_compliance'] });
+    const r4 = { status: flagged.exitCode, out: flagged.log.text() };
     // 0001 ถือว่ามีผลแล้ว (ไม่ถูกรันซ้ำ) แต่ 0002_mobile_app ค้างอยู่จริง → db:migrate รันเฉพาะ 0002 — นี่คือเส้นทางจริงของฐาน dev (baseline แล้ว migrate)
     const afterBaseline = await appliedRows(db);
     const realFilesCount = fs.readdirSync(MIG_DIR).filter((f) => FILE_RE.test(f)).length;

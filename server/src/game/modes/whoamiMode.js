@@ -6,6 +6,7 @@ const { awardBetaFrames } = require('../eventFrames');
 const logger = require('../../shared/logger');
 const { GameError } = require('../../shared/errors');
 const { stripControlChars } = require('../../shared/textClean');
+const { censorText } = require('../../shared/nameFilter');
 const { shuffle } = require('../random');
 const {
   ROOM_STATUS,
@@ -71,7 +72,8 @@ function askQuestion(room, askerId, targetId, questionText) {
   if (!trimmed) throw new GameError('กรุณาพิมพ์คำถาม');
   if (trimmed.length > MAX_WHOAMI_QUESTION_LENGTH) throw new GameError('คำถามยาวเกินไป');
 
-  room.pendingQuestion = { askerId, targetId, question: trimmed, askedAt: Date.now() };
+  // คำถามเป็นข้อความอิสระที่คนอื่นเห็น ต้องผ่านตัวกรองคำเดียวกับคำใบ้ (design.md PP-5)
+  room.pendingQuestion = { askerId, targetId, question: censorText(trimmed).text, askedAt: Date.now() };
 }
 
 function answerQuestion(room, answererId, answer) {

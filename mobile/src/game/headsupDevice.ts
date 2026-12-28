@@ -10,6 +10,8 @@ const KEEP_AWAKE_TAG = 'headsup';
 const TILT_INTERVAL_MS = 100;
 
 export type HeadsUpDevice = {
+  /** เรียกในตัวกดปุ่มเริ่ม (ก่อน await ใด ๆ) — เฉพาะเว็บ: Safari บน iOS ยอมขอสิทธิ์เซ็นเซอร์เฉพาะตอนผู้ใช้กด */
+  prepare?(): void;
   /** เริ่มฟังการเอียง (ค่า "หน้าจอหงายแค่ไหน" -1…1) — คืนฟังก์ชันหยุด · คืน null ถ้าเครื่องไม่มีเซ็นเซอร์/ไม่ได้สิทธิ์ (ใช้ปุ่มแตะแทน) */
   startTilt(onUpness: (upness: number) => void): Promise<(() => void) | null>;
   /** ปลดแนวนอนเฉพาะจอนี้ (ทั้งสองทิศ) — ไม่ได้ก็ปล่อยตามเดิม */

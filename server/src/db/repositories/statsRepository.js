@@ -80,4 +80,12 @@ async function contentSummary() {
   return { whoami: whoami.rows, blacksheep: blacksheep.rows, quiz: quiz.rows };
 }
 
-module.exports = { accountTotals, newAccountsPerDay, gamesPerDay, gameTotals, contentSummary };
+// รายงานที่ค้างตรวจเกิน 3 วัน (design.md PP-4 · ST-18)
+async function overdueReports() {
+  const { rows } = await query(
+    "SELECT count(*)::int AS n FROM player_reports WHERE reviewed_at IS NULL AND created_at < now() - interval '3 days'"
+  );
+  return rows[0].n;
+}
+
+module.exports = { accountTotals, newAccountsPerDay, gamesPerDay, gameTotals, contentSummary, overdueReports };

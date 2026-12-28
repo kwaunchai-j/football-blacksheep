@@ -29,6 +29,8 @@ const PER_SOCKET_EVENT_RULES = {
   [CLIENT_EVENTS.LEAVE_ROOM]: { limit: 60, message: 'ออกจากห้องถี่เกินไป กรุณารอสักครู่' },
   // รายงานผู้เล่น: ถังของตัวเอง ชั้นแรกกันยิงถล่ม · เพดานต่อผู้รายงานต่อห้อง (MD-9) อยู่ที่ handler อีกชั้น
   [CLIENT_EVENTS.REPORT_PLAYER]: { limit: 10, message: 'รายงานถี่เกินไป กรุณารอสักครู่' },
+  // บล็อกผู้เล่น (BL-1): เขียนฐานทุกครั้ง มีถังของตัวเอง
+  [CLIENT_EVENTS.BLOCK_PLAYER]: { limit: 20, message: 'บล็อกถี่เกินไป กรุณารอสักครู่' },
   // เข้า/ออกคิว: ถังของตัวเอง ไม่ใช้ร่วมกับ createRoom (MM-10) — กดเข้า-ออกรัว ๆ ต้องไม่กินโควตาสร้างห้อง
   [CLIENT_EVENTS.JOIN_QUEUE]: { limit: 20, message: 'เข้าคิวถี่เกินไป กรุณารอสักครู่' },
   [CLIENT_EVENTS.LEAVE_QUEUE]: { limit: 20, message: 'ออกจากคิวถี่เกินไป กรุณารอสักครู่' },
@@ -92,12 +94,18 @@ function clientKey(socket) {
   return ipKeyGenerator(rawClientIp(socket));
 }
 
+// key เดียวกันจากคำขอ HTTP ดิบของ engine.io (เพดานจำนวนการเชื่อมต่อ — connectionLimit.js)
+function requestKey(req) {
+  return clientKey({ handshake: { address: req.socket?.remoteAddress, headers: req.headers } });
+}
+
 function registerRateLimit(socket) {
   const ip = clientKey(socket);
 
   // หมายเหตุสำหรับโค้ดในอนาคต: การทิ้ง packet ที่นี่ทำให้ ack/callback ของ event นั้นไม่ถูกเรียกเลย
   // ตอนนี้ยังไม่กระทบเพราะฝั่ง client ไม่ใช้ ack สักจุด (สื่อสารกลับด้วย event ล้วน)
   // ถ้าวันหนึ่งมี event ที่ใช้ ack ต้องเรียก callback ตัวสุดท้ายของ args ด้วย error ตรงนี้ ไม่งั้นฝั่ง client จะค้าง
+  // และต้องเพิ่มรูปแบบ EVENT ที่มี ack id ใน isClientPacket (floodGuard.js) ซึ่งตอนนี้ตัดการเชื่อมต่อ
   socket.use(([event] = [], next) => {
     const ipRule = PER_IP_RULES[event];
     const socketRule = PER_SOCKET_EVENT_RULES[event];
@@ -118,5 +126,6 @@ function registerRateLimit(socket) {
 
 module.exports = {
   registerRateLimit,
+  requestKey,
   __test: { consume, rawClientIp, clientKey, buckets, PER_IP_RULES, PER_SOCKET_EVENT_RULES, PER_SOCKET_LIMIT },
 };

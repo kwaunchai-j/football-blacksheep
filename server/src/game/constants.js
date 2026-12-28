@@ -32,6 +32,8 @@ const MID_ROUND_STATUSES = [
 // ===== ทั่วไป =====
 const MIN_PLAYERS = 3;
 const MAX_PLAYERS = 12;
+// ห้องที่สร้างจากเว็บ (ผู้ใช้ตัดสิน 2026-12-27 · security.md #71: ห้องไม่จำกัดคนทำ server ล่มได้) — client ขอได้แค่ "ห้องแบบเว็บ" ตัวเลขอยู่ที่นี่ที่เดียว
+const MAX_PLAYERS_WEB = 30;
 const READY_TIMEOUT_MS = 30000;
 const RECONNECT_GRACE_MS = 20000;
 
@@ -40,6 +42,8 @@ const INITIAL_CLUE_ROUNDS = 3; // ค่าเริ่มต้น (host ปร
 const MIN_CLUE_ROUNDS = 1;
 const MAX_CLUE_ROUNDS = 10;
 const EXTRA_CLUE_ROUNDS_ON_INCONCLUSIVE = 2;
+// โหวตไม่ได้ข้อสรุปครบจำนวนนี้ในรอบเดียวกัน = แกะดำชนะ จบรอบ (requirement GR-6)
+const INCONCLUSIVE_VOTE_LIMIT = 3;
 const CLUE_TURN_TIMEOUT_MS = 30000;
 const MAX_CLUE_LENGTH = 60;
 const VOTE_TIMEOUT_MS = 60000; // ครบแล้วคนที่ยังไม่โหวตนับเป็น "ข้ามโหวต" (review.md #130 · ผู้ใช้เคาะ 2026-12-24)
@@ -67,12 +71,14 @@ module.exports = {
   MID_ROUND_STATUSES,
   MIN_PLAYERS,
   MAX_PLAYERS,
+  MAX_PLAYERS_WEB,
   READY_TIMEOUT_MS,
   RECONNECT_GRACE_MS,
   INITIAL_CLUE_ROUNDS,
   MIN_CLUE_ROUNDS,
   MAX_CLUE_ROUNDS,
   EXTRA_CLUE_ROUNDS_ON_INCONCLUSIVE,
+  INCONCLUSIVE_VOTE_LIMIT,
   CLUE_TURN_TIMEOUT_MS,
   VOTE_TIMEOUT_MS,
   MAX_CLUE_LENGTH,

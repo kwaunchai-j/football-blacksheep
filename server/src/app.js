@@ -8,6 +8,10 @@ const { apiLimiter } = require('./api/middlewares/rateLimiters');
 const { notFoundHandler, errorHandler } = require('./api/middlewares/errorHandler');
 const { env } = require('./config/env');
 const { createAdminPageRouter } = require('./admin/adminPage');
+const { createWebAppRouter } = require('./web/webApp');
+const { createPublicPagesRouter } = require('./pages/publicPages');
+const logger = require('./shared/logger');
+const { limitBodyChunks } = require('./shared/httpLimits');
 
 // สร้าง express app (ไม่ listen เอง) — ทำให้เอาไปทดสอบด้วย supertest ได้โดยไม่ต้องเปิดพอร์ตจริง
 //
@@ -15,8 +19,9 @@ const { createAdminPageRouter } = require('./admin/adminPage');
 //   - ไม่เสิร์ฟ client/dist (CLIENT_DIST_DIR ถูกถอด) · ไม่มี CSP/COOP ที่ปรับให้ปุ่ม Google Sign-In บนเว็บหรือ AdSense
 //     (แอป native ไม่ใช้ Google Identity Services ของเว็บ และ AdSense ถูกแทนด้วย AdMob — DA-3)
 //   - ไม่มี CORS: แอป native ไม่ผ่าน CORS ของเบราว์เซอร์ (CORS_ORIGIN ถูกถอด) · ไม่มี cookie parser: auth เป็น Bearer (MA-4)
-// ข้อยกเว้นเดียวของ MA-10 คือหน้าแอดมิน /admin (MA-15 · T-2401) — ไฟล์ static ชุดเล็กใน server/admin/ แยกจาก client/
+// ข้อยกเว้นของ MA-10 คือหน้าแอดมิน /admin (MA-15 · T-2401) — ไฟล์ static ชุดเล็กใน server/admin/ แยกจาก client/
 // มี CSP เข้มของมันเอง (admin/adminPage.js) ซึ่งเมานต์ก่อน helmet ทั่วไปด้านล่าง เพื่อไม่ให้ CSP สองชุดทับกัน
+// และแอปรุ่นเว็บ (web/webApp.js · ผู้ใช้สั่ง 2026-12-27) — ปิดจนกว่าจะตั้ง WEB_APP_DIR · ไม่แตะ /api /admin /socket.io
 function createApp() {
   const app = express();
 
@@ -27,8 +32,21 @@ function createApp() {
   // เหมือนกันหมด = ผู้ใช้ทุกคนใช้โควตาถังเดียวกัน
   app.set('trust proxy', env.trustProxy);
 
+  // ต้องมาก่อน middleware อื่นทุกตัว โดยเฉพาะตัวอ่าน body — ปิดสายที่หั่น body เป็นชิ้นจิ๋ว (security.md #79)
+  app.use(limitBodyChunks);
+
   // หน้าแอดมิน: ต้องมาก่อน helmet() ทั่วไป — router นี้ตั้ง header ชุดของตัวเอง (CSP เข้มและแยกจากของ /api)
   app.use('/admin', createAdminPageRouter());
+
+  // /privacy · /account/delete (design.md WD-1 · PP-1): ก่อนแอปรุ่นเว็บ (ไม่งั้น SPA กลืน) และก่อน helmet() ทั่วไป (CSP ของตัวเอง)
+  app.use(createPublicPagesRouter());
+
+  // แอปรุ่นเว็บ: ต้องมาก่อน helmet() ทั่วไปเช่นกัน (CSP ของตัวเอง)
+  if (env.webAppDir) {
+    const webApp = createWebAppRouter({ dir: env.webAppDir, googleSignIn: env.webGoogleSignIn });
+    if (webApp) app.use(webApp);
+    else logger.warn(`WEB_APP_DIR=${env.webAppDir} ไม่มี index.html — ไม่เสิร์ฟหน้าเว็บ (สร้างด้วย npm run export:web -w mobile)`);
+  }
 
   // header ความปลอดภัยตามค่า default ของ helmet ทั้งชุด (สำหรับ /api) — ไม่ผ่อนอะไรให้หน้าเว็บอีกต่อไป
   // (เดิมต้องผ่อน COOP เป็น same-origin-allow-popups และเปิดโดเมน Google/AdSense ใน CSP — เหตุของเว็บทั้งหมด ถอดแล้ว)

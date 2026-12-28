@@ -32,7 +32,7 @@ describe('user store', () => {
     await flush();
     expect(services.user.get().status).toBe('error');
     expect(services.session.getToken()).toBe('T');
-    expect(entryGate({ sessionLoaded: true, session: services.session.get(), user: services.user.get() })).toBe('error');
+    expect(entryGate({ age: 'adult', deletion: null, sessionLoaded: true, session: services.session.get(), user: services.user.get() })).toBe('error');
     stop();
   });
 
@@ -65,20 +65,20 @@ describe('entryGate (PN-7)', () => {
   const loading = { status: 'loading' as const, user: null, error: null };
 
   it('waits until the session is read', () => {
-    expect(entryGate({ sessionLoaded: false, session: null, user: idle })).toBe('booting');
+    expect(entryGate({ age: 'adult', deletion: null, sessionLoaded: false, session: null, user: idle })).toBe('booting');
   });
   it('no token → login', () => {
-    expect(entryGate({ sessionLoaded: true, session: null, user: idle })).toBe('login');
+    expect(entryGate({ age: 'adult', deletion: null, sessionLoaded: true, session: null, user: idle })).toBe('login');
   });
   it('token but user not known yet → booting (no login flash)', () => {
-    expect(entryGate({ sessionLoaded: true, session: { token: 'T', kind: 'member' }, user: loading })).toBe('booting');
+    expect(entryGate({ age: 'adult', deletion: null, sessionLoaded: true, session: { token: 'T', kind: 'member' }, user: loading })).toBe('booting');
   });
   it('a member who has not set a public name is held at set-name; once set → app', () => {
     const session = { token: 'T', kind: 'member' as const };
-    expect(entryGate({ sessionLoaded: true, session, user: ready(makeUser({ needsName: true })) })).toBe('set-name');
-    expect(entryGate({ sessionLoaded: true, session, user: ready(makeUser({ needsName: false })) })).toBe('app');
+    expect(entryGate({ age: 'adult', deletion: null, sessionLoaded: true, session, user: ready(makeUser({ needsName: true })) })).toBe('set-name');
+    expect(entryGate({ age: 'adult', deletion: null, sessionLoaded: true, session, user: ready(makeUser({ needsName: false })) })).toBe('app');
   });
   it('a guest never goes to set-name (GA-4 · PN-10)', () => {
-    expect(entryGate({ sessionLoaded: true, session: { token: 'T', kind: 'guest' }, user: ready(makeUser({ kind: 'guest', needsName: true })) })).toBe('app');
+    expect(entryGate({ age: 'adult', deletion: null, sessionLoaded: true, session: { token: 'T', kind: 'guest' }, user: ready(makeUser({ kind: 'guest', needsName: true })) })).toBe('app');
   });
 });

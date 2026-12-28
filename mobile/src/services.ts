@@ -4,6 +4,8 @@
 import { ACCOUNT_DISABLED_CODE, ApiError, createApiClient, type ApiClient } from './api/client';
 import { fetchMe, logoutRequest, type LoginResponse } from './api/auth';
 import { createSessionStore, type SessionStore } from './auth/session';
+import { createAgeStore, type AgeStore } from './auth/ageStore';
+import { createDeletionStore, type DeletionStore } from './auth/deletionStore';
 import { getOrCreatePid } from './auth/pid';
 import type { KeyValueStore } from './auth/storage';
 import { createSocketManager, type SocketManager, type TokenVerdict } from './realtime/socket';
@@ -17,6 +19,12 @@ export type Services = {
   api: ApiClient;
   socket: SocketManager;
   getPid(): Promise<string>;
+  /** ฐาน URL ของ server ที่ใช้อยู่ (ลิงก์หน้านโยบาย) */
+  apiBaseUrl: string;
+  /** คำตอบเรื่องอายุ 13 ปี (ก่อนเข้าระบบ) */
+  age: AgeStore;
+  /** บัญชีที่กำลังรอลบ — มีค่า = แอปอยู่ได้แค่หน้า "บัญชีรอลบ" · เก็บในหน่วยความจำเท่านั้น */
+  deletion: DeletionStore;
   /** ห้องที่นั่งอยู่ + rejoinToken (กลับเข้าห้องหลังเน็ตหลุด/เปิดแอปใหม่) */
   roomSession: RoomSessionStore;
   /** โหมดปล่อยจาก GET /api/app/config (T-2707) — ก่อนมีคำตอบ/เรียกไม่ได้ = beta */
@@ -81,12 +89,17 @@ export function createServices({
   const features = createFeatureStore({ api, session, local, apiBaseUrl });
   const user = createUserStore({ api, session });
   const frames = createFrameCatalog({ api, session });
+  const age = createAgeStore(local);
+  const deletion = createDeletionStore();
 
   return {
     session,
     api,
     socket,
     getPid: () => getOrCreatePid(local),
+    apiBaseUrl,
+    age,
+    deletion,
     roomSession: createRoomSessionStore(local),
     features,
     user,
@@ -96,6 +109,7 @@ export function createServices({
       return () => stops.forEach((stop) => stop());
     },
     acceptLogin: ({ token, user: loggedIn }) => {
+      deletion.set(null);
       user.accept(loggedIn);
       return session.save(token, loggedIn.kind);
     },
@@ -103,6 +117,7 @@ export function createServices({
       const release = session.hold();
       try {
         const response = await request();
+        deletion.set(null);
         user.accept(response.user); // ก่อน save — จอไม่ต้องรอ /me หลัง login
         await session.save(response.token, response.user.kind);
         return response;

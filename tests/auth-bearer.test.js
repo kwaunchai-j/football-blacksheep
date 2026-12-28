@@ -115,7 +115,8 @@ function connectSocket(opts) {
 const { listRoutes, fillParams } = require('./lib/list-routes'); // ใช้ร่วมกับ route-modes.test.js
 
 // รายการยกเว้นของ design.md MA-11 (ข้อ 1–5) — ต้องตรงกับที่เขียนไว้ใน api/routes/index.js
-const PUBLIC_ROUTES = new Set(['GET /ads/admob/ssv', 'GET /health', 'POST /auth/guest', 'POST /auth/google', 'POST /auth/apple', 'POST /auth/apple/nonce', 'GET /leaderboard']);
+const PUBLIC_ROUTES = new Set(['GET /ads/admob/ssv', 'GET /health', 'POST /auth/guest', 'POST /auth/google', 'POST /auth/apple', 'POST /auth/apple/nonce', 'GET /leaderboard',
+  'POST /account/deletion/cancel', 'POST /account/deletion/web']); // สองเส้นนี้เชื่อ cancelToken / token ของ Google·Apple ใน body (design.md DL-7 · WD-2)
 const ADMIN_PREFIXES = ['/entities', '/entity-pairs', '/quiz-questions', '/reports', '/admin', '/headsup/admin'];
 const isAdminRoute = (p) => ADMIN_PREFIXES.some((a) => p === a || p.startsWith(a + '/'));
 

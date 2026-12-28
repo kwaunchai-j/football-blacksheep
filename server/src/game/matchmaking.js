@@ -21,7 +21,87 @@ function assertQueueOpen(name) {
   throw new GameError(name === 'hard' ? 'ยังไม่เปิดในรุ่นนี้' : 'ไม่มีคิวนี้');
 }
 
-const queue = []; // [{ userId, pid, socketId, publicName, avatar, joinedAt }] ตามลำดับเข้า
+const queue = []; // [{ userId, pid, socketId, publicName, avatar, excluded, joinedAt }] ตามลำดับเข้า
+
+// การบล็อก (design.md BL-3): excluded = บัญชีที่จับคู่ด้วยกันไม่ได้ (ทั้งสองทิศ) อ่านตอนเข้าคิว · blockEpoch(บัญชี) ขยับเมื่อแถวบล็อกของบัญชีนั้นเปลี่ยนจริง
+// ผู้ที่กำลังอ่านรายการอยู่จะรู้ว่าต้องอ่านใหม่ก่อนเข้าคิว
+// นับแยกต่อบัญชี (security.md #72): การบล็อกของคนอื่นต้องไม่ทำให้ใครต้องอ่านใหม่
+const blockChanges = new Map(); // userId -> จำนวนครั้งตั้งแต่ server ตื่น
+const blockEpoch = (userId) => blockChanges.get(String(userId)) || 0;
+const bumpBlockEpoch = (...userIds) => {
+  for (const id of userIds) blockChanges.set(String(id), blockEpoch(id) + 1);
+};
+
+const compatible = (a, b) => !a.excluded.has(String(b.userId)) && !b.excluded.has(String(a.userId));
+
+// เพดานการค้นกลุ่ม (design.md BL-3 · ค่าคงที่ทางเทคนิค): ค้นหนึ่งครั้งตรวจคู่ได้ไม่เกินนี้ ครบแล้วไม่เจอ = รอ
+// ไม่มีเพดาน = คิวยาวที่คนบล็อกกันหนาแน่นทำให้ลองทุกชุดจน event loop ค้างทั้ง server
+const MAX_PAIR_CHECKS = 10000;
+// หัวกลุ่มหนึ่งคนใช้ได้ไม่เกินนี้ — คนหัวคิวที่หากลุ่มไม่เจอต้องไม่กินโควตาของคนข้างหลังจนหมด
+const MAX_PAIR_CHECKS_PER_HEAD = 1000;
+let resumeFrom = 1; // ตำแหน่งหัวกลุ่ม (หลังหัวคิว) ที่การค้นครั้งถัดไปเริ่มต่อ เมื่อครั้งก่อนหมดโควตา
+
+// ต่อกลุ่มจากคนที่เลือกแล้ว โดยเลือกคนที่ไม่ขัดกับทุกคนที่เลือก — ถอยกลับไปลองคนถัดไปเมื่อไปต่อไม่ได้
+function extendGroup(size, chosen, from, budget) {
+  if (chosen.length === size) return chosen;
+  for (let i = from; i <= queue.length - (size - chosen.length); i += 1) {
+    let fits = true;
+    for (const j of chosen) {
+      if (budget.left === 0) return null;
+      budget.left -= 1;
+      if (!compatible(queue[i], queue[j])) {
+        fits = false;
+        break;
+      }
+    }
+    if (!fits) continue;
+    const found = extendGroup(size, [...chosen, i], i + 1, budget);
+    if (found) return found;
+  }
+  return null;
+}
+
+// ไล่หัวกลุ่มตามลำดับเข้าคิว (คู่ที่บล็อกกันจึงไม่ทำให้คนอื่นค้าง) · คืนตำแหน่งในคิว (น้อยไปมาก) หรือ null
+// หัวคิวได้ลองทุกครั้ง · หมดโควตาก่อนถึงท้ายคิว → ครั้งหน้าเริ่มต่อจากตำแหน่งที่ค้าง ทุกตำแหน่งจึงได้เป็นหัวกลุ่มในที่สุด
+function findGroup(size) {
+  const heads = queue.length - size + 1; // จำนวนตำแหน่งที่เป็นหัวกลุ่มได้
+  const start = resumeFrom < heads ? resumeFrom : 1;
+  let remaining = MAX_PAIR_CHECKS;
+  for (let n = 0; n < heads; n += 1) {
+    const head = n === 0 ? 0 : 1 + ((start + n - 2) % (heads - 1));
+    const share = Math.min(MAX_PAIR_CHECKS_PER_HEAD, remaining);
+    const budget = { left: share };
+    const found = extendGroup(size, [head], head + 1, budget);
+    if (found) {
+      resumeFrom = 1;
+      return found;
+    }
+    remaining -= share - budget.left;
+    if (remaining === 0) {
+      // โควตารวมตัดกลางหัวนี้ (ได้ไม่ครบส่วนของตัวเอง) → ครั้งหน้าเริ่มที่หัวนี้ · ไม่งั้นเริ่มหัวถัดไป
+      resumeFrom = share < MAX_PAIR_CHECKS_PER_HEAD ? head : head + 1;
+      return null;
+    }
+  }
+  resumeFrom = 1;
+  return null;
+}
+
+// ดึงกลุ่มที่เล่นด้วยกันได้ออกจากคิว (null = ยังไม่มี) · ผู้เรียกต้อง finishMatching(batch) เมื่อตั้งเกมเสร็จหรือล้ม
+function takeMatch() {
+  const group = findGroup(settings().size);
+  if (!group) return null;
+  const batch = group.map((i) => queue[i]);
+  for (let k = group.length - 1; k >= 0; k -= 1) queue.splice(group[k], 1);
+  for (const m of batch) matching.set(String(m.userId), m.socketId);
+  return batch;
+}
+
+// บล็อก/เลิกบล็อกระหว่างอยู่ในคิว → แทนชุดของแถวนั้น (ไม่อยู่ในคิว = ไม่ทำอะไร)
+function setExcluded(userId, excluded) {
+  const i = position(userId);
+  if (i !== -1) queue[i].excluded = excluded;
+}
 
 // คนที่ถูกดึงออกจากคิวแล้วแต่เกมยังตั้งไม่เสร็จ (กำลังหักเหรียญ) — userId → socketId (review.md #145)
 // ช่วงนี้รับคำสั่งซ้อนไม่ได้: เข้าคิวซ้ำ = แถวค้าง+ถูกหักอีกรอบ · สร้าง/เข้าห้องจาก socket เดิม = เสียเหรียญโดยไม่ได้เล่น
@@ -50,8 +130,10 @@ function pidTaken(pid) {
 }
 
 // สถานะที่ส่งให้คนในคิว — ไม่มีชื่อคนอื่น (คิวไม่ใช่ห้อง ยังไม่ต้องรู้จักกัน)
+// คนในคิวครบจำนวนแต่ยังไม่จับคู่ได้เฉพาะเมื่อมีการบล็อก — ตัวเลขจึงไม่เกิน needed-1 ไม่บอกใครว่ารอเพราะบล็อก (BL-3)
 function statusFor(userId) {
-  return { waiting: queue.length, needed: settings().size, position: position(userId) + 1, entryCoins: features.queueFee ? settings().entryCoins : 0 };
+  const cap = (n) => Math.min(n, settings().size - 1);
+  return { waiting: cap(queue.length), needed: settings().size, position: cap(position(userId) + 1), entryCoins: features.queueFee ? settings().entryCoins : 0 };
 }
 
 function snapshot() {
@@ -75,15 +157,13 @@ function enqueue(entry) {
     const old = queue[held];
     if (old.socketId === entry.socketId) throw new GameError('คุณอยู่ในคิวแล้ว');
     if (entry.pid !== old.pid && pidTaken(entry.pid)) throw new GameError('เซสชันไม่ถูกต้อง กรุณารีเฟรชหน้าแล้วลองใหม่');
-    queue[held] = { ...entry, joinedAt: old.joinedAt };
-    return null;
+    // รับช่วงตำแหน่ง: รายการบล็อกที่เพิ่งอ่านมาใหม่กว่าของแถวเดิม จึงใช้ของคำขอนี้
+    queue[held] = { ...entry, excluded: entry.excluded || old.excluded, joinedAt: old.joinedAt };
+    return takeMatch();
   }
   if (pidTaken(entry.pid)) throw new GameError('เซสชันไม่ถูกต้อง กรุณารีเฟรชหน้าแล้วลองใหม่');
-  queue.push({ ...entry, joinedAt: Date.now() });
-  if (queue.length < settings().size) return null;
-  const batch = queue.splice(0, settings().size);
-  for (const m of batch) matching.set(String(m.userId), m.socketId);
-  return batch; // ผู้เรียกต้อง finishMatching(batch) เมื่อตั้งเกมเสร็จหรือล้ม
+  queue.push({ ...entry, excluded: entry.excluded || new Set(), joinedAt: Date.now() });
+  return takeMatch(); // ผู้เรียกต้อง finishMatching(batch) เมื่อตั้งเกมเสร็จหรือล้ม
 }
 
 // คืนแถวที่เอาออก (null = ไม่ได้อยู่ในคิว)
@@ -140,4 +220,4 @@ async function chargeEntry(roomCode, members) {
   });
 }
 
-module.exports = { assertQueueOpen, settings, statusFor, snapshot, enqueue, dequeueByUser, dequeueBySocket, assertCanAfford, chargeEntry, position, finishMatching, assertSocketNotMatching };
+module.exports = { blockEpoch, bumpBlockEpoch, takeMatch, setExcluded, assertQueueOpen, settings, statusFor, snapshot, enqueue, dequeueByUser, dequeueBySocket, assertCanAfford, chargeEntry, position, finishMatching, assertSocketNotMatching };

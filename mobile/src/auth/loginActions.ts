@@ -6,6 +6,7 @@
 import { ApiError } from '../api/client';
 import { fetchAppleNonce, loginAsGuest, loginWithApple, loginWithGoogle, type LoginResponse } from '../api/auth';
 import type { Services } from '../services';
+import { disabledFromError, pendingFromError, type LoginMethod } from './deletionStore';
 import { getOrCreateDeviceSecret } from './guestDevice';
 import type { AppleAdapter, CryptoAdapter, GoogleAdapter } from './nativeProviders';
 import type { KeyValueStore } from './storage';
@@ -19,7 +20,8 @@ export type LoginAttempt = {
 };
 
 export type LoginActions = {
-  guest(attempt?: LoginAttempt): Promise<LoginResponse>;
+  /** null = บัญชีกำลังรอลบ/ถูกปิด (แอปพาไปหน้าของสถานะนั้นเอง) หรือผู้ใช้ยกเลิก — ใช้กับทั้งสามทาง */
+  guest(attempt?: LoginAttempt): Promise<LoginResponse | null>;
   /** null = ผู้ใช้ยกเลิก (ไม่ใช่ error) */
   google(attempt?: LoginAttempt): Promise<LoginResponse | null>;
   /** null = ผู้ใช้ยกเลิก (ไม่ใช่ error) */
@@ -42,7 +44,7 @@ export function createLoginActions({
   apple,
   crypto,
 }: {
-  services: Pick<Services, 'api' | 'login'>;
+  services: Pick<Services, 'api' | 'login' | 'deletion'>;
   /** AsyncStorage ที่เก็บ device secret (GA-2) */
   local: KeyValueStore;
   google: GoogleAdapter;
@@ -51,19 +53,31 @@ export function createLoginActions({
 }): LoginActions {
   const { api } = services;
 
+  // บัญชีรอลบ (DL-3) หรือถูกปิดแต่ยังลบได้ (DL-13): server ไม่ออก token — จำสถานะไว้แล้วคืน null (ไม่ใช่ข้อความผิดพลาดบนจอเข้าระบบ)
+  async function pendingAware<T>(method: LoginMethod, signal: AbortSignal | undefined, request: Promise<T>): Promise<T | null> {
+    try {
+      return await request;
+    } catch (err) {
+      const pending = pendingFromError(err, method === 'guest') ?? disabledFromError(err, method);
+      if (!pending || signal?.aborted) throw err;
+      services.deletion.set(pending);
+      return null;
+    }
+  }
+
   return {
     // ลองใหม่ได้ guest คนเดิมเสมอ: secret ของเครื่องถูกเก็บก่อนยิงคำขอ และ server หาแถวจาก hash ของมัน (GA-2)
     async guest({ signal, onServerWait } = {}) {
       const secret = await getOrCreateDeviceSecret(local, crypto.randomBytes);
       onServerWait?.(true);
-      return services.login(() => unlessAborted(signal, loginAsGuest(api, secret, signal)));
+      return pendingAware('guest', signal, services.login(() => unlessAborted(signal, loginAsGuest(api, secret, signal))));
     },
 
     async google({ signal, onServerWait } = {}) {
       const idToken = await google.getIdToken();
       if (!idToken) return null;
       onServerWait?.(true);
-      return services.login(() => unlessAborted(signal, loginWithGoogle(api, { idToken }, signal)));
+      return pendingAware('google', signal, services.login(() => unlessAborted(signal, loginWithGoogle(api, { idToken }, signal))));
     },
 
     // MA-8 (3): ขอ nonce จาก server ก่อนเสมอ → ส่ง sha256(nonce) ให้ Apple → ส่ง nonce ดิบเป็น rawNonce · nonce ไม่ถูกสร้างฝั่งแอป
@@ -73,7 +87,7 @@ export function createLoginActions({
       if (!apple) throw new Error('อุปกรณ์นี้ไม่รองรับการเข้าสู่ระบบด้วย Apple');
       const adapter = apple;
       try {
-        return await services.login(async () => {
+        return await pendingAware('apple', signal, services.login(async () => {
           for (let attempt = 0; ; attempt++) {
             onServerWait?.(true);
             const { nonce } = await fetchAppleNonce(api, signal);
@@ -91,7 +105,7 @@ export function createLoginActions({
               throw err;
             }
           }
-        });
+        }));
       } catch (err) {
         if (err instanceof Cancelled) return null;
         throw err;

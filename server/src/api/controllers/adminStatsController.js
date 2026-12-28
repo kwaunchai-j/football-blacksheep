@@ -18,6 +18,7 @@ const METRICS = {
   'accounts.members': 'บัญชี account_kind = member (เข้าด้วย Google/Apple)',
   'accounts.guests': 'บัญชี account_kind = guest (เข้าแบบแขก — หนึ่งเครื่องต่อหนึ่งบัญชี ถ้าลบแอปแล้วติดตั้งใหม่จะได้บัญชีใหม่)',
   'accounts.deactivated': 'บัญชีที่แอดมินปิด (is_active = false) — นับรวมอยู่ใน total',
+  'reports.overdue': 'รายงานผู้เล่นที่ยังไม่ตรวจและเก่ากว่า 3 วัน',
   'accounts.newToday': 'บัญชีที่สร้างวันนี้ (วันปฏิทิน Asia/Bangkok)',
   newAccountsPerDay: 'บัญชีใหม่ต่อวันตาม users.created_at แยก member/guest · วันที่ไม่มีบัญชีใหม่ = 0',
   'games.total': 'จำนวนห้องที่เคยเริ่มเกมทั้งหมด = จำนวนแถวใน games (เขียนครั้งเดียวตอนห้องเริ่มเกมแรก ทุกโหมด ทั้ง beta และ full · เล่นต่อในห้องเดิมไม่นับเพิ่ม)',
@@ -35,11 +36,12 @@ const parseDays = (value) => {
 
 const stats = asyncHandler(async (req, res) => {
   const days = parseDays(req.query.days);
-  const [accounts, newAccountsPerDay, games, gamesPerDay] = await Promise.all([
+  const [accounts, newAccountsPerDay, games, gamesPerDay, overdueReports] = await Promise.all([
     statsRepository.accountTotals(),
     statsRepository.newAccountsPerDay(days),
     statsRepository.gameTotals(),
     statsRepository.gamesPerDay(days),
+    statsRepository.overdueReports(),
   ]);
   res.json({
     generatedAt: new Date().toISOString(),
@@ -48,6 +50,7 @@ const stats = asyncHandler(async (req, res) => {
     live: liveStats.snapshot(),
     accounts,
     games,
+    reports: { overdue: overdueReports },
     newAccountsPerDay,
     gamesPerDay,
     metrics: METRICS,

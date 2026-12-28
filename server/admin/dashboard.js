@@ -17,7 +17,7 @@
 
   const METRIC_LABELS = {
     'live.onlineAccounts': 'ออนไลน์ตอนนี้', 'live.onlineSockets': 'การเชื่อมต่อที่เปิดอยู่', 'live.playersInRooms': 'คนอยู่ในห้อง', 'live.rooms': 'ห้องที่เปิดอยู่',
-    'accounts.total': 'บัญชีทั้งหมด', 'accounts.members': 'สมาชิก', 'accounts.guests': 'guest', 'accounts.deactivated': 'บัญชีที่ปิดใช้งาน', 'accounts.newToday': 'บัญชีใหม่วันนี้',
+    'accounts.total': 'บัญชีทั้งหมด', 'accounts.members': 'สมาชิก', 'accounts.guests': 'guest', 'accounts.deactivated': 'บัญชีที่ปิดใช้งาน', 'reports.overdue': 'รายงานค้างเกิน 3 วัน', 'accounts.newToday': 'บัญชีใหม่วันนี้',
     newAccountsPerDay: 'บัญชีใหม่ต่อวัน', 'games.total': 'ห้องที่เริ่มเล่นทั้งหมด', 'games.today': 'ห้องที่เริ่มเล่นวันนี้', gamesPerDay: 'ห้องที่เริ่มเล่นต่อวัน',
   };
 
@@ -190,7 +190,11 @@
       }
       const s = stats.value;
       renderHead(`อัปเดตเมื่อ ${ui.fmt.time(s.generatedAt)} · เวลาไทย`, false);
-      replace(body, liveSection(s.live), accountsSection(s), gamesSection(s), contentSection(content), definitions(s.metrics));
+      // ตัวนับรายงานค้างเกิน 3 วัน (design.md PP-4) — ไม่มีค้าง = ไม่แสดง
+      const overdue = s.reports && s.reports.overdue > 0
+        ? ui.banner(`รายงานผู้เล่นค้างตรวจเกิน 3 วัน ${ui.fmt.num(s.reports.overdue)} รายการ`, 'bad', [ui.btn('ไปตรวจ', { onClick: () => Admin.go('reports') })])
+        : null;
+      replace(body, overdue, liveSection(s.live), accountsSection(s), gamesSection(s), contentSection(content), definitions(s.metrics));
     }
 
     renderHead('', true);

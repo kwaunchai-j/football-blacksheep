@@ -5,20 +5,12 @@ async function createGame(roomCode) {
   return rows[0].id;
 }
 
-async function recordRound({
-  gameId,
-  roundNumber,
-  entityPairId,
-  playerCount,
-  blacksheepNickname,
-  eliminatedNickname,
-  outcome,
-}) {
+// ไม่เก็บชื่อผู้เล่นในบันทึกรอบ (design.md DL-8): ชื่อไม่ผูกบัญชีจึงลบตามบัญชีไม่ได้ และไม่มีโค้ดใดอ่าน
+async function recordRound({ gameId, roundNumber, entityPairId, playerCount, outcome }) {
   await query(
-    `INSERT INTO game_rounds
-      (game_id, round_number, entity_pair_id, player_count, blacksheep_nickname, eliminated_nickname, outcome)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-    [gameId, roundNumber, entityPairId, playerCount, blacksheepNickname, eliminatedNickname, outcome]
+    `INSERT INTO game_rounds (game_id, round_number, entity_pair_id, player_count, outcome)
+     VALUES ($1, $2, $3, $4, $5)`,
+    [gameId, roundNumber, entityPairId, playerCount, outcome]
   );
 }
 

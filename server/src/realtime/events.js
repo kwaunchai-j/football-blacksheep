@@ -11,6 +11,8 @@ const CLIENT_EVENTS = {
   START_ROUND: 'startRound',
   // รายงานผู้เล่นในห้องเดียวกัน — guest กดได้ (design.md MD-5) · ผลคือ log ให้คนดู ไม่มีอะไรอัตโนมัติ (MD-6)
   REPORT_PLAYER: 'reportPlayer',
+  // บล็อกผู้เล่นในห้องเดียวกันด้วย pid (design.md BL-1) — guest กดได้ · payload { targetId }
+  BLOCK_PLAYER: 'blockPlayer',
   // คิวสุ่มหาผู้เล่น (design.md §3.11) — สมาชิกเท่านั้น
   JOIN_QUEUE: 'joinQueue',
   LEAVE_QUEUE: 'leaveQueue',
@@ -44,6 +46,9 @@ const SERVER_EVENTS = {
   HARD_MODE_CHARGED: 'hardModeCharged',
   // ตอบกลับผู้รายงานคนเดียว — ข้อความต้องไม่สัญญาว่าจะมีการลงโทษ (design.md R-13)
   PLAYER_REPORTED: 'playerReported',
+  // ส่งให้ผู้บล็อกคนเดียว — ผู้ถูกบล็อกไม่ได้รับอะไรเลย (BL-1 · BL-4)
+  PLAYER_BLOCKED: 'playerBlocked', // { targetId }
+  BLOCKED_PLAYERS: 'blockedPlayers', // { pids, nicknames } = คนที่ผู้รับบล็อกไว้ (pid + ชื่อในห้อง · รวมคนที่ออกระหว่างเกม) ให้แอปซ่อน
   // คิวสุ่มหาผู้เล่น
   QUEUE_UPDATE: 'queueUpdate', // สถานะรอ (ส่งให้คนในคิวแต่ละคน)
   QUEUE_LEFT: 'queueLeft',

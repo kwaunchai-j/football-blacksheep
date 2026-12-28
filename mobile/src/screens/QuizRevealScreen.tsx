@@ -1,12 +1,14 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import Plate, { plateInk } from '../components/Plate';
+import { NameBar } from '../components/RoomAvatar';
 import RankList from '../components/RankList';
 import RoomFrame from '../components/RoomFrame';
 import RoomResync from '../components/RoomResync';
 import SectionTitle from '../components/SectionTitle';
 import { useFrameCatalogMap } from '../frames/catalog';
 import { useGameState } from '../game/gameContexts';
+import { useRoomNames } from '../game/useRoomNames';
 import type { Services } from '../services';
 import type { Theme } from '../theme';
 import { useTheme, useThemedStyles } from '../useTheme';
@@ -21,6 +23,7 @@ export default function QuizRevealScreen({ services }: { services: Pick<Services
   const { colors } = useTheme();
   const { quizReveal, players, pid } = useGameState();
   const assetUrls = useFrameCatalogMap(services.frames);
+  const { who } = useRoomNames();
   if (!quizReveal) return <RoomResync screen="quizReveal" />;
 
   const results: Result[] = [...((quizReveal.results ?? []) as Result[])].sort((a, b) => b.points - a.points);
@@ -60,9 +63,15 @@ export default function QuizRevealScreen({ services }: { services: Pick<Services
             <Text accessibilityLabel={r.correct ? 'ถูก' : 'ผิด'} style={[styles.mark, { color: r.correct ? colors.success : colors.danger }]}>
               {r.correct ? '✓' : '✕'}
             </Text>
-            <Text numberOfLines={1} style={styles.rowName}>
-              {r.nickname}
-            </Text>
+            {who(r.pid, r.nickname).pending ? (
+              <View style={styles.pendingName}>
+                <NameBar />
+              </View>
+            ) : (
+              <Text numberOfLines={1} style={styles.rowName}>
+                {who(r.pid, r.nickname).name}
+              </Text>
+            )}
             <Text style={[styles.rowPoints, { color: r.correct ? colors.success : colors.muted }]}>{r.correct ? `+${r.points}` : '0'}</Text>
           </View>
         ))}
@@ -70,7 +79,7 @@ export default function QuizRevealScreen({ services }: { services: Pick<Services
 
       <View>
         <SectionTitle>คะแนนสะสม</SectionTitle>
-        <RankList rows={quizReveal.scoreboard ?? []} unit="แต้ม" highlightName={me} assetUrls={assetUrls} />
+        <RankList rows={quizReveal.scoreboard ?? []} unit="แต้ม" highlightName={me} assetUrls={assetUrls} who={(name) => who(null, name)} />
       </View>
     </RoomFrame>
   );
@@ -90,5 +99,6 @@ const makeStyles = ({ colors: c, fonts: f }: Theme) =>
     row: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 40, paddingVertical: 4, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: c.line },
     mark: { width: 18, fontFamily: f.displayBold, fontSize: 15, lineHeight: 22 },
     rowName: { flex: 1, minWidth: 0, color: c.ink, fontFamily: f.bodySemiBold, fontSize: 15, lineHeight: 22 },
+    pendingName: { flex: 1, minWidth: 0 },
     rowPoints: { fontFamily: f.displayBold, fontSize: 15, lineHeight: 22 },
   });

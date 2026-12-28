@@ -2,15 +2,16 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import type { AvatarInfo } from '../api/auth';
 import GameScreen from '../components/GameScreen';
-import PlayerAvatar from '../components/PlayerAvatar';
 import RankList from '../components/RankList';
 import ReadyFooter from '../components/ReadyFooter';
+import RoomAvatar from '../components/RoomAvatar';
 import RoomResync from '../components/RoomResync';
 import SectionTitle from '../components/SectionTitle';
 import { useFrameCatalogMap } from '../frames/catalog';
 import { frameAssetFor } from '../game/avatars';
 import { useGameState } from '../game/gameContexts';
 import type { ReadyState } from '../game/gameStore';
+import { useRoomNames } from '../game/useRoomNames';
 import type { Services } from '../services';
 import { SHAPE, type Theme } from '../theme';
 import { useTheme, useThemedStyles } from '../useTheme';
@@ -23,6 +24,7 @@ export default function WhoamiRevealScreen({ services }: { services: Pick<Servic
   const { colors } = useTheme();
   const { whoamiReveal, players, pid } = useGameState();
   const assetUrls = useFrameCatalogMap(services.frames);
+  const { who } = useRoomNames();
   if (!whoamiReveal) return <RoomResync screen="whoamiReveal" />;
 
   const me = players.find((p) => p.id === pid)?.nickname ?? null;
@@ -40,10 +42,10 @@ export default function WhoamiRevealScreen({ services }: { services: Pick<Servic
         <SectionTitle>ตัวตนของทุกคน</SectionTitle>
         {reveals.map((r) => (
           <View key={r.pid ?? r.nickname} testID={`reveal-${r.pid}`} style={[styles.row, r.nickname === me && { backgroundColor: colors.pitch }]}>
-            <PlayerAvatar name={r.nickname} avatar={r.avatar} size={36} frameAssetUrl={frameAssetFor(assetUrls, r.avatar)} />
+            <RoomAvatar who={who(r.pid, r.nickname)} avatar={r.avatar} size={36} frameAssetUrl={frameAssetFor(assetUrls, r.avatar)} />
             <View style={{ flex: 1 }}>
               <Text numberOfLines={1} style={styles.name}>
-                {r.nickname}
+                {who(r.pid, r.nickname).name}
               </Text>
               <Text style={styles.entity}>{r.entity ? r.entity.nameTh : '?'}</Text>
             </View>
@@ -56,7 +58,7 @@ export default function WhoamiRevealScreen({ services }: { services: Pick<Servic
 
       <View style={{ gap: 8 }}>
         <SectionTitle>คะแนนสะสมในห้องนี้</SectionTitle>
-        <RankList rows={whoamiReveal.scoreboard ?? []} unit="แต้ม" highlightName={me} assetUrls={assetUrls} />
+        <RankList rows={whoamiReveal.scoreboard ?? []} unit="แต้ม" highlightName={me} assetUrls={assetUrls} who={(name) => who(null, name)} />
       </View>
 
       <ReadyFooter ready={whoamiReveal as ReadyState} />

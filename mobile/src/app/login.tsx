@@ -18,6 +18,7 @@ export default function LoginRoute() {
       apple={appleAdapter}
       notice={reason ? END_REASON_MESSAGE[reason] : null}
       onDismissNotice={clearEndReason}
+      apiBaseUrl={services.apiBaseUrl}
     />
   );
 }

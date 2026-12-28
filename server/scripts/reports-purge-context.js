@@ -1,5 +1,6 @@
 const { closePool } = require('../src/db/pool');
 const reportRepository = require('../src/db/repositories/reportRepository');
+const { parseRetentionDays } = require('../src/db/reportRetention');
 const logger = require('../src/shared/logger');
 
 // ล้างข้อความดิบของรายงานผู้เล่น (`player_reports.context_text`) ที่พ้นกำหนดเก็บ (design.md MD-12 · plan.md T-1010)
@@ -10,7 +11,8 @@ const logger = require('../src/shared/logger');
 //   ข้อความที่ล้างแล้วกู้ไม่ได้ (นโยบายที่ผู้ใช้สั่ง จึงไม่ทำ pg_dump) — log บอกแค่จำนวนแถว ไม่เคยพิมพ์ข้อความ
 //
 // เรียกวันละครั้งได้เลย ปลอดภัยและรันซ้ำได้ (รอบที่สองไม่เหลืออะไรให้ล้าง) · ทำงานทั้งโหมด beta และ full
-// scheduler บนฐานจริงเป็นงาน T-1011 (devops) — ก่อนเปิดต้องรัน --dry-run ให้ผู้ใช้ดูก่อน
+// server เรียกการล้างเดียวกันเองแล้ว (ตอนบูต + ไม่เกินชั่วโมงละครั้ง) — สคริปต์นี้เหลือไว้สั่งมือและดู --dry-run
+// T-1011: ก่อน deploy รุ่นที่ล้างเองครั้งแรก ต้องรัน --dry-run กับฐานจริงให้ผู้ใช้ดูก่อน
 //
 // สคริปต์ระดับ root เรียก node ตรงๆ (เหมือน season:rollover) เพราะรับธง — `npm run ... -- --dry-run` ผ่าน npm สองชั้นธงจะหาย
 //
@@ -20,21 +22,7 @@ const logger = require('../src/shared/logger');
 //
 // env REPORT_CONTEXT_RETENTION_DAYS: จำนวนวันที่เก็บ — จำนวนเต็มบวก · ไม่ตั้ง/ว่าง = 90 · ค่าผิดรูป = ไม่รัน (exit 1)
 //   (ต่างจาก REPORT_LIMIT_PER_REPORTER ที่ผิดรูปแล้วใช้ค่าตั้งต้น — ที่นี่ค่าผิดจะลบข้อมูลผิดช่วง จึงต้องดังแทนเดา)
-//   อ่านในไฟล์นี้เอง ไม่ผ่าน config/env.js
-
-const DEFAULT_RETENTION_DAYS = 90;
-const MAX_RETENTION_DAYS = 1000000; // เพดานทางเทคนิค (~2,700 ปี): เกินนี้ now() − interval ตกนอกช่วง timestamptz ของ Postgres (4713 BC) · ไม่ใช่กติกาธุรกิจ
-
-// คืนจำนวนวัน หรือโยน Error ภาษาไทยเมื่อผิดรูป — รับเฉพาะเลขจำนวนเต็มบวกล้วน ("0" "-1" "abc" "1.5" "5abc" " " ไม่ผ่าน)
-function parseRetentionDays(value) {
-  if (value === undefined || value === '') return DEFAULT_RETENTION_DAYS;
-  const text = String(value);
-  const days = /^[1-9]\d*$/.test(text) ? Number(text) : NaN;
-  if (!Number.isSafeInteger(days) || days > MAX_RETENTION_DAYS) {
-    throw new Error(`REPORT_CONTEXT_RETENTION_DAYS ต้องเป็นจำนวนเต็มตั้งแต่ 1 ถึง ${MAX_RETENTION_DAYS} (ได้รับ "${text}") — ไม่ได้ล้างอะไร`);
-  }
-  return days;
-}
+//   ตัวตรวจค่าอยู่ที่ src/db/reportRetention.js (ใช้ร่วมกับ server)
 
 function parseArgs(argv) {
   const unknown = argv.filter((a) => a !== '--dry-run');

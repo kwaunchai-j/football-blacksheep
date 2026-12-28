@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path, Rect } from 'react-native-svg';
 
 import AlertLine from '../../components/AlertLine';
@@ -9,6 +9,7 @@ import ScreenFrame from '../../components/ScreenFrame';
 import SectionTitle from '../../components/SectionTitle';
 import TopBar, { BackButton } from '../../components/TopBar';
 import type { ImageSource } from '../../api/client';
+import AuthImage from '../../components/AuthImage';
 import { TIME_OPTIONS, type HeadsCategory, type HeadsSeconds } from '../../game/headsup';
 import { ART_LIGHT, ART_NAME_BAND, inkOn, SHAPE, type Theme } from '../../theme';
 import { useTheme, useThemedStyles } from '../../useTheme';
@@ -148,7 +149,7 @@ function CategoryTile({ category: c, image, on, showReason, onPress }: { categor
       <View testID={`headsup-picture-${c.code}`} style={styles.picture}>
         <CategoryArt category={c} />
         {image ? (
-          <Image
+          <AuthImage
             testID={`headsup-image-${c.code}`}
             source={image}
             resizeMode="cover"

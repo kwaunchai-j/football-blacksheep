@@ -34,6 +34,16 @@ const ROUTES = {
   'GET /frames': ['both', 'bearer'], // RM-17
   'GET /admin/stats': ['both', 'admin'],
   'GET /admin/content-summary': ['both', 'admin'],
+  // ลบบัญชี · บล็อก (design.md §3.21) — เปิดทั้งสองโหมด
+  'POST /account/deletion': ['both', 'bearer'],
+  'POST /account/deletion/cancel': ['both', 'public'],
+  'POST /account/deletion/web': ['both', 'public'],
+  'GET /blocks': ['both', 'bearer'],
+  'DELETE /blocks/:userId': ['both', 'bearer'],
+  'GET /admin/account-deletions': ['both', 'admin'],
+  'POST /admin/account-deletions/run': ['both', 'admin'],
+  'POST /admin/account-deletions/requests/:id/delete': ['both', 'admin'],
+  'POST /admin/account-deletions/requests/:id/reject': ['both', 'admin'],
   'GET /reports': ['both', 'admin'],
   'POST /reports/:id/review': ['both', 'admin'],
   'POST /reports/users/:id/active': ['both', 'admin'],

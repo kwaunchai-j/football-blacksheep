@@ -8,6 +8,7 @@ import GuessPicker, { type Entity } from '../components/GuessPicker';
 import RoomResync from '../components/RoomResync';
 import SectionTitle from '../components/SectionTitle';
 import { useGameActions, useGameState } from '../game/gameContexts';
+import { useRoomNames } from '../game/useRoomNames';
 import { SHAPE, type Theme, type ThemeColors } from '../theme';
 import { useTheme, useThemedStyles } from '../useTheme';
 
@@ -33,6 +34,12 @@ export default function WhoamiTurnScreen() {
   const { askQuestion, answerQuestion, submitGuess } = useGameActions();
   // หน้าเลือกตัวตนผูกกับ "ตา" ที่เปิด (turnSeq เพิ่มทุกครั้งที่ server ประกาศตาใหม่) — ตาเปลี่ยนไปจากเรา (หมดเวลา/ตอบแล้ว) = ปิดเอง ไม่ส่งคำทายนอกตา
   const [guessingTurn, setGuessingTurn] = useState<number | null>(null);
+  const { who } = useRoomNames();
+  // คนที่บล็อก (หรือยังไม่รู้ว่าบล็อกไว้ไหม) ไม่ถูกเอ่ยชื่อ (F-18)
+  const shown = (nickname: string) => {
+    const w = who(null, nickname ?? '');
+    return w.pending ? 'ผู้เล่นคนอื่น' : w.name;
+  };
 
   const myTurn = Boolean(whoami && whoami.currentTurnId === pid && !whoami.pendingQuestion);
 
@@ -56,12 +63,12 @@ export default function WhoamiTurnScreen() {
     action = (
       <View style={{ gap: 10 }}>
         <Text accessibilityLiveRegion="polite" style={styles.accent}>
-          {pending.askerNickname} ถามคุณ
+          {shown(pending.askerNickname)} ถามคุณ
         </Text>
         <Text testID="pending-question" style={styles.pendingQ}>
           “{pending.question}”
         </Text>
-        <Text style={styles.small}>ถามถึงตัวตนของ {pending.askerNickname} ที่คุณเห็นอยู่ ตอบตามจริงได้เลย</Text>
+        <Text style={styles.small}>ถามถึงตัวตนของ {shown(pending.askerNickname)} ที่คุณเห็นอยู่ ตอบตามจริงได้เลย</Text>
         <View style={styles.answers}>
           {ANSWER_OPTIONS.map((opt) => (
             <Button
@@ -80,11 +87,11 @@ export default function WhoamiTurnScreen() {
   } else if (hasFinished) {
     action = status('คุณทายตัวตนตัวเองถูกแล้ว รอเพื่อนคนอื่นเล่นต่อ...');
   } else if (myTurn) {
-    action = <AskPanel targetName={whoami.nextTargetNickname} onAsk={(q) => askQuestion(whoami.nextTargetId, q)} onGuess={() => setGuessingTurn(whoami.turnSeq)} />;
+    action = <AskPanel targetName={shown(whoami.nextTargetNickname)} onAsk={(q) => askQuestion(whoami.nextTargetId, q)} onGuess={() => setGuessingTurn(whoami.turnSeq)} />;
   } else if (pending) {
-    action = status(`รอ ${pending.targetNickname} ตอบคำถามของ ${pending.askerNickname}...`);
+    action = status(`รอ ${shown(pending.targetNickname)} ตอบคำถามของ ${shown(pending.askerNickname)}...`);
   } else {
-    action = status(`รอ ${whoami.currentTurnNickname} ถามหรือทาย...`);
+    action = status(`รอ ${shown(whoami.currentTurnNickname)} ถามหรือทาย...`);
   }
 
   return (
@@ -111,7 +118,7 @@ export default function WhoamiTurnScreen() {
             return (
               <View key={o.pid} testID={`other-${o.pid}`} style={[styles.other, done && { borderColor: colors.success }]}>
                 <Text numberOfLines={1} style={styles.small}>
-                  {o.nickname}
+                  {shown(o.nickname)}
                 </Text>
                 <Text style={styles.otherEntity}>{o.entity ? o.entity.nameTh : '?'}</Text>
                 {done ? <Text style={styles.done}>ทายถูกแล้ว</Text> : null}
@@ -132,7 +139,7 @@ export default function WhoamiTurnScreen() {
             <View key={i} testID={`log-${i}`} style={styles.logRow}>
               <View style={{ flex: 1, gap: 2 }}>
                 <Text style={styles.small}>
-                  {q.askerNickname} ถาม {q.targetNickname}
+                  {shown(q.askerNickname)} ถาม {shown(q.targetNickname)}
                 </Text>
                 <Text style={styles.logQ}>{q.question}</Text>
               </View>

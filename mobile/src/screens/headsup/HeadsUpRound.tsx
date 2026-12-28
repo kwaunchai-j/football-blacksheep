@@ -8,6 +8,7 @@ import Plate, { PlateFill } from '../../components/Plate';
 import { ANSWER_FLASH_MS, type HeadsEngine } from '../../game/headsupEngine';
 import { SHAPE, type Theme } from '../../theme';
 import { useTheme, useThemedStyles } from '../../useTheme';
+import { useCardNameSize } from './cardNameSize';
 
 // จอแนวนอนของรอบเล่น (UX-52 · UX-53 · UX-55 · UX-58 · `hready` `hplay` `htime` ใน `uxui/redesign-v2.html`)
 // ตัวจับเวลา: ฟ้าแล้วแดงเมื่อเหลือ ≤ 10 วินาที ไม่มีช่วงเหลือง (UX-53 ตามที่อนุมัติ · ยังเปิดคำถามว่าจะให้เหมือนเกมห้องไหม) — ผลมีทั้งรูปและคำ ไม่พึ่งสีอย่างเดียว
@@ -86,6 +87,9 @@ export function HeadsUpPlay({ engine, sensor, onLeave }: { engine: HeadsEngine; 
     return () => clearInterval(t);
   }, [engine, s.status]);
 
+  const length = s.card?.nameTh.length ?? 0;
+  const nameSize = useCardNameSize(length <= 14 ? 70 : length <= 22 ? 52 : 38);
+
   // ตอบแล้วขึ้นแฟลชเต็มจอ "✓ ถูก"/"↷ ข้าม" ชั่วครู่ (การ์ดเลื่อนไปแล้ว — ชื่อใบถัดไปโผล่หลังแฟลช)
   const seenSeq = useRef(engine.get().answerSeq);
   useEffect(() => {
@@ -127,7 +131,6 @@ export function HeadsUpPlay({ engine, sensor, onLeave }: { engine: HeadsEngine; 
 
   const card = s.card;
   const name = card?.nameTh ?? '';
-  const nameSize = name.length <= 14 ? 70 : name.length <= 22 ? 52 : 38;
   const locked = flash !== null;
   const hint = sensor === 'none' ? 'ใช้การเอียงไม่ได้ — แตะปุ่มแทน' : !s.armed ? 'ตั้งเครื่องกลับให้ตรง ก่อนเอียงใบต่อไป' : '';
 

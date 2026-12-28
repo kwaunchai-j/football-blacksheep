@@ -66,6 +66,16 @@ describe('app.config.ts', () => {
     expect(cfg.userInterfaceStyle).toBe('automatic'); // MA-17: ธีมตามเครื่อง
   });
 
+  // review.md #155: ชื่อแท็บของเว็บที่ export ไม่ต่อท้าย profile · แอป native รุ่น preview ยังแยกชื่อจากรุ่นจริง
+  it('keeps the profile suffix on the native app name but not on the web tab title', () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    process.env.APP_ENV = 'preview';
+    process.env.API_BASE_URL = 'https://preview.example.test';
+    const cfg = makeConfig(ctx);
+    expect(cfg.name).toBe('FUTDiva (preview)');
+    expect(cfg.web?.name).toBe('FUTDiva');
+  });
+
   it('uses com.futdiva.app as iOS bundle identifier and Android package (user decision 2026-12-12)', () => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     process.env.APP_ENV = 'preview';

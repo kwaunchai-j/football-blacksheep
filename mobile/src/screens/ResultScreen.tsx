@@ -1,12 +1,12 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import BetaFrameNotice from '../components/BetaFrameBanner';
 import Confetti from '../components/Confetti';
 import ModePicture from '../components/ModePicture';
-import PlayerAvatar from '../components/PlayerAvatar';
 import Plate, { plateInk } from '../components/Plate';
 import RankList, { type RankRow } from '../components/RankList';
 import ReadyFooter from '../components/ReadyFooter';
+import RoomAvatar, { NameBar } from '../components/RoomAvatar';
 import RoomFrame from '../components/RoomFrame';
 import RoomResync from '../components/RoomResync';
 import SectionTitle from '../components/SectionTitle';
@@ -14,6 +14,7 @@ import { useFrameCatalogMap } from '../frames/catalog';
 import { frameAssetFor } from '../game/avatars';
 import { useGameState } from '../game/gameContexts';
 import type { ReadyState } from '../game/gameStore';
+import { useRoomNames } from '../game/useRoomNames';
 import type { Services } from '../services';
 import type { Theme, ThemeColors } from '../theme';
 import { useTheme, useThemedStyles } from '../useTheme';
@@ -32,6 +33,7 @@ export default function ResultScreen({ services }: { services: Pick<Services, 'f
   const { colors } = useTheme();
   const { result, players, pid } = useGameState();
   const assetUrls = useFrameCatalogMap(services.frames);
+  const { who, toggle } = useRoomNames();
 
   // ยิงเอฟเฟกต์ครั้งเดียวต่อผล (B-807) — Confetti เล่นตอนติดตั้ง และ key คงที่ตลอดผลเดียว (deadline ตั้งตอนรับ roundResult · readyProgress ไม่เปลี่ยน)
   const villagersWon = result?.outcome === 'villagers_win';
@@ -39,7 +41,9 @@ export default function ResultScreen({ services }: { services: Pick<Services, 'f
 
   if (!result) return <RoomResync screen="result" />;
 
-  const meta = OUTCOME_META[result.outcome] ?? { title: String(result.outcome ?? ''), sub: '', color: 'success' };
+  const base = OUTCOME_META[result.outcome] ?? { title: String(result.outcome ?? ''), sub: '', color: 'success' };
+  // GR-6: แกะดำชนะเพราะโหวตไม่ได้ข้อสรุป — ใช้หัวผลเดิม เปลี่ยนแค่บรรทัดเหตุผล
+  const meta = result.reason === 'inconclusive_limit' ? { ...base, sub: 'โหวตไม่ได้ข้อสรุปครบ 3 ครั้ง' } : base;
   const pointsByName = new Map<string, number>((result.pointsAwarded ?? []).map((p: { nickname: string; points: number }) => [p.nickname, p.points]));
   const me = players.find((p) => p.id === pid)?.nickname ?? null;
   const rows: RankRow[] = (result.scoreboard ?? []).map((r: RankRow) => ({
@@ -49,6 +53,8 @@ export default function ResultScreen({ services }: { services: Pick<Services, 'f
     delta: pointsByName.get(r.nickname) ? `+${pointsByName.get(r.nickname)}` : '',
   }));
   const blacksheep = players.find((p) => p.nickname === result.blacksheepNickname);
+  const sheep = who(blacksheep?.id, result.blacksheepNickname ?? '');
+  const out = result.eliminatedNickname ? who(null, result.eliminatedNickname) : null;
 
   return (
     <>
@@ -58,25 +64,40 @@ export default function ResultScreen({ services }: { services: Pick<Services, 'f
             {meta.title}
           </Text>
           <Text style={styles.sub}>{meta.sub}</Text>
-          {result.eliminatedNickname ? (
+          {out && !out.pending ? (
             <Text testID="eliminated" style={styles.small}>
-              ผู้เล่นที่ถูกโหวตออก: {result.eliminatedNickname}
+              ผู้เล่นที่ถูกโหวตออก: {out.name}
             </Text>
           ) : null}
         </View>
 
         <BetaFrameNotice assetUrls={assetUrls} />
 
-        <Plate tone="on" style={styles.sheepCard}>
-          <ModePicture kind="sheep" selected width={96} />
-          <View style={styles.sheepText}>
-            <Text style={[styles.sheepCaption, { color: plateInk(colors, 'on') }]}>แกะดำคือ</Text>
-            <Text testID="blacksheep-name" style={[styles.sheepName, { color: plateInk(colors, 'on') }]}>
-              {result.blacksheepNickname}
-            </Text>
-          </View>
-          <PlayerAvatar name={result.blacksheepNickname} avatar={blacksheep?.avatar} size={48} frameAssetUrl={frameAssetFor(assetUrls, blacksheep?.avatar)} />
-        </Plate>
+        {/* คนที่บล็อก: แตะการ์ดเพื่อดู/ซ่อนชื่อ (F-18 UX-67) */}
+        <Pressable
+          testID="sheep-card"
+          accessible={sheep.blocked}
+          accessibilityRole={sheep.blocked ? 'button' : undefined}
+          accessibilityLabel={sheep.blocked ? `แกะดำคือ ${sheep.name} ${sheep.covered ? 'แตะเพื่อดูชื่อ' : 'แตะเพื่อซ่อนอีกครั้ง'}` : undefined}
+          disabled={!sheep.blocked}
+          onPress={() => toggle(sheep.key)}
+        >
+          <Plate tone="on" style={styles.sheepCard}>
+            <ModePicture kind="sheep" selected width={96} />
+            <View style={styles.sheepText}>
+              <Text style={[styles.sheepCaption, { color: plateInk(colors, 'on') }]}>แกะดำคือ</Text>
+              {sheep.pending ? (
+                <NameBar />
+              ) : (
+                <Text testID="blacksheep-name" style={[styles.sheepName, sheep.covered && styles.sheepNameHidden, { color: plateInk(colors, 'on') }]}>
+                  {sheep.name}
+                </Text>
+              )}
+              {sheep.blocked ? <Text style={[styles.sheepCaption, { color: plateInk(colors, 'on') }]}>{sheep.covered ? 'แตะเพื่อดูชื่อ' : 'แตะเพื่อซ่อนอีกครั้ง'}</Text> : null}
+            </View>
+            <RoomAvatar who={sheep} avatar={blacksheep?.avatar} size={48} frameAssetUrl={frameAssetFor(assetUrls, blacksheep?.avatar)} />
+          </Plate>
+        </Pressable>
 
         <View style={styles.words}>
           <Plate tone="surface" style={styles.wordBox}>
@@ -95,7 +116,7 @@ export default function ResultScreen({ services }: { services: Pick<Services, 'f
 
         <View>
           <SectionTitle>คะแนนสะสมในห้องนี้</SectionTitle>
-          <RankList rows={rows} highlightName={me} assetUrls={assetUrls} />
+          <RankList rows={rows} highlightName={me} assetUrls={assetUrls} who={(name) => who(null, name)} />
         </View>
       </RoomFrame>
       {villagersWon && resultKey ? <Confetti key={resultKey} /> : null}
@@ -113,6 +134,7 @@ const makeStyles = ({ colors: c, fonts: f }: Theme) =>
     sheepText: { flex: 1, minWidth: 0 },
     sheepCaption: { fontFamily: f.body, fontSize: 13, lineHeight: 19 },
     sheepName: { fontFamily: f.displayBold, fontSize: 24, lineHeight: 32 },
+    sheepNameHidden: { fontSize: 19, lineHeight: 27 },
     words: { flexDirection: 'row', gap: 4 },
     wordBox: { flex: 1, minWidth: 0, paddingVertical: 10, paddingHorizontal: 18 },
     word: { color: c.ink, fontFamily: f.displayBold, fontSize: 20, lineHeight: 28 },

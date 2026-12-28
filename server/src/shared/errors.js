@@ -12,8 +12,13 @@ class AppError extends Error {
 }
 
 class ValidationError extends AppError {
-  constructor(message) {
+  // code (ไม่บังคับ) ออกไปใน body เหมือน ForbiddenError — เช่น 'APPLE_REAUTH_REQUIRED' (design.md DL-1)
+  constructor(message, code) {
     super(message, 400);
+    if (code) {
+      this.code = code;
+      this.exposeCode = true;
+    }
   }
 }
 
@@ -42,6 +47,37 @@ class ForbiddenError extends AppError {
       this.code = code;
       this.exposeCode = true;
     }
+  }
+}
+
+// บัญชีที่ถูกปิด (design.md GA-12 · MD-10) — code ให้แอปแยกจาก 403 อื่น
+const ACCOUNT_DISABLED_MESSAGE = 'บัญชีนี้ถูกปิดการใช้งาน';
+const ACCOUNT_DISABLED_CODE = 'ACCOUNT_DISABLED';
+
+// ล็อกอินระหว่างรอลบ (design.md DL-3) — errorHandler ใส่ details ลง body ด้วย: { error, code, deletionDueAt, cancelToken }
+class AccountDeletionPendingError extends ForbiddenError {
+  /** @param {Date|string} deletionDueAt @param {string} cancelToken */
+  constructor(deletionDueAt, cancelToken) {
+    super('บัญชีนี้อยู่ระหว่างรอลบ ต้องยกเลิกการลบก่อนจึงจะใช้งานได้', 'ACCOUNT_DELETION_PENDING');
+    this.details = { deletionDueAt, cancelToken };
+  }
+}
+
+// ล็อกอินของบัญชีที่ถูกปิด (design.md DL-13) — body: { error, code, deletionToken } หรือ { error, code, deletionDueAt } เมื่อขอลบไว้แล้ว
+class AccountDisabledError extends ForbiddenError {
+  /** @param {{ deletionToken?: string, deletionDueAt?: Date|string }} details */
+  constructor(details) {
+    super(ACCOUNT_DISABLED_MESSAGE, ACCOUNT_DISABLED_CODE);
+    this.details = details;
+  }
+}
+
+// ยกเลิกการลบไม่ทันแล้ว (design.md DL-7)
+class AccountDeletedError extends AppError {
+  constructor() {
+    super('บัญชีนี้ถูกลบแล้ว', 410);
+    this.code = 'ACCOUNT_DELETED';
+    this.exposeCode = true;
   }
 }
 
@@ -91,6 +127,11 @@ module.exports = {
   ValidationError,
   UnauthorizedError,
   ForbiddenError,
+  ACCOUNT_DISABLED_MESSAGE,
+  ACCOUNT_DISABLED_CODE,
+  AccountDeletionPendingError,
+  AccountDisabledError,
+  AccountDeletedError,
   FeatureDisabledError,
   NotFoundError,
   ConflictError,

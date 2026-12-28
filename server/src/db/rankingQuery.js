@@ -15,7 +15,7 @@
 //      คนที่ยังไม่ชนะเลยไม่มีแถวใน tie จึง LEFT JOIN และ NULLS LAST
 //   4. RK-3 — user_id ASC เป็นตัวตัดสุดท้ายเพื่อให้ผลคงที่เมื่อรันซ้ำ (สองคนจบเกมเดียวกันได้ finished_at
 //      เท่ากันระดับไมโครวินาทีจริง) ไม่ใช่เพื่อความเป็นธรรม
-//   · RK-5 — บัญชี is_active=false ถูกคัดออกทั้งตอนแสดงและตอนแจก
+//   · RK-5 — บัญชี is_active=false ถูกคัดออกทั้งตอนแสดงและตอนแจก · บัญชีรอลบ (deletion_due_at) เช่นกัน (DL-2)
 //   · LB-5 / RK-12 (T-1402) — เฉพาะ account_kind='member' (guest ไม่ขึ้นตารางและไม่ได้กรอบ แม้จะมีแถวสถิติค้าง)
 //
 // ใช้เป็น CTE: `WITH ${RANKED_SEASON_CTE} SELECT ... FROM ranked r JOIN ...` โดย $1 = season_id
@@ -45,7 +45,7 @@ ranked AS (
     FROM player_season_stats s
     JOIN users u ON u.id = s.user_id
     LEFT JOIN tie t ON t.user_id = s.user_id
-   WHERE s.season_id = $1 AND u.is_active AND u.account_kind = 'member'
+   WHERE s.season_id = $1 AND u.is_active AND u.deletion_due_at IS NULL AND u.account_kind = 'member'
 )`;
 
 // คิวรีสอบทาน invariant ของ design.md §2.3 — player_season_stats ต้องเท่ากับยอดนับจาก log เสมอ

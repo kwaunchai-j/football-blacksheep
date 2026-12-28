@@ -68,3 +68,25 @@ GOOGLE_IOS_CLIENT_ID=<เลข>-<ข้อความ>.apps.googleusercontent.
 - **ข้อความแจ้ง** (`NoticeBar` · ข้อความ error/สำเร็จมาจาก server ตามที่ส่งมา) · เพดานรายงานต่อห้องเป็นของ server — แอปไม่ฝังตัวเลข
 - **cache ของ release mode** แยกตาม `API_BASE_URL` (key `futdiva.app_config@<url>`) · 401 จาก `/api/app/config` = beta ชั่วคราว **เก็บแคช** (login ใหม่ → ถามซ้ำ) · server ตอบผิดปกติอื่น = beta + ลบแคช · ออฟไลน์ = ใช้แคช (RM-8)
 - เทสต์ห้อง/เกมใช้ `test-utils/fakeSocket.ts` (socket ปลอม) + `test-utils/gameHarness.tsx`
+
+## บัญชีและความเป็นส่วนตัว (F-18)
+
+- **ด่านอายุ 13 ปี** ถามครั้งเดียวก่อนเข้าระบบ เก็บในเครื่อง/เบราว์เซอร์เท่านั้น (`src/auth/ageStore.ts`)
+- **ลบบัญชี** โปรไฟล์ › บัญชีและความเป็นส่วนตัว · ระหว่างรอลบแอปอยู่ได้หน้าเดียว (`deletion-pending`) · ห้ามลบ device secret ของ guest ตอนขอลบ (`src/auth/deletionActions.ts`)
+- **บัญชีถูกปิด** ล็อกอินได้ `ACCOUNT_DISABLED` พร้อม `deletionToken` → ลบบัญชีได้จากจอเดิม ยกเลิกเองไม่ได้ (DL-13)
+- **บล็อก** ปุ่มในห้องรอและจอใบ้คำ · server ส่ง `blockedPlayers` ตามหลังรายชื่อ แอปจึงยังไม่วาดชื่อคนใหม่จนได้คำตอบ หรือครบ `BLOCK_WAIT_MS` (`src/game/blockState.ts`)
+- **นโยบายความเป็นส่วนตัว** เป็นหน้า `/privacy` ของ server — ยังไม่ตั้งชื่อผู้พัฒนา/อีเมล server ตอบ 503 และแอปบอกว่าหน้านี้ยังไม่พร้อม (ติดต่อ server ไม่ได้ = บอกให้เช็กอินเทอร์เน็ต) · แอปเปิดในแอป (`expo-web-browser` — ต้อง build ใหม่) เว็บเปิดแท็บใหม่
+
+## เว็บ (โค้ดชุดเดียวกับแอป)
+
+```
+npm run export:web -w mobile          # สร้างไฟล์ลง mobile/dist (ค่าตั้งจาก eas.json profile preview)
+$env:WEB_APP_DIR='mobile/dist'; npm start   # server ตัวเดียวส่งทั้งหน้าเว็บและ API → http://localhost:3000
+```
+
+- หน้าเว็บเรียก API/socket ที่ origin ของตัวเองเสมอ (server ไม่มี CORS) จึงใช้ `expo start --web` ต่อ server แยกไม่ได้
+- ต้องเปิดผ่าน `https` หรือ `localhost` เท่านั้น (เปิดด้วย IP ในวงแลนแบบ `http` ใช้ไม่ได้)
+- ส่วนที่ต่างจากแอปอยู่ในไฟล์ `.web.*` — เพิ่ม export ในไฟล์ native ที่มีคู่ `.web` ต้องเพิ่มทั้งสองไฟล์
+- ปุ่ม Google ซ่อนอยู่จนกว่าจะตั้ง `WEB_GOOGLE_SIGNIN=true` ที่ server และเพิ่ม origin ของเว็บใน OAuth client ชนิด Web ที่ Google Cloud · ไม่มี Apple บนเว็บ
+- token และรหัสเครื่องของ guest เก็บใน localStorage ของเบราว์เซอร์
+- ห้องที่สร้างจากเว็บรับได้มากกว่าห้องจากแอป (`src/game/roomOptions.web.ts` ส่ง `webRoom` ตอนสร้าง · ตัวเลขอยู่ที่ `server/src/game/constants.js` — เว็บ 30 · แอปและคิวสุ่ม 12) · จออ่านค่า `maxPlayers` จาก server

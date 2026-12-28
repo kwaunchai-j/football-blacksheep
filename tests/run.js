@@ -14,7 +14,15 @@ const SUITES = [
   { file: 'socket-ratelimit-extra.test.js', needsDb: false, name: 'เพดานความถี่ — เคสขอบ' },
   { file: 'shutdown.test.js', needsDb: false, name: 'เส้นทางปิดเซิร์ฟเวอร์' },
   { file: 'security-headers.test.js', needsDb: false, name: 'server เป็น API ล้วน — ไม่เสิร์ฟเว็บ · ไม่มี CORS/cookie · header เข้มตาม default (T-1307 · MA-10)' },
+  { file: 'room-cap.test.js', needsDb: false, name: 'เพดานคนของห้อง — ห้องที่สร้างจากเว็บสูงสุด 30 · ห้องแอป/client เก่าสูงสุด 12 · payload บอก maxPlayers' },
+  { file: 'web-app.test.js', needsDb: false, name: 'แอปรุ่นเว็บที่ server เสิร์ฟ — ปิดเป็นค่าตั้งต้น · ไม่บัง/ไม่ผ่อน /api /admin · CSP ของตัวเอง' },
+  { file: 'matchmaking-search.test.js', needsDb: false, name: 'เพดานการค้นกลุ่มของคิว (BL-3) — คิวหนาแน่นไม่ค้าง · คนท้ายคิวไม่ถูกบัง · คิวปกติได้กลุ่มเหมือนเดิม' },
+  { file: 'socket-limit.test.js', needsDb: false, name: 'เพดานการเชื่อมต่อ socket ต่อ IP (security #67) — กลุ่ม 30 คนบน IP เดียวผ่าน · เกินเพดานถูกปฏิเสธ' },
+  { file: 'public-pages.test.js', needsDb: false, name: 'หน้าเว็บ /privacy · /account/delete — 503 เมื่อยังไม่ตั้งค่า · CSP ผ่อนเฉพาะหน้าขอลบ · สคริปต์ของหน้า (F-18 · WD-1…WD-3 · PP-1)' },
   { file: 'admin-page.test.js', needsDb: false, name: 'หน้าแอดมิน /admin — static แยกจาก client/ · CSP เข้มของตัวเอง · คีย์ใน sessionStorage เท่านั้น · เส้นแอดมินใช้ ADMIN_KEY (T-2401 · MA-15 · TP-M23 ข้อ 1–4)' },
+  { file: 'socket-handshake.test.js', needsDb: false, name: 'CONNECT ซ้อน/เรียงกันต้องไม่สะสม socket บนการเชื่อมต่อเดียว · client จริงต่อใหม่ได้ (security.md #76)' },
+  { file: 'socket-flood.test.js', needsDb: false, name: 'packet/ข้อความถล่มการเชื่อมต่อเดียว ทั้งก่อนและหลังผ่านด่าน — ไม่ค้าง ไม่กินหน่วยความจำ (security.md #78)' },
+  { file: 'http-flood.test.js', needsDb: false, name: 'body หั่นชิ้นจิ๋ว/ส่งไม่จบไม่ทำ server ล่ม · polling ถูกปิด · เวลารับคำขอ · อัปโหลดใหญ่ยังได้ (security.md #79)' },
   { file: 'auth-providers.test.js', needsDb: false, name: 'ตัวตรวจ token — Google หลาย audience · Apple JWKS/nonce · Bearer · validator (T-1303/1305/1306 · MA-4/7/8)' },
   { file: 'env-node-env.test.js', needsDb: false, name: 'NODE_ENV ตรงตัว 3 ค่า (T-1313 · MA-7 · UQ-25) — ค่าแปลกไม่บูตทุกทางเข้า · ไม่ตั้ง = development · บรรทัดโหมดตอนบูต' },
   { file: 'admob-ssv.test.js', needsDb: false, name: 'AdMob SSV — ตัวตรวจลายเซ็น ECDSA · query ดิบตามลำดับ · แคช/หมุนคีย์ 24 ชม. · ฟิลด์บันทึกจำกัดขนาด (T-1601 · AD-4)' },
@@ -44,6 +52,7 @@ const SUITES = [
   { file: 'rejoin-merge.test.js', needsDb: true, modes: ['full', 'beta'], name: 'กลับเข้าห้องหลังรวมบัญชี (GA-13 · security #64) — บัญชีเดียวกันกลับเข้าได้ · guest ที่ถูกรวมเข้าสมาชิก → สมาชิกรับที่นั่งต่อ ชื่อคงเดิม ตัวนับรายงานย้ายตาม · บัญชีอื่น/ที่นั่งซ้อน → rejoinFailed ที่นั่งไม่เปลี่ยน (ฐานชั่วคราว ต้องมี CREATEDB)' },
   { file: 'guest-upgrade.test.js', needsDb: true, modes: ['full', 'beta'], name: 'อัปเกรด guest → สมาชิก · รวมเข้าสมาชิกที่มีอยู่ (T-1403 · T-1404 · T-1405 🔒 · GA-5…GA-7 · AD-11 · RM-5) — แถวเดิมกลายเป็นสมาชิก+โบนัสครั้งเดียว · merge_out/merge_in ยอดตรง · ของย้าย/ทิ้ง · guestToken ใช้ไม่ได้ = login ปกติ · ROLLBACK ไม่ตัด socket · ไม่ deadlock · beta เมิน guestToken (ฐานชั่วคราว ต้องมี CREATEDB)' },
   { file: 'socket-revoke.test.js', needsDb: true, name: 'socket หลุดทันทีเมื่อ token ใช้ไม่ได้ (T-1407 · MA-16) — logout · ปิดบัญชี · รวมบัญชี · ROLLBACK ไม่ตัด · บัญชีอื่นไม่หลุด' },
+  { file: 'socket-room30.test.js', needsDb: true, modes: ['full', 'beta'], name: 'ห้องเว็บ 30 คนบน IP เดียวเล่นจบรอบผ่าน socket จริง — หลุดแล้วกลับเข้าได้ เพดานข้อมูลขาเข้าไม่โดนผู้เล่นปกติ (ฐานชั่วคราว ต้องมี CREATEDB)' },
   { file: 'coins-regression.test.js', needsDb: true, name: 'regression เหรียญ/ตั๋ว/สร้างห้องฟรี/เกมเต็มรอบ' },
   { file: 'profile-frames.test.js', needsDb: true, name: 'รูปโปรไฟล์ / กรอบ / ปิดฤดูกาล' },
   { file: 'ranking.test.js', needsDb: true, name: 'อันดับฤดูกาล — ตัวตัดเสมอ RK-2 · แจกกรอบ top 3 · invariant log' },
@@ -70,6 +79,8 @@ const SUITES = [
   { file: 'mobile-schema.test.js', needsDb: true, name: 'schema ของ 0002_mobile_app — users · IAP · SSV · แต้มอันดับ · item_catalog (ฐานชั่วคราว)' },
   // ใช้ฐานชั่วคราว fbs_migtest_* ที่สร้าง/ลบเอง ไม่แตะฐาน dev · ต้องมี pg_dump และ role ที่ CREATEDB ได้ (หรือตั้ง MIGTEST_ADMIN_URL) — ไม่มี = ล้ม ไม่ข้าม
   { file: 'migrate.test.js', needsDb: true, name: 'migration runner MR-AC-1…13 — schema_migrations · baseline · ธง irreversible · ด่านบูต (ฐานชั่วคราว)' },
+  { file: 'account-deletion.test.js', needsDb: true, modes: ['full', 'beta'], name: 'ลบบัญชี (F-18 · DL/WD) — ยกเลิกใน 7 วัน · ครบกำหนดลบจริงทุกตาราง · cancelToken · ลบคนอื่นไม่ได้ · ตัวกวาด · เว็บ · แอดมิน (ฐานชั่วคราว)' },
+  { file: 'player-block.test.js', needsDb: true, modes: ['full', 'beta'], name: 'บล็อกผู้เล่น (F-18 · BL) — ส่งเฉพาะผู้บล็อก · คิวไม่จับคู่กันทั้งสองทิศและไม่ค้าง · รวม guest (ฐานชั่วคราว)' },
 ];
 
 const selected = SUITES.filter((s) => withDb || !s.needsDb);

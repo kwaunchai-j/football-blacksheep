@@ -140,6 +140,7 @@ function rejoinState(room, pid) {
     status: room.status,
     difficulty: room.difficulty,
     clueRoundsRequired: room.initialClueRounds,
+    maxPlayers: room.maxPlayers,
   };
 
   switch (room.status) {
