@@ -109,7 +109,7 @@ async function purchase(userId, code, idempotencyKey) {
 // ใช้ของ 1 ชิ้น — ลด qty แบบมีเงื่อนไข (IT-4): UPDATE ... WHERE qty > 0 แล้วดูจำนวนแถว ห้ามอ่านแล้วเขียน
 // ไม่แตะเหรียญ จึงไม่มีบรรทัดใน coin_transactions · คืน true เมื่อใช้ได้ / false เมื่อไม่มีของ
 async function consumeOne(userId, code, client = { query }) {
-  // ร้านปิด = ไม่เขียน user_items · คืน false เหมือน "ไม่มีของ" → ตั้งชื่อครั้งที่สองได้ 402 ตาม IT-5 (RM-10 · ตั้งได้ครั้งเดียวในช่วง beta)
+  // ร้านปิด = ไม่เขียน user_items · คืน false เหมือน "ไม่มีของ" · การเปลี่ยนชื่อตอนร้านปิดไม่ผ่านที่นี่ (ฟรี — profileController)
   if (!features.shop) return false;
   const result = await client.query(
     `UPDATE user_items SET qty = qty - 1, updated_at = now()

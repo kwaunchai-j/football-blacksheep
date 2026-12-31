@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 
 import type { PublicUser } from '../api/auth';
 import { ApiError } from '../api/client';
@@ -11,6 +12,7 @@ import AlertLine from '../components/AlertLine';
 import Button from '../components/Button';
 import PlayerAvatar from '../components/PlayerAvatar';
 import Plate, { PlateFill } from '../components/Plate';
+import RenameForm from '../components/RenameForm';
 import ScreenFrame from '../components/ScreenFrame';
 import ThemePicker from '../components/ThemePicker';
 import TopBar, { BackButton } from '../components/TopBar';
@@ -18,7 +20,7 @@ import { useFeatures } from '../features/useFeatures';
 import { useFrameCatalogMap } from '../frames/catalog';
 import type { Services } from '../services';
 import { SHAPE, type Theme } from '../theme';
-import { useThemedStyles } from '../useTheme';
+import { useTheme, useThemedStyles } from '../useTheme';
 
 // จอโปรไฟล์ (T-2003 · T-2716 · AV-1…AV-4 · MA-12 · MA-14 · RM-8 · RM-17 · GA-4)
 //
@@ -45,6 +47,7 @@ export default function ProfileScreen({ services }: { services: Pick<Services, '
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState(false);
   const mounted = useRef(true);
 
   useEffect(() => {
@@ -97,6 +100,8 @@ export default function ProfileScreen({ services }: { services: Pick<Services, '
 
   const avatar = user.avatar ?? { kind: 'letter' as const, ref: null, frameCode: null };
   const currentFrame = avatar.frameCode;
+  // ร้านปิด = เปลี่ยนชื่อได้ฟรีทุกคนรวม guest · ร้านเปิดต้องใช้การ์ดซึ่งแอปยังไม่มีจอ → ไม่แสดงดินสอ (server ตัดสินซ้ำ)
+  const canRename = !features.shop;
   // RM-17: ในจอเลือกกรอบแสดงเฉพาะกรอบที่ผู้เล่น "มีอยู่" ทุกโหมดของรุ่นนี้ (ไม่มีราคา/ปุ่มซื้อ — T-2102 หลัง MVP)
   const ownedFrames = frames.filter((f) => f.owned);
 
@@ -115,9 +120,16 @@ export default function ProfileScreen({ services }: { services: Pick<Services, '
       <Plate tone="surface" style={styles.identity}>
         <PlayerAvatar name={user.publicName} avatar={avatar} size={88} frameAssetUrl={currentFrame ? (assetUrls.get(currentFrame) ?? null) : null} />
         <View style={styles.identityText}>
-          <Text testID="profile-name" accessibilityRole="header" style={styles.name}>
-            {user.publicName}
-          </Text>
+          <View style={styles.nameRow}>
+            <Text testID="profile-name" accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.name}>
+              {user.publicName}
+            </Text>
+            {canRename && !renaming ? (
+              <Pressable testID="profile-rename" accessibilityRole="button" accessibilityLabel="แก้ไขชื่อ" onPress={() => setRenaming(true)} style={({ pressed }) => [styles.pencil, pressed && styles.pressed]}>
+                <PencilIcon />
+              </Pressable>
+            ) : null}
+          </View>
           {accountLine ? (
             <Text testID="profile-account-line" style={styles.muted}>
               {accountLine}
@@ -130,6 +142,18 @@ export default function ProfileScreen({ services }: { services: Pick<Services, '
           ) : null}
         </View>
       </Plate>
+
+      {canRename && renaming ? (
+        <RenameForm
+          api={services.api}
+          current={user.publicName}
+          onSaved={(next) => {
+            services.user.set(next);
+            setRenaming(false);
+          }}
+          onCancel={() => setRenaming(false)}
+        />
+      ) : null}
 
       {/* ตัวเลือกธีม (UX-21 · UX-32) — ทั้ง guest และสมาชิก · เป็นค่าบนเครื่อง ไม่ผูกบัญชี */}
       <ThemePicker />
@@ -253,6 +277,15 @@ export default function ProfileScreen({ services }: { services: Pick<Services, '
   );
 }
 
+function PencilIcon() {
+  const { colors } = useTheme();
+  return (
+    <Svg width={20} height={20} viewBox="0 0 24 24" accessible={false}>
+      <Path d="M4 20l1-4.5L16.5 4 20 7.5 8.5 19 4 20zM14 6.5L17.5 10" fill="none" stroke={colors.primary} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+    </Svg>
+  );
+}
+
 // แท็บ รูปโปรไฟล์ / กรอบ (UX-32) — แผ่นเอียง พื้นฟ้าทึบ + ตัวหนังสือเข้มเมื่อเลือก · สื่อด้วย accessibilityState ไม่ใช่สีอย่างเดียว
 function Tab({ label, selected, onPress, testID }: { label: string; selected: boolean; onPress: () => void; testID: string }) {
   const styles = useThemedStyles(makeStyles);
@@ -303,7 +336,10 @@ const makeStyles = ({ colors: c, fonts: f }: Theme) =>
   StyleSheet.create({
     identity: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingVertical: 16, paddingHorizontal: 20 },
     identityText: { flex: 1, minWidth: 0, gap: 2 },
-    name: { color: c.ink, fontFamily: f.displayBold, fontSize: 22, lineHeight: 30 },
+    nameRow: { flexDirection: 'row', alignItems: 'center' },
+    pencil: { width: SHAPE.minTouch, height: SHAPE.minTouch, alignItems: 'center', justifyContent: 'center' },
+    pressed: { opacity: 0.6 },
+    name: { flexShrink: 1, color: c.ink, fontFamily: f.displayBold, fontSize: 22, lineHeight: 30 },
     muted: { color: c.muted, fontFamily: f.body, fontSize: 13, lineHeight: 19 },
     coins: { color: c.warn, fontFamily: f.displaySemiBold, fontSize: 16, lineHeight: 22 },
     guest: { gap: 10 },

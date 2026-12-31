@@ -1,5 +1,6 @@
 // เส้นโปรไฟล์ (design §3.2 PN · §3.3 AV · MA-12 · RM-17) — ทุกเส้นต้องมี Bearer · ตอบ { user } รูปเดียวกับ login (MA-14)
-// สิทธิ์ตาม account_kind ตัดสินที่ server (GA-4: guest ตั้งชื่อ/รูป/กรอบเองไม่ได้ → 403) แอปแค่ซ่อนปุ่ม
+// สิทธิ์ตาม account_kind ตัดสินที่ server (GA-4: guest ตั้งรูป/กรอบเองไม่ได้ → 403) แอปแค่ซ่อนปุ่ม
+// ชื่อ: ร้านปิด = ทุกคนเปลี่ยนได้ฟรี · ร้านเปิด = สมาชิกใช้การ์ด guest เปลี่ยนไม่ได้
 import type { ApiClient } from './client';
 import type { PublicUser } from './auth';
 

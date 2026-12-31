@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import Button from '../components/Button';
-import Plate, { PlateFill, plateInk } from '../components/Plate';
+import Plate, { INPUT_ON_PLATE, PlateFill, plateInk } from '../components/Plate';
 import RoomAvatar, { NameBar } from '../components/RoomAvatar';
 import RoomFrame from '../components/RoomFrame';
 import RoomResync from '../components/RoomResync';
@@ -209,6 +209,6 @@ const makeStyles = ({ colors: c, fonts: f }: Theme) =>
     yourTurn: { color: c.primary, fontFamily: f.displayBold, fontSize: 16, lineHeight: 24 },
     inputRow: { flexDirection: 'row', gap: 6, alignItems: 'stretch' },
     field: { flex: 1, minHeight: 52, justifyContent: 'center' },
-    input: { minHeight: 52, color: c.ink, fontFamily: f.bodySemiBold, fontSize: 16, paddingHorizontal: 20 },
+    input: { ...INPUT_ON_PLATE, minHeight: 52, color: c.ink, fontFamily: f.bodySemiBold, fontSize: 16, paddingHorizontal: 20 },
     send: { width: 88 },
   });

@@ -62,25 +62,21 @@ const purchaseFrame = asyncHandler(async (req, res) => {
 }, 'ซื้อกรอบไม่สำเร็จ');
 
 // ชื่อที่คนอื่นเห็นบนตารางคะแนน — ชนกับของคนอื่นแล้วได้ 409 จาก repository (unique index เป็นคนตัดสิน)
-// ตั้งครั้งแรก (public_name_set_at IS NULL) ฟรี (IT-6) · ครั้งถัดไปกินการ์ดเปลี่ยนชื่อ 1 ใบในทรานแซกชันเดียวกัน (IT-5)
-// ไม่มีการ์ด → 402 · ชื่อซ้ำ → 409 และการ์ดต้องไม่หาย (IT-7 — ทรานแซกชันโรลแบ็กทั้งก้อน)
-// guest ตั้งชื่อเองไม่ได้ทุกกรณี (GA-4 · PN-10 · review.md #53) → 403 (ForbiddenError — รูปเดียวกับด่านสิทธิ์อื่น: IAP-1 · IT-8)
-// ตัดสินจาก account_kind ที่มาจากแถวในฐาน ไม่ใช่ claim ใน token (MA-4) · เช็กก่อน parse ชื่อ: guest ได้ 403 เสมอ ไม่ว่าชื่อถูกหรือผิด
-// และเช็กซ้ำจากแถวที่ล็อกแล้วในทรานแซกชัน (ไม่พึ่ง req.user ที่อ่านมาก่อนหน้า) — guest ไม่มีทางเข้าเส้น "ครั้งแรกฟรี" (IT-6) หรือกินการ์ด
+// **ร้านปิด (beta)**: ทุกคนรวม guest เปลี่ยนได้ฟรี ไม่จำกัดครั้ง (ผู้ใช้สั่ง 2026-12-31) — ไม่มีการ์ดให้ซื้อ และเว็บมีแต่บัญชี guest · กันยิงถี่ด้วย writeLimiter
+// **ร้านเปิด (full)** กติกาเดิม: ครั้งแรกฟรี (IT-6) · ครั้งถัดไปกินการ์ดเปลี่ยนชื่อ 1 ใบในทรานแซกชันเดียวกัน (IT-5) · ไม่มีการ์ด → 402
+//   ชื่อซ้ำ → 409 และการ์ดต้องไม่หาย (IT-7 — ทรานแซกชันโรลแบ็กทั้งก้อน) · guest → 403 เสมอ (GA-4 · PN-10 · review.md #53)
+// guest ตัดสินจาก account_kind ในฐาน ไม่ใช่ claim ใน token (MA-4) · เช็กก่อน parse ชื่อ และเช็กซ้ำจากแถวที่ล็อกแล้วในทรานแซกชัน
 const GUEST_NAME_FORBIDDEN = 'บัญชีผู้เล่นชั่วคราว (guest) ตั้งชื่อเองไม่ได้ — สมัครสมาชิกก่อนเพื่อตั้งชื่อ';
 const setPublicName = asyncHandler(async (req, res) => {
-  requireMember(req.user, GUEST_NAME_FORBIDDEN);
+  const needsCard = features.shop;
+  if (needsCard) requireMember(req.user, GUEST_NAME_FORBIDDEN);
   const name = parsePublicName(req.body);
   const user = await withTransaction(async (client) => {
-    const locked = await client.query('SELECT public_name_set_at, account_kind FROM users WHERE id = $1 FOR UPDATE', [req.user.id]);
-    requireMember(locked.rows[0], GUEST_NAME_FORBIDDEN);
-    if (locked.rows[0]?.public_name_set_at) {
-      const used = await itemRepository.consumeOne(req.user.id, itemRepository.ITEM.RENAME_CARD, client);
-      // ร้านปิด (beta) ไม่มีการ์ดให้ซื้อ — ข้อความไม่ชวนซื้อ (review.md #131)
-      if (!used) {
-        throw new InsufficientCoinsError(features.shop
-          ? 'ต้องใช้การ์ดเปลี่ยนชื่อ 1 ใบ (ตั้งชื่อครั้งแรกฟรี ครั้งถัดไปต้องซื้อการ์ด)'
-          : 'ตอนนี้ยังเปลี่ยนชื่อซ้ำไม่ได้ (ตั้งชื่อได้ครั้งแรกครั้งเดียว)');
+    if (needsCard) {
+      const locked = await client.query('SELECT public_name_set_at, account_kind FROM users WHERE id = $1 FOR UPDATE', [req.user.id]);
+      requireMember(locked.rows[0], GUEST_NAME_FORBIDDEN);
+      if (locked.rows[0]?.public_name_set_at && !(await itemRepository.consumeOne(req.user.id, itemRepository.ITEM.RENAME_CARD, client))) {
+        throw new InsufficientCoinsError('ต้องใช้การ์ดเปลี่ยนชื่อ 1 ใบ (ตั้งชื่อครั้งแรกฟรี ครั้งถัดไปต้องซื้อการ์ด)');
       }
     }
     return userRepository.setPublicName(req.user.id, name, client);

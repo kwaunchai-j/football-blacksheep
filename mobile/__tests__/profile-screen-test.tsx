@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import type { FrameOption } from '../src/api/profile';
 import ProfileScreen from '../src/screens/ProfileScreen';
@@ -211,5 +212,59 @@ describe('<ProfileScreen> — guests (GA-4 · RM-17)', () => {
   it('never shows displayName / email for a guest (MA-14)', async () => {
     await setup('guest', BETA_CONFIG, guest(null));
     expect(screen.getByTestId('profile-name').props.children).toBe('guest12');
+  });
+});
+
+describe('<ProfileScreen> — changing the name (pencil next to it)', () => {
+  const guest = (publicName = 'guest12') => makeUser({ kind: 'guest', publicName, email: null, provider: null });
+  const openForm = async (kind: Kind = 'guest', user = guest()) => {
+    const h = await setup(kind, BETA_CONFIG, user);
+    await fireEvent.press(screen.getByTestId('profile-rename'));
+    return h;
+  };
+
+  it.each(['guest', 'member'] as const)('%s: the pencil opens the form with the current name; saving shows the new one and closes the form', async (kind) => {
+    const before = kind === 'guest' ? guest() : makeUser();
+    const h = await openForm(kind, before);
+    expect(screen.getByTestId('rename-input').props.value).toBe(before.publicName);
+    // เว็บ: ไม่ตั้ง position → แผ่นพื้นหลังทับตัวหนังสือที่พิมพ์
+    expect(StyleSheet.flatten(screen.getByTestId('rename-input').props.style)).toMatchObject({ position: 'relative' });
+    h.server.set('PUT /api/profile/name', { body: { user: { ...before, publicName: 'กองหน้า9' } } });
+    await fireEvent.changeText(screen.getByTestId('rename-input'), ' กองหน้า9 ');
+    await fireEvent.press(screen.getByTestId('rename-save'));
+    await waitFor(() => expect(screen.getByTestId('profile-name').props.children).toBe('กองหน้า9'));
+    expect(h.server.callsTo('PUT', '/api/profile/name')[0].body).toEqual({ name: 'กองหน้า9' });
+    expect(screen.queryByTestId('rename-form')).toBeNull();
+    expect(screen.getByTestId('profile-rename').props.accessibilityLabel).toBe('แก้ไขชื่อ');
+  });
+
+  it('save is off until the name differs, and cancel keeps the old name', async () => {
+    const h = await openForm();
+    expect(screen.getByTestId('rename-save').props.accessibilityState).toMatchObject({ disabled: true });
+    await fireEvent.changeText(screen.getByTestId('rename-input'), 'อีกชื่อ');
+    expect(screen.getByTestId('rename-save').props.accessibilityState).toMatchObject({ disabled: false });
+    await fireEvent.press(screen.getByTestId('rename-cancel'));
+    expect(screen.queryByTestId('rename-form')).toBeNull();
+    expect(screen.getByTestId('profile-name').props.children).toBe('guest12');
+    expect(h.server.callsTo('PUT', '/api/profile/name')).toHaveLength(0);
+  });
+
+  it('a wrong format is caught here; a taken name shows the server message, keeps the form and what was typed', async () => {
+    const h = await openForm();
+    await fireEvent.changeText(screen.getByTestId('rename-input'), 'a b');
+    await fireEvent.press(screen.getByTestId('rename-save'));
+    expect((await screen.findByTestId('rename-error')).props.children).toMatch(/3–20|ช่องว่าง/);
+    expect(h.server.callsTo('PUT', '/api/profile/name')).toHaveLength(0);
+    h.server.set('PUT /api/profile/name', { status: 409, body: { error: 'ชื่อนี้มีคนใช้แล้ว กรุณาเลือกชื่ออื่น' } });
+    await fireEvent.changeText(screen.getByTestId('rename-input'), 'ซ้ำ555');
+    await fireEvent.press(screen.getByTestId('rename-save'));
+    expect((await screen.findByTestId('rename-error')).props.children).toBe('ชื่อนี้มีคนใช้แล้ว กรุณาเลือกชื่ออื่น');
+    expect(screen.getByTestId('rename-input').props.value).toBe('ซ้ำ555');
+    expect(screen.getByTestId('profile-name').props.children).toBe('guest12');
+  });
+
+  it('full (rename needs a card): no pencil', async () => {
+    await setup('member', FULL_CONFIG);
+    expect(screen.queryByTestId('profile-rename')).toBeNull();
   });
 });

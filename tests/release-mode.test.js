@@ -188,12 +188,23 @@ function script(name, args = [], extraEnv = {}) {
       && (await countOf('season_game_results')) === 0 && (await countOf('player_season_stats')) === 0);
 
     // ── 4) สิ่งที่ข้ามเงียบ ๆ ──
-    section('4. ไม่มีโบนัสสมัคร · ตั้งชื่อได้ครั้งเดียว (RM-5 · RM-10 · T-2704)');
+    section('4. ไม่มีโบนัสสมัคร · เปลี่ยนชื่อฟรีทุกคนรวม guest (RM-5 · ผู้ใช้สั่ง 2026-12-31)');
     const fresh = await member('bonus');
     check('สมาชิกใหม่ใน beta: ยอด 0 ไม่มีบรรทัด signup_bonus และ login ไม่ล้ม', fresh.coin_balance === 0 && (await countOf('coin_transactions')) === 0, String(fresh.coin_balance));
     const first = await call('PUT', '/api/profile/name', { token: signAuthToken(fresh), body: { name: `rm_a_${rid}` } });
     const second = await call('PUT', '/api/profile/name', { token: signAuthToken(fresh), body: { name: `rm_b_${rid}` } });
-    check('ตั้งชื่อครั้งแรกฟรี · ครั้งที่สอง → 402', first.status === 200 && second.status === 402, `${first.status}/${second.status}`);
+    check('สมาชิกเปลี่ยนชื่อได้ซ้ำโดยไม่ต้องมีการ์ด', first.status === 200 && second.status === 200 && second.body.user.publicName === `rm_b_${rid}`, `${first.status}/${second.status}`);
+    const renamer = await guest('rename');
+    const rename = (name, who = renamer) => call('PUT', '/api/profile/name', { token: signAuthToken(who), body: { name } });
+    const g1 = await rename(`rm_g1_${rid}`);
+    const g2 = await rename(`rm_g2_${rid}`);
+    check('guest เปลี่ยนชื่อได้ซ้ำ · ยังเป็น guest และไม่ถูกบังคับตั้งชื่อ', g1.status === 200 && g2.status === 200 && g2.body.user.publicName === `rm_g2_${rid}` && g2.body.user.kind === 'guest' && g2.body.user.needsName === false, JSON.stringify(g2.body));
+    const me = await call('GET', '/api/auth/me', { token: signAuthToken(renamer) });
+    check('โหลดใหม่ยังเป็นชื่อใหม่', me.body.user.publicName === `rm_g2_${rid}`, JSON.stringify(me.body));
+    check('ชื่อซ้ำกับคนอื่น (ไม่สนตัวพิมพ์) → 409', (await rename(`RM_B_${rid}`)).status === 409);
+    for (const bad of ['ab', 'a b', 'guest42', 'fuck_1', 'ก'.repeat(21)]) check(`guest ตั้งชื่อ ${bad.slice(0, 8)} → 400`, (await rename(bad)).status === 400);
+    check('ชื่อที่ถูกปฏิเสธไม่เปลี่ยนชื่อเดิม', (await query('SELECT public_name FROM users WHERE id = $1', [renamer.id])).rows[0].public_name === `rm_g2_${rid}`);
+    check('ชื่อเก่าที่ปล่อยแล้วคนอื่นใช้ได้', (await rename(`rm_g1_${rid}`, await guest('rename2'))).status === 200);
 
     // ── 5) คิวฟรี + Hard ปิด ──
     section('5. คิวมาตรฐานฟรี: guest ยอด 0 เข้าคิวและเล่นได้ · Hard ถูกปฏิเสธ (RM-4 ข · RM-5)');

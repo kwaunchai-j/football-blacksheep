@@ -227,7 +227,7 @@ function script(name) {
       const r = await call(method, p, { token: g.token, body, headers });
       check(`${label} → ${status}`, r.status === status, `${r.status} ${JSON.stringify(r.body)}`);
     };
-    await expect('ตั้งชื่อ', 'PUT', '/api/profile/name', 403, { name: `ga_${rid}` });
+    if (!beta) await expect('ตั้งชื่อ (ร้านเปิด)', 'PUT', '/api/profile/name', 403, { name: `ga_${rid}` }); // ร้านปิด = เปลี่ยนได้ฟรี — ตรวจใน release-mode.test.js
     await expect('เปลี่ยนรูป', 'PUT', '/api/profile/avatar', 403, { kind: 'letter' });
     await expect('ใส่กรอบ', 'PUT', '/api/profile/frame', 403, { code: coinFrame });
     await expect('ซื้อกรอบ', 'POST', `/api/profile/frames/${coinFrame}/purchase`, beta ? 404 : 403, {});
@@ -347,7 +347,7 @@ function script(name) {
     } else {
       check('full: guest ไม่ได้กรอบใดเลย', guestFrames.length === 0, JSON.stringify(guestFrames));
     }
-    check('การปลอม kind ไม่ได้สิทธิ์: token เซ็นใหม่อ้าง member แต่แถวยังเป็น guest → 403', (await call('PUT', '/api/profile/name', { token: signAuthToken({ id: g1.id, token_version: 0, account_kind: 'member' }), body: { name: `gx_${rid}` } })).status === 403);
+    check('การปลอม kind ไม่ได้สิทธิ์: token เซ็นใหม่อ้าง member แต่แถวยังเป็น guest → 403', (await call('PUT', '/api/profile/avatar', { token: signAuthToken({ id: g1.id, token_version: 0, account_kind: 'member' }), body: { kind: 'letter' } })).status === 403);
     check('ด่านซื้อชั้นข้อมูลตัดสินจากแถว: rejects สำหรับ guest', (await rejects(() => itemRepository.purchase(g1.id, 'hard_mode_unlock', `ga-repo-${rid}`)))?.statusCode === 403);
   } finally {
     for (const s of socks) s.close();

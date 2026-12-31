@@ -1,5 +1,5 @@
 import { act, fireEvent, screen } from '@testing-library/react-native';
-import { Animated } from 'react-native';
+import { Animated, StyleSheet } from 'react-native';
 
 import ClueScreen from '../src/screens/ClueScreen';
 import ResultScreen from '../src/screens/ResultScreen';
@@ -80,6 +80,7 @@ describe('<ClueScreen> (T-2101 · B-801…B-804)', () => {
     const h = await mount(clueUi, [started()]);
     expect(screen.getByText('ถึงตาคุณแล้ว! พิมพ์คำใบ้ของคุณ')).toBeTruthy();
     expect(screen.getByTestId('clue-input').props.maxLength).toBe(60);
+    expect(StyleSheet.flatten(screen.getByTestId('clue-input').props.style)).toMatchObject({ position: 'relative' }); // เว็บ: ไม่งั้นแผ่นพื้นหลังทับตัวหนังสือที่พิมพ์
     expect(screen.getByTestId('clue-send').props.accessibilityState).toMatchObject({ disabled: true });
     await fireEvent.changeText(screen.getByTestId('clue-input'), '   ');
     expect(screen.getByTestId('clue-send').props.accessibilityState).toMatchObject({ disabled: true });

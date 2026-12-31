@@ -354,7 +354,7 @@ async function main() {
       await query('UPDATE users SET public_name_set_at = now() WHERE id = $1', [renamer.id]);
       const renamed = await api(renamer, 'PUT', '/api/profile/name', { name: `rn2_${rid}` });
       const renameMsg = JSON.stringify(renamed.body);
-      check('เปลี่ยนชื่อครั้งที่สอง: 402 · beta ไม่ชวนซื้อการ์ด', renamed.status === 402 && renameMsg.includes('ซื้อ') === !beta, `${renamed.status} ${renameMsg}`);
+      check('เปลี่ยนชื่อครั้งที่สอง: full ใช้การ์ด (402) · beta ฟรี (200) ไม่พูดถึงการซื้อ', renamed.status === (beta ? 200 : 402) && renameMsg.includes('ซื้อ') === !beta, `${renamed.status} ${renameMsg}`);
     }
 
     // ── #126 · #135 (quiz) · #136 ──

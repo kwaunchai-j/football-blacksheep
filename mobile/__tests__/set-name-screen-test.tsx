@@ -13,20 +13,20 @@ async function setup(config: typeof BETA_CONFIG | typeof FULL_CONFIG, extra: Par
 }
 
 describe('<SetNameScreen> (T-2002 · PN-7 · PN-11)', () => {
-  it('beta: tells the member the name can only be set once BEFORE confirming', async () => {
+  it('beta: tells the member the name can be changed later on the profile screen', async () => {
     await setup(BETA_CONFIG);
-    expect(screen.getByTestId('set-name-once-notice').props.children).toMatch(/ตั้งได้ครั้งเดียวในช่วงทดสอบ/);
+    expect(screen.getByTestId('set-name-change-later').props.children).toMatch(/เปลี่ยนทีหลังได้ที่หน้าโปรไฟล์/);
   });
 
-  it('full (rename cards purchasable): no "once" notice — read from features, not hard-coded', async () => {
+  it('full (rename cards purchasable): no "change it later" line — read from features, not hard-coded', async () => {
     await setup(FULL_CONFIG);
-    expect(screen.queryByTestId('set-name-once-notice')).toBeNull();
+    expect(screen.queryByTestId('set-name-change-later')).toBeNull();
   });
 
   it('before any answer from the server the notice is shown (fallback = beta)', async () => {
     const h = makeServices({ 'GET /api/app/config': { status: 500, body: {} } }, { token: { kind: 'member', value: 'T' } });
     await renderWithSafeArea(<SetNameScreen services={h.services} />);
-    expect(screen.getByTestId('set-name-once-notice')).toBeTruthy();
+    expect(screen.getByTestId('set-name-change-later')).toBeTruthy();
   });
 
   it('has no way to skip: only "confirm" and "sign out"', async () => {

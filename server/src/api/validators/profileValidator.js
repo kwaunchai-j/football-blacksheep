@@ -37,7 +37,7 @@ function parseFrameCodeParam(value) {
 //   PN-6  ตรวจอักขระควบคุมจาก "ค่าดิบ" ก่อนอย่างอื่นทุกอย่าง (ห้ามสลับลำดับ — เทสต์ 2026-09-10 จับได้ว่าถ้ายุบช่องว่างก่อน \n จะรอด)
 //   PN-1  3–20 ตัว · PN-11 นับ code point ("น้ำ" = 3) — client ต้องนับวิธีเดียวกัน (shared/publicName.js)
 //   PN-2/PN-3 ไทย · a–z A–Z · 0–9 · _ เท่านั้น ไม่มีช่องว่าง (เปลี่ยนจากเดิมที่ยุบช่องว่างแล้วปล่อยผ่าน)
-//   PN-5  ห้ามรูป guest<เลข> — เป็นชื่อที่ระบบออกให้ guest ถ้าปล่อยสมาชิกปลอมเป็น guest หรือจองเลขที่ SEQUENCE จะแจกได้
+//   PN-5  ห้ามรูป guest<เลข> — เป็นชื่อที่ระบบออกให้ guest ถ้าปล่อย ผู้เล่นปลอมเป็น guest คนอื่นหรือจองเลขที่ SEQUENCE จะแจกได้
 //   PN-4  ดักคำหยาบผ่านตะเข็บเดียว isNameAllowed (รายการอยู่หลังฟังก์ชันนั้น ไม่ใช่ที่นี่)
 // ความ "ห้ามซ้ำ" ไม่ได้ตรวจที่นี่ — เป็นหน้าที่ของ unique index ในฐานข้อมูล (ดู setPublicName · 23505 → 409)
 function parsePublicName(body = {}) {
@@ -53,7 +53,7 @@ function parsePublicName(body = {}) {
   if (!PUBLIC_NAME_PATTERN.test(raw)) {
     throw new ValidationError('ชื่อใช้ได้แค่ตัวอักษรไทย อังกฤษ ตัวเลข และ _ (ไม่มีช่องว่าง)');
   }
-  if (GUEST_NAME_PATTERN.test(raw)) throw new ValidationError('ชื่อรูปแบบ guest ตามด้วยตัวเลขสงวนไว้ให้ผู้เล่นที่ไม่ได้ล็อกอิน');
+  if (GUEST_NAME_PATTERN.test(raw)) throw new ValidationError('ชื่อแบบ guest ตามด้วยตัวเลข ระบบใช้ตั้งให้เอง กรุณาเลือกชื่ออื่น');
   if (!isNameAllowed(raw)) throw new ValidationError('ชื่อนี้มีคำที่ไม่เหมาะสม กรุณาเลือกชื่ออื่น');
 
   return raw;

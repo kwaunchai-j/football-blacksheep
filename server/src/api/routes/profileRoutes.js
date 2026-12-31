@@ -5,7 +5,7 @@ const { writeLimiter } = require('../middlewares/rateLimiters');
 const { features } = require('../../config/features');
 
 // ทั้งไฟล์ต้องมี Bearer (requireAuth) — **guest เป็นบัญชีจริงและผ่านด่านนี้ได้** · ด่านสิทธิ์ตาม account_kind (GA-4) ต้องเช็กต่อเส้นใน controller:
-// PUT /name · PUT /avatar · PUT /frame · POST /frames/:code/purchase เป็นของสมาชิกเท่านั้น (requireMember ใน controller · T-1402)
+// PUT /name (guest ใช้ได้ตอนร้านปิด) · PUT /avatar · PUT /frame · POST /frames/:code/purchase เป็นของสมาชิกเท่านั้น (requireMember ใน controller · T-1402)
 // GET /options อ่านข้อมูลของตัวเอง guest ดูได้
 const router = Router();
 

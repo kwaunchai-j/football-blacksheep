@@ -28,7 +28,7 @@ function toPublicUser(user) {
     kind,
     publicName: user.public_name, // ชื่อที่คนอื่นเห็นบนตารางคะแนน สมาชิกตั้งเองได้ ห้ามซ้ำกัน
     // true = ยังใช้ชื่อชั่วคราวที่ระบบตั้งให้ ('ผู้เล่น<id>') → app ต้องบังคับหน้าตั้งชื่อก่อนเล่นต่อ ข้ามไม่ได้ (PN-7/PN-8)
-    // guest ตั้งชื่อเองไม่ได้ (GA-1) จึงไม่เคย needsName
+    // guest ไม่ถูกบังคับตั้งชื่อ (GA-1) จึงไม่เคย needsName
     needsName: kind === 'member' && !user.public_name_set_at,
     email: user.email ?? null, // แสดงได้เฉพาะในจอบัญชีของเจ้าของเอง · NULL ได้ (guest · Apple ซ่อนอีเมล)
     provider: providerOf(user),

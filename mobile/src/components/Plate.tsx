@@ -51,6 +51,9 @@ export default function Plate({ tone = 'surface', inset = 4, style, children, ..
   );
 }
 
+/** ใส่ให้ TextInput ที่วางบน PlateFill เสมอ — บนเว็บ <input> ไม่ได้เป็น position: relative เอง แผ่นพื้นหลังจึงทับตัวหนังสือที่พิมพ์ · เส้นโฟกัสของเบราว์เซอร์ปิดเพราะกรอบแผ่นกับเคอร์เซอร์บอกแล้ว */
+export const INPUT_ON_PLATE = { position: 'relative', outlineStyle: 'solid', outlineWidth: 0 } as const;
+
 const styles = StyleSheet.create({
   box: { position: 'relative' },
   fill: { position: 'absolute', top: 0, bottom: 0, borderRadius: SHAPE.radius, transform: [{ skewX: SHAPE.skew }] },
