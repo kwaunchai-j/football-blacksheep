@@ -257,7 +257,7 @@ async function cleanup() {
     check('มี whoami / blacksheep / quiz · quiz หมวดทดสอบนับถูก (2 ข้อ: 1 ปิดไปแล้วลบแล้ว → เหลือ b1 b2)', cs.status === 200 && Array.isArray(cs.body.whoami) && Array.isArray(cs.body.blacksheep) && wq.reduce((n, r) => n + r.total, 0) === 2 && wq.reduce((n, r) => n + r.active, 0) === 2, JSON.stringify(wq));
     const modes = cs.body.modes || {};
     check('content-summary: releaseMode = โหมดที่รันอยู่ · modes {blacksheep · quiz = true · whoami · headsup = ค่า features ของ server} · ไม่มีค่าลับ (AS-1 · T-2413)',
-      cs.body.releaseMode === releaseMode && Object.keys(modes).sort().join() === 'blacksheep,headsup,quiz,whoami' && modes.blacksheep === true && modes.quiz === true && modes.whoami === features.whoami && modes.headsup === features.headsup && JSON.stringify(cs.body).indexOf(env.adminKey) === -1,
+      cs.body.releaseMode === releaseMode && Object.keys(modes).sort().join() === 'blacksheep,headsup,quiz,whoami' && modes.blacksheep === true && modes.quiz === true && modes.whoami === (features.whoami || features.whoamiWeb) && modes.headsup === features.headsup && JSON.stringify(cs.body).indexOf(env.adminKey) === -1,
       JSON.stringify([cs.body.releaseMode, modes]));
     check('whoami หมวดทดสอบนับ total และ active ต่างกันเมื่อมีรายการปิด', ww.reduce((n, r) => n + r.total, 0) >= 3 && ww.reduce((n, r) => n + r.active, 0) === ww.reduce((n, r) => n + r.total, 0) - 1, JSON.stringify(ww));
 

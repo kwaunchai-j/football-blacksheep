@@ -61,6 +61,7 @@ if (PROBE) {
     ['beta ไม่ตั้งสวิตช์ (auto)', { release: 'beta' }, false], ['beta + GAME_MODE_WHOAMI=on', { release: 'beta', whoami: 'on' }, true],
     ['beta + GAME_MODE_WHOAMI=off', { release: 'beta', whoami: 'off' }, false],
     ['full ไม่ตั้งสวิตช์ (auto)', { release: 'full' }, true], ['full + GAME_MODE_WHOAMI=off', { release: 'full', whoami: 'off' }, false],
+    ['beta + GAME_MODE_WHOAMI=web', { release: 'beta', whoami: 'web' }, true],
     ['full + GAME_MODE_WHOAMI=on', { release: 'full', whoami: 'on' }, true],
   ];
   section('1-2. releaseMode + modes ตาม features ของ server — ทั้ง beta และ full · สลับ GAME_MODE_WHOAMI แล้วค่าตาม');

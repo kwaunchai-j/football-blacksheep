@@ -9,7 +9,7 @@ import Button from './Button';
 import ConfirmDialog from './ConfirmDialog';
 import { TimerBar, useCountdown } from './CountdownTimer';
 
-// ท้ายจอผลรอบ (แกะดำ result · ใครคือใคร whoami-reveal — B-808/B-815): ข้อความ "กดพร้อมภายใน n วินาที · พร้อมแล้ว n/N คน" + แถบเต็มความกว้างใต้ข้อความ (ตาม `readyFoot` ในร่าง UX-31 · ไม่มีกล่องตัวเลข · ซ่อนเวลา/แถบเมื่อครบ) · ปุ่มพร้อมเล่นรอบต่อไป · พร้อมแล้ว n/N
+// ท้ายจอผลรอบ (แกะดำ result — B-808): ข้อความ "กดพร้อมภายใน n วินาที · พร้อมแล้ว n/N คน" + แถบเต็มความกว้างใต้ข้อความ (ตาม `readyFoot` ในร่าง UX-31 · ไม่มีกล่องตัวเลข · ซ่อนเวลา/แถบเมื่อครบ) · ปุ่มพร้อมเล่นรอบต่อไป · พร้อมแล้ว n/N
 // · หัวห้อง "จบเกม กลับห้องรอ" ต้องถามยืนยัน · ตัวเลข/เวลาทั้งหมดมาจาก server (readyProgress / readyTimeoutMs)
 export default function ReadyFooter({ ready }: { ready: ReadyState }) {
   const { isHost } = useGameState();

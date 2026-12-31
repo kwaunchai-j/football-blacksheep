@@ -12,6 +12,7 @@ import { openPrivacyPolicy as openPolicyOnWeb } from '../src/privacy.web';
 import { useOnline } from '../src/useOnline.web';
 import * as nativeRoomOptions from '../src/game/roomOptions';
 import * as webRoomOptions from '../src/game/roomOptions.web';
+import { MODE_CARDS } from '../src/screens/HomeScreen';
 import LobbyScreen from '../src/screens/LobbyScreen';
 import { DESIGN_WIDTH, useCardNameSize } from '../src/screens/headsup/cardNameSize.web';
 import { shareText as shareOnWeb } from '../src/share.web';
@@ -396,9 +397,13 @@ describe('เพดานคนของห้อง — ค่าที่ต�
     expect(webRoomOptions.CREATE_ROOM_OPTIONS).toEqual({ webRoom: true });
     expect(nativeRoomOptions.CREATE_ROOM_OPTIONS).toEqual({});
     // ป้ายต้องตรงกับเพดานที่ server บังคับจริง — เปลี่ยนเลขฝั่ง server แล้วลืมป้าย เทสต์นี้แดง
-    const limits = jest.requireActual<{ MIN_PLAYERS: number; MAX_PLAYERS: number; MAX_PLAYERS_WEB: number }>('../../server/src/game/constants');
+    const limits = jest.requireActual<{ MIN_PLAYERS: number; MAX_PLAYERS: number; MAX_PLAYERS_WEB: number; MAX_PLAYERS_WHOAMI: number }>('../../server/src/game/constants');
     expect(webRoomOptions.PLAYERS_LABEL).toBe(`${limits.MIN_PLAYERS}–${limits.MAX_PLAYERS_WEB} คน`);
     expect(nativeRoomOptions.PLAYERS_LABEL).toBe(`${limits.MIN_PLAYERS}–${limits.MAX_PLAYERS} คน`);
+    expect(MODE_CARDS.find((c) => c.value === 'whoami')?.meta).toContain(`${limits.MIN_PLAYERS}–${limits.MAX_PLAYERS_WHOAMI} คน`);
+    // ใครคือใครเปิดเฉพาะเว็บได้: การ์ดบนเว็บอ่านคนละสวิตช์กับแอป
+    expect(webRoomOptions.WHOAMI_FEATURE).toBe('whoamiWeb');
+    expect(nativeRoomOptions.WHOAMI_FEATURE).toBe('whoami');
   });
 });
 

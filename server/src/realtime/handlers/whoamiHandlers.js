@@ -1,42 +1,31 @@
 const { CLIENT_EVENTS } = require('../events');
 const whoamiFlow = require('../flows/whoamiFlow');
 const { whoamiMode } = require('../../game/modes');
+const { awardBetaFrames } = require('../../game/eventFrames');
 const { safeHandler, requireSocketSession } = require('../socketContext');
 
-// event เฉพาะโหมดใครคือใคร: ถามคำถาม / ตอบคำถาม / ทายตัวตนของตัวเอง
+// event เฉพาะโหมดใครคือใคร: ดูชื่อของตัวเอง / หัวห้องสุ่มรอบใหม่
 function registerWhoamiHandlers(ctx, socket) {
   socket.on(
-    CLIENT_EVENTS.WHOAMI_ASK_QUESTION,
-    safeHandler(socket, async ({ targetId, question } = /** @type {{ targetId?: string, question?: string }} */ ({})) => {
+    CLIENT_EVENTS.WHOAMI_REVEAL_MINE,
+    safeHandler(socket, async () => {
       const { code, pid } = requireSocketSession(socket);
       const room = ctx.rooms.requireRoom(code);
-      whoamiMode.askQuestion(room, pid, targetId, question);
-      // ยังไม่เดินตา — รอคนถูกถามตอบก่อน แต่ตั้งเวลาใหม่เพื่อไม่ให้ค้างถ้าเขาเงียบ
-      await whoamiFlow.broadcastAfterTurn(ctx, room, false, { type: 'question' });
+      const first = whoamiMode.revealMine(room, pid);
+      whoamiFlow.broadcastUpdate(ctx, room);
+      // เปิดดูแล้ว = เล่นจบสำหรับคนนี้ → กรอบ beta (RM-17) · แจกซ้ำไม่ได้อยู่แล้วที่ฐานข้อมูล
+      if (first) await awardBetaFrames(room, [pid]);
     })
   );
 
   socket.on(
-    CLIENT_EVENTS.WHOAMI_ANSWER_QUESTION,
-    safeHandler(socket, async (answer) => {
+    CLIENT_EVENTS.WHOAMI_NEXT_ROUND,
+    safeHandler(socket, async () => {
       const { code, pid } = requireSocketSession(socket);
-      const room = ctx.rooms.requireRoom(code);
-      const { roundFinished } = whoamiMode.answerQuestion(room, pid, answer);
-      await whoamiFlow.broadcastAfterTurn(ctx, room, roundFinished, { type: 'answer' });
-    })
-  );
-
-  socket.on(
-    CLIENT_EVENTS.WHOAMI_SUBMIT_GUESS,
-    safeHandler(socket, async (entityId) => {
-      const { code, pid } = requireSocketSession(socket);
-      const room = ctx.rooms.requireRoom(code);
-      const { correct, points, finished } = whoamiMode.submitGuess(room, pid, entityId);
-      await whoamiFlow.broadcastAfterTurn(ctx, room, finished, {
-        type: correct ? 'guess_correct' : 'guess_wrong',
-        pid,
-        points,
-      });
+      const played = ctx.rooms.requireRoom(code).whoamiRevealed.size > 0; // ไม่มีใครเปิดดูเลย = สุ่มใหม่เฉย ๆ ไม่นับว่าเล่นจบ
+      const room = await ctx.rooms.restartRound(code, pid);
+      whoamiFlow.broadcastRoundStart(ctx, room);
+      if (played) await whoamiMode.persistOutcome(room);
     })
   );
 }

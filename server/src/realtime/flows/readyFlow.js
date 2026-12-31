@@ -3,7 +3,7 @@ const { TIMER } = require('../timers');
 const { getMode } = require('../../game/modes');
 const { READY_TIMEOUT_MS } = require('../../game/constants');
 
-// เฟส "กดพร้อมเล่นรอบถัดไป" ใช้ร่วมกันระหว่างโหมดแกะดำและโหมดใครคือใคร
+// เฟส "กดพร้อมเล่นรอบถัดไป" ของโหมดแกะดำ (โหมดที่มี REVEAL_STATUS)
 // ถ้ามีคนไม่กดจนหมดเวลา ให้เตะทั้งห้องกลับไปห้องรอ เพื่อไม่ให้ค้างอยู่หน้าเฉลยตลอดไป
 
 function scheduleReadyTimer(ctx, code) {

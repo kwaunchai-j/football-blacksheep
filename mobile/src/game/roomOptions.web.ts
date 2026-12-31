@@ -2,3 +2,5 @@
 export const CREATE_ROOM_OPTIONS: { webRoom?: true } = { webRoom: true };
 // ตัวเลขต้องตรงกับ server/src/game/constants.js (MIN_PLAYERS · MAX_PLAYERS_WEB) — มีเทสต์เทียบ
 export const PLAYERS_LABEL: string = '3–30 คน';
+/** สวิตช์ของ server ที่คุมการ์ด "ใครคือใคร" — แอปกับเว็บเปิดแยกกันได้ */
+export const WHOAMI_FEATURE: 'whoami' | 'whoamiWeb' = 'whoamiWeb';

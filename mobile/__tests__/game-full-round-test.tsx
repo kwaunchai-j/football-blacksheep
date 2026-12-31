@@ -13,9 +13,7 @@ import {
   roomPayload,
   roundResultPayload,
   votingClues,
-  whoamiRevealPayload,
-  whoamiStartedPayload,
-  whoamiTurnUpdatePayload,
+  whoamiPayload,
 } from '../test-utils/fakeSocket';
 import { BETA_CONFIG, createFakeServer, flush, makeUser } from '../test-utils/harness';
 
@@ -141,38 +139,26 @@ describe('one full round per mode through the real routes (T-2101)', () => {
     await go('backToLobby', { players: [PLAYERS.me, PLAYERS.a, PLAYERS.b] }, '/lobby');
   });
 
-  it('whoami: ask → be asked and answer → guess → reveal → ready → host ends the game', async () => {
+  it('whoami: see friends → look at your own → next round hides it again → host ends the game', async () => {
     const { fake, go } = await enterRoom('whoami');
 
-    await go('whoamiRoundStarted', whoamiStartedPayload(), '/whoami-turn');
-    await fireEvent.changeText(screen.getByTestId('ask-input'), 'เล่นในอังกฤษไหม');
-    await fireEvent.press(screen.getByTestId('ask-send'));
-    expect(fake.sent('whoamiAskQuestion')).toEqual([{ targetId: 'P2', question: 'เล่นในอังกฤษไหม' }]);
+    await go('whoamiRoundStarted', whoamiPayload(), '/whoami');
+    expect(screen.getByTestId('name-P2').props.children).toBe('เมสซี่');
+    expect(screen.getByTestId('my-name').props.children).toBe('?');
+    await fireEvent.press(screen.getByTestId('reveal-mine'));
+    await fireEvent.press(screen.getByTestId('whoami-dialog-confirm'));
+    expect(fake.count('whoamiRevealMine')).toBe(1);
+    await act(async () => fake.fire('whoamiUpdate', whoamiPayload({ mine: 'เปป กวาร์ดิโอล่า' })));
+    expect(screen.getByTestId('my-name').props.children).toBe('เปป กวาร์ดิโอล่า');
 
-    const asked = { askerId: 'ME', askerNickname: 'สมชาย', targetId: 'P2', targetNickname: 'guest101', question: 'เล่นในอังกฤษไหม' };
-    await act(async () => fake.fire('whoamiTurnUpdate', whoamiTurnUpdatePayload({ pendingQuestion: asked })));
-    expect(screen.getByTestId('whoami-status').props.children).toBe('รอ guest101 ตอบคำถามของ สมชาย...');
-    const log = [{ askerNickname: 'สมชาย', targetNickname: 'guest101', question: 'เล่นในอังกฤษไหม', answer: 'yes' }];
-    await act(async () => fake.fire('whoamiTurnUpdate', whoamiTurnUpdatePayload({ questionLog: log, turnsTaken: 1, currentTurnId: 'P2', currentTurnNickname: 'guest101', nextTargetId: 'ME', nextTargetNickname: 'สมชาย' })));
-    expect(screen.getByTestId('log-0')).toHaveTextContent('ใช่', { exact: false });
+    await fireEvent.press(screen.getByTestId('next-round'));
+    await fireEvent.press(screen.getByTestId('whoami-dialog-confirm'));
+    expect(fake.count('whoamiNextRound')).toBe(1);
+    await go('whoamiRoundStarted', whoamiPayload(), '/whoami');
+    expect(screen.getByTestId('my-name').props.children).toBe('?');
 
-    const asksMe = { askerId: 'P2', askerNickname: 'guest101', targetId: 'ME', targetNickname: 'สมชาย', question: 'เป็นโค้ชไหม' };
-    await act(async () => fake.fire('whoamiTurnUpdate', whoamiTurnUpdatePayload({ questionLog: log, turnsTaken: 1, currentTurnId: 'P2', pendingQuestion: asksMe })));
-    await fireEvent.press(screen.getByTestId('answer-yes'));
-    expect(fake.sent('whoamiAnswerQuestion')).toEqual(['yes']);
-
-    await act(async () => fake.fire('whoamiTurnUpdate', whoamiTurnUpdatePayload({ questionLog: log, turnsTaken: 2 })));
-    await fireEvent.press(screen.getByTestId('guess-open'));
-    await fireEvent.press(screen.getByTestId('guess-option-13'));
-    await fireEvent.press(screen.getByTestId('guess-confirm'));
-    expect(fake.sent('whoamiSubmitGuess')).toEqual([13]);
-
-    await go('whoamiReveal', whoamiRevealPayload(), '/whoami-reveal');
-    expect(screen.getByTestId('guessed-P2').props.accessibilityLabel).toBe('ทายถูก');
-    await fireEvent.press(screen.getByTestId('ready-button'));
-    expect(fake.count('readyForNextRound')).toBe(1);
     await fireEvent.press(screen.getByTestId('end-game'));
-    await fireEvent.press(screen.getByTestId('end-game-dialog-confirm'));
+    await fireEvent.press(screen.getByTestId('whoami-dialog-confirm'));
     expect(fake.count('playAgain')).toBe(1);
     await go('backToLobby', { players: [PLAYERS.me, PLAYERS.a, PLAYERS.b] }, '/lobby');
   });

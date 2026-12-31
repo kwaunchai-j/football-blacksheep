@@ -21,7 +21,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   reg.schedule(TIMER.READY, 'T2', 5, () => { throw new Error('sync ล้ม'); });
   reg.schedule(TIMER.QUIZ_REVEAL, 'T3', 5, () => Promise.reject(new Error('reject ตรง ๆ')));
   reg.schedule(TIMER.DISCONNECT, 'T4', 5, async () => { healthy += 1; }, 'pid-x'); // negative control: ตัวที่ไม่ล้มยังทำงาน
-  reg.schedule(TIMER.WHOAMI_TURN, 'T5', 5, () => { healthy += 1; });
+  reg.schedule(TIMER.VOTE, 'T5', 5, () => { healthy += 1; });
   await sleep(200);
 
   check('callback ที่ throw/reject 3 แบบ ไม่หลุดออกเป็น uncaughtException/unhandledRejection', escaped.length === 0, escaped.join(' | '));

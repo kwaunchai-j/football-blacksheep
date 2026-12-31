@@ -18,6 +18,7 @@ export const BETA_FEATURES: Features = Object.freeze({
   leaderboard: false,
   seasonStats: false,
   whoami: false, // RM-18 — ยังไม่มีคำตอบจาก server = ซ่อนโหมด "ใครคือใคร"
+  whoamiWeb: false, // โหมดเดียวกันบนเว็บ (GAME_MODE_WHOAMI=web เปิดเฉพาะเว็บ)
 });
 
 export const FALLBACK_APP_CONFIG: AppConfig = Object.freeze({ releaseMode: 'beta', features: BETA_FEATURES });

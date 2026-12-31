@@ -19,6 +19,7 @@ const logger = require('../../shared/logger');
 const userRepository = require('../../db/repositories/userRepository');
 const hardMode = require('../../game/hardMode');
 const { features } = require('../../config/features');
+const { whoamiMode } = require('../../game/modes');
 const { ROOM_STATUS } = require('../../game/constants');
 
 const REJOIN_DENIED_MESSAGE = 'ไม่สามารถกลับเข้าห้องได้';
@@ -60,7 +61,7 @@ function registerRoomHandlers(ctx, socket) {
       const pid = sanitizePid(rawPid);
       if (!pid) throw new GameError('เซสชันไม่ถูกต้อง กรุณารีเฟรชหน้า');
       // โหมดที่ปิดด้วยสวิตช์ (RM-18 · "ฉันคือใคร") → error ก่อนแตะฐานข้อมูล (ไม่กินเลขชื่อ guest) · ไม่ตกไปเป็นแกะดำ
-      ctx.rooms.assertModeOpen(mode);
+      ctx.rooms.assertModeOpen(mode, webRoom);
       // ห้อง Hard ปิดในโหมดนี้ → ข้อความกลาง ไม่สร้างห้อง (design.md RM-4 ข)
       if (!features.hard && hardMode.parseDifficulty(difficulty) === 'hard') throw new GameError('ยังไม่เปิดในรุ่นนี้');
       // สร้างห้องฟรีสำหรับทุกคน ทั้งสมาชิกและ guest — ไม่หักเหรียญ ไม่ต้องมีบัตรผ่าน ไม่ต้องล็อกอิน
@@ -113,8 +114,8 @@ function registerRoomHandlers(ctx, socket) {
 
   socket.on(
     CLIENT_EVENTS.JOIN_ROOM,
-    safeHandler(socket, async ({ code, pid: rawPid } =
-      /** @type {{ code?: string, pid?: string }} */ ({})) => {
+    safeHandler(socket, async ({ code, pid: rawPid, webRoom } =
+      /** @type {{ code?: string, pid?: string, webRoom?: boolean }} */ ({})) => {
       const pid = sanitizePid(rawPid);
       if (!pid) throw new GameError('เซสชันไม่ถูกต้อง กรุณารีเฟรชหน้า');
 
@@ -130,6 +131,7 @@ function registerRoomHandlers(ctx, socket) {
         nickname,
         userId: user?.id ?? null,
         avatar,
+        web: webRoom,
       });
       bindSocketToRoom(socket, room.code, pid);
       socket.emit(SERVER_EVENTS.ROOM_JOINED, {
@@ -240,8 +242,13 @@ function registerRoomHandlers(ctx, socket) {
       const { code, pid } = requireSocketSession(socket);
       ctx.rooms.requireHost(code, pid, 'จบรอบนี้');
       ctx.timers.clearRoundTimers(code);
+      const current = ctx.rooms.requireRoom(code);
+      const whoamiPlayed = current.whoamiRevealed.size > 0;
       const room = ctx.rooms.backToLobby(code);
       ctx.io.to(code).emit(SERVER_EVENTS.BACK_TO_LOBBY, { players: room.playerList() });
+      roomFlow.releaseHeldSeats(ctx, room);
+      if (whoamiPlayed) return whoamiMode.persistOutcome(room);
+      return undefined;
     })
   );
 

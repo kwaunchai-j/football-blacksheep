@@ -62,6 +62,9 @@ services:
       # ----- v0.3.0 (deploy.md §15) -----
       - key: WEB_APP_DIR
         value: mobile/dist              # เสิร์ฟรุ่นเว็บที่ build ไว้ใน repo (เครื่องผู้ใช้ build แล้ว commit) · ไม่มีไฟล์ index.html = server ไม่เปิดเว็บ ทำงานเหมือนเดิม
+      # ----- v0.4.0 -----
+      - key: GAME_MODE_WHOAMI
+        value: web                      # เปิดเกมใครคือใครเฉพาะบนเว็บ (แอปไม่เห็นการ์ดและเข้าห้องนี้ไม่ได้) · ปิด = off
       # ตัวแปรที่ตั้งในหน้า Environment เองโดยเจตนา (ไม่ประกาศที่นี่: Blueprint ไม่ทับ/ไม่ลบตัวที่ไม่ได้ประกาศ):
       #   PRIVACY_DEVELOPER_NAME · PRIVACY_CONTACT_EMAIL  (ค่าจากผู้ใช้ — ขาด = /privacy กับ /account/delete ตอบ 503)
       #   WEB_GOOGLE_SIGNIN=true                          (เปิดหลังเพิ่ม origin ที่ Google Cloud — ประกาศที่นี่แล้ว sync จะทับค่าที่ตั้งในหน้าเว็บ)

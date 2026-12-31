@@ -118,8 +118,7 @@ function AppShell() {
             <Stack.Screen name="question" options={{ gestureEnabled: false }} />
             <Stack.Screen name="quiz-reveal" options={{ gestureEnabled: false }} />
             <Stack.Screen name="quiz-finished" options={{ gestureEnabled: false }} />
-            <Stack.Screen name="whoami-turn" options={{ gestureEnabled: false }} />
-            <Stack.Screen name="whoami-reveal" options={{ gestureEnabled: false }} />
+            <Stack.Screen name="whoami" options={{ gestureEnabled: false }} />
           </Stack.Protected>
           <Stack.Protected guard={inApp && features.leaderboard}>
             <Stack.Screen name="leaderboard" />

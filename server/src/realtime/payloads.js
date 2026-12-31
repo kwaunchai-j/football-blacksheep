@@ -1,4 +1,4 @@
-const { blacksheepMode, quizMode, whoamiMode } = require('../game/modes');
+const { blacksheepMode, quizMode } = require('../game/modes');
 const { TIMER } = require('./timers');
 const {
   ROOM_STATUS,
@@ -6,16 +6,10 @@ const {
   VOTE_TIMEOUT_MS,
   READY_TIMEOUT_MS,
   QUIZ_QUESTION_TIMEOUT_MS,
-  WHOAMI_MAX_TURNS,
-  WHOAMI_TURN_TIMEOUT_MS,
 } = require('../game/constants');
 
 // ตัวแปลง "สถานะห้องฝั่ง server" -> "ข้อมูลที่ client ต้องใช้วาดหน้าจอ"
 // ฟังก์ชันในไฟล์นี้ต้องบริสุทธิ์ (ไม่ emit, ไม่แก้ state) เพื่อให้ flow ต่างๆ เอาไปใช้ซ้ำได้ทุกที่
-
-function entityView(entity) {
-  return entity ? { id: entity.id, nameTh: entity.name_th, category: entity.category } : null;
-}
 
 // ===== โหมดแกะดำ =====
 
@@ -71,44 +65,19 @@ function quizQuestionPayload(room) {
 
 // ===== โหมดใครคือใคร =====
 
-// เห็นทุกคนในห้องเหมือนกันหมด (ไม่มีข้อมูลลับ — ตัวตนของแต่ละคนถูกส่งแยกไปครั้งเดียวตอนเริ่มรอบ/reconnect เท่านั้น)
-function whoamiTurnPayload(room) {
-  const currentId = whoamiMode.currentTurnId(room);
-  const nextTargetId = whoamiMode.nextTargetId(room);
+// สิ่งที่ผู้เล่นคนนี้เห็น — ชื่อของตัวเอง (mine) เป็น null จนกว่าจะกดดูเอง ห้ามหลุดไปถึง client ก่อนนั้น
+function whoamiView(room, pid) {
   return {
-    currentTurnId: currentId,
-    currentTurnNickname: room.nicknameOf(currentId),
-    nextTargetId,
-    nextTargetNickname: room.nicknameOf(nextTargetId),
-    pendingQuestion: room.pendingQuestion
-      ? {
-          askerId: room.pendingQuestion.askerId,
-          askerNickname: room.nicknameOf(room.pendingQuestion.askerId),
-          targetId: room.pendingQuestion.targetId,
-          targetNickname: room.nicknameOf(room.pendingQuestion.targetId),
-          question: room.pendingQuestion.question,
-        }
-      : null,
-    questionLog: room.questionLog,
-    finishedPids: [...room.finishedPids],
-    turnsTaken: room.whoamiTurnsTaken,
-    maxTurns: WHOAMI_MAX_TURNS,
-    turnTimeoutMs: WHOAMI_TURN_TIMEOUT_MS,
-  };
-}
-
-// ตัวตนของ "คนอื่น" เท่านั้น (ของตัวเองต้องไม่หลุดไปถึง client ของเจ้าตัว)
-function whoamiSecretPayload(room, pid) {
-  return {
-    others: room.whoamiTurnOrder
-      .filter((otherId) => otherId !== pid)
-      .map((otherId) => ({
+    others: [...room.assignments]
+      .filter(([otherId]) => otherId !== pid)
+      .map(([otherId, name]) => ({
         pid: otherId,
         nickname: room.nicknameOf(otherId),
         avatar: room.avatarOf(otherId),
-        entity: entityView(room.whoamiEntities.get(room.assignments.get(otherId))),
+        name,
+        revealed: room.whoamiRevealed.has(otherId),
       })),
-    entityChoices: [...room.whoamiEntities.values()].map(entityView),
+    mine: room.whoamiRevealed.has(pid) ? room.assignments.get(pid) : null,
   };
 }
 
@@ -120,8 +89,6 @@ const TIMER_BY_STATUS = {
   [ROOM_STATUS.VOTING]: TIMER.VOTE,
   [ROOM_STATUS.QUESTION]: TIMER.QUIZ_QUESTION,
   [ROOM_STATUS.REVEAL]: TIMER.READY,
-  [ROOM_STATUS.WHOAMI_TURN]: TIMER.WHOAMI_TURN,
-  [ROOM_STATUS.WHOAMI_REVEAL]: TIMER.READY,
 };
 
 // ประกอบหน้าจอปัจจุบันของห้องให้ client ที่เพิ่งกลับมา ให้ตรงกับที่คนอื่นเห็นอยู่
@@ -183,11 +150,8 @@ function rejoinState(room, pid) {
     case ROOM_STATUS.QUIZ_OVER:
       return { ...base, ...(room.quizFinalStandings || quizMode.finalStandings(room)) };
 
-    case ROOM_STATUS.WHOAMI_TURN:
-      return { ...base, ...whoamiSecretPayload(room, pid), ...whoamiTurnPayload(room) };
-
-    case ROOM_STATUS.WHOAMI_REVEAL:
-      return { ...base, result: room.whoamiLastResult, ...readyProgressPayload(room, pid) };
+    case ROOM_STATUS.WHOAMI_PLAYING:
+      return { ...base, ...whoamiView(room, pid) };
 
     default:
       return base;
@@ -207,7 +171,6 @@ module.exports = {
   clueTurnPayload,
   gameStartedPayload,
   quizQuestionPayload,
-  whoamiTurnPayload,
-  whoamiSecretPayload,
+  whoamiView,
   rejoinPayload,
 };

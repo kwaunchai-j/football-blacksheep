@@ -11,6 +11,7 @@ const {
   MIN_PLAYERS,
   MAX_PLAYERS,
   MAX_PLAYERS_WEB,
+  MAX_PLAYERS_WHOAMI,
   INITIAL_CLUE_ROUNDS,
   MIN_CLUE_ROUNDS,
   MAX_CLUE_ROUNDS,
@@ -49,13 +50,14 @@ class RoomManager {
 
   // สวิตช์โหมด (design.md RM-18): ห้องโหมดที่ปิดอยู่ต้องไม่เกิดและไม่มีใครเข้า — ต้องเช็กก่อนที่ createRoom จะแปลงโหมดที่ไม่รู้จัก
   // เป็น blacksheep (ห้ามตกไปเป็นแกะดำเงียบ ๆ) · handler เรียกซ้ำก่อนแตะฐานข้อมูล · โหมดอื่นไม่ถูกกั้นที่นี่
-  assertModeOpen(mode) {
-    if (mode === 'whoami' && !features.whoami) throw new GameError(MODE_CLOSED_MESSAGE);
+  // web = คำขอบอกว่ามาจากเว็บ (GAME_MODE_WHOAMI=web เปิดเฉพาะเว็บ) — เป็นคำบอกของ client จึงกันแค่แอปรุ่นเก่าที่ไม่รู้จักกติกาใหม่ ไม่ใช่ด่านความปลอดภัย
+  assertModeOpen(mode, web) {
+    if (mode === 'whoami' && !(web === true ? features.whoamiWeb : features.whoami)) throw new GameError(MODE_CLOSED_MESSAGE);
   }
 
   // คืน { room, rejoinToken } — rejoinToken ต้องส่งให้เจ้าตัวคนเดียวเท่านั้น ห้าม broadcast
   createRoom({ pid, socketId, nickname, userId, avatar, mode, clueRounds, difficulty, webRoom }) {
-    this.assertModeOpen(mode);
+    this.assertModeOpen(mode, webRoom);
     let code;
     do {
       code = generateRoomCode();
@@ -73,15 +75,15 @@ class RoomManager {
       mode: ROOM_MODES.includes(mode) ? mode : 'blacksheep',
       initialClueRounds: clampClueRounds(clueRounds),
       difficulty: parseDifficulty(difficulty),
-      maxPlayers: webRoom === true ? MAX_PLAYERS_WEB : MAX_PLAYERS, // ไม่ส่ง/ค่าอื่น = เพดานของแอป
+      maxPlayers: maxPlayersFor(mode, webRoom),
     });
     this.rooms.set(code, room);
     return { room, rejoinToken };
   }
 
-  joinRoom({ code, pid, socketId, nickname, userId, avatar }) {
+  joinRoom({ code, pid, socketId, nickname, userId, avatar, web }) {
     const room = this.requireRoom(code);
-    this.assertModeOpen(room.mode); // ห้องค้างของโหมดที่ปิด (RM-18)
+    this.assertModeOpen(room.mode, web); // ห้องค้างของโหมดที่ปิด (RM-18) · แอปเข้าห้องที่เปิดเฉพาะเว็บ
     if (room.status !== ROOM_STATUS.LOBBY) throw new GameError('เกมเริ่มไปแล้ว กรุณารอรอบถัดไป');
     if (room.has(pid)) throw new GameError('คุณอยู่ในห้องนี้อยู่แล้ว');
     if (room.playerCount() >= room.maxPlayers) throw new GameError(`ห้องเต็มแล้ว (สูงสุด ${room.maxPlayers} คน)`);
@@ -118,10 +120,19 @@ class RoomManager {
     const seat = room.players.get(pid);
     if (!safeCompare(rejoinToken, seat.rejoinToken)) return null;
     const transfer = account ? this.planSeatOwner(room, pid, seat, account) : null;
-    this.assertModeOpen(room.mode);
+    this.assertModeOpen(room.mode, features.whoamiWeb); // มีที่นั่งอยู่แล้ว = เคยผ่านด่านตอนเข้า ตรวจแค่ว่าโหมดยังเปิดอยู่
     if (transfer) this.transferSeat(room, seat, transfer);
     room.connections.set(pid, socketId);
+    room.heldSeats.delete(pid);
+    this.passHostFromHeldSeat(room);
     return room;
+  }
+
+  // หัวห้องหลุดนานจนเป็นที่นั่งที่เก็บไว้ → ให้คนที่ยังต่ออยู่เป็นแทน ไม่งั้นไม่มีใครสุ่มรอบใหม่ได้
+  passHostFromHeldSeat(room) {
+    if (!room.heldSeats.has(room.hostId)) return;
+    const next = room.playerIds().find((id) => room.connections.has(id));
+    if (next) room.hostId = next;
   }
 
   // คืน { from, to } ถ้าต้องเปลี่ยนเจ้าของที่นั่ง · null ถ้าไม่ต้อง · โยน GameError ถ้าไม่ให้กลับเข้า (ไม่แก้อะไรทั้งสิ้น)
@@ -174,6 +185,7 @@ class RoomManager {
     if (room.status !== ROOM_STATUS.LOBBY) room.departed.set(pid, { nickname: removedPlayer.nickname, userId: removedPlayer.userId });
     room.players.delete(pid);
     room.connections.delete(pid);
+    room.heldSeats.delete(pid);
 
     if (room.playerCount() === 0) {
       this.rooms.delete(room.code);
@@ -214,6 +226,15 @@ class RoomManager {
     return room;
   }
 
+  // หัวห้องสุ่มรอบใหม่กลางรอบ (โหมดที่ไม่มีเฟสผลรอบ — RESTART_STATUS ของโหมด)
+  async restartRound(code, requesterPid) {
+    const room = this.requireHost(code, requesterPid, 'สุ่มรอบใหม่');
+    const restartStatus = getMode(room.mode).RESTART_STATUS;
+    if (!restartStatus || room.status !== restartStatus) throw new GameError('ยังไม่ถึงเวลาเริ่มรอบใหม่');
+    await this.#runRound(room, restartStatus);
+    return room;
+  }
+
   // ล็อกสถานะเป็น 'starting' ทันที (ก่อน await ใดๆ) กันกดซ้ำ/เรียกซ้อนกันจนแต่ละครั้งผ่านเช็ค status พร้อมกัน
   // ถ้าเริ่มรอบไม่สำเร็จ ให้ห้องกลับไปสถานะเดิมเพื่อให้ลองใหม่ได้
   async #runRound(room, previousStatus) {
@@ -243,6 +264,12 @@ class RoomManager {
     room.resetRoundState();
     return room;
   }
+}
+
+// เพดานคนของห้อง: ใครคือใครมีเพดานของตัวเอง · webRoom ไม่ใช่ true เป๊ะ = เพดานของแอป
+function maxPlayersFor(mode, webRoom) {
+  if (mode === 'whoami') return MAX_PLAYERS_WHOAMI;
+  return webRoom === true ? MAX_PLAYERS_WEB : MAX_PLAYERS;
 }
 
 function clampClueRounds(value) {

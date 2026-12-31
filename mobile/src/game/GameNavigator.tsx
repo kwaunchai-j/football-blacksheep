@@ -15,8 +15,7 @@ export const ROUTE_FOR_SCREEN: Record<Screen, Href> = {
   question: '/question',
   quizReveal: '/quiz-reveal',
   quizFinished: '/quiz-finished',
-  whoamiTurn: '/whoami-turn',
-  whoamiReveal: '/whoami-reveal',
+  whoami: '/whoami',
 };
 
 // ไม่มี UI — พาไปจอที่ตรงกับ state.screen เมื่อ screen เปลี่ยน · ใช้ replace เพราะจอในห้องไม่ใช่ลำดับให้ย้อนกลับ (ออกจากห้องต้องผ่านปุ่มออก + ยืนยัน)

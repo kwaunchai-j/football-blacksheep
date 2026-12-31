@@ -15,7 +15,7 @@ import { useFeatures } from '../features/useFeatures';
 import { useFrameCatalogMap } from '../frames/catalog';
 import { useGameActions, useGameState } from '../game/gameContexts';
 import { ROOM_CODE_LENGTH, normalizeRoomCode, type GameMode } from '../game/gameStore';
-import { PLAYERS_LABEL } from '../game/roomOptions';
+import { PLAYERS_LABEL, WHOAMI_FEATURE } from '../game/roomOptions';
 import type { Services } from '../services';
 import { SHAPE, type Theme } from '../theme';
 import { useThemedStyles, useTheme } from '../useTheme';
@@ -33,11 +33,12 @@ type Choice = GameMode | 'headsup';
 type Card = { value: Choice; label: string; desc: string; meta: string; picture: ModePictureKind | null; feature?: FeatureKey };
 
 // ลำดับตามฉบับอนุมัติ: แกะดำ · ทายคำถามฟุตบอล · ทายนักเตะบนหัว (+ ใครคือใคร เมื่อสวิตช์เปิด — ฉบับ POC ซ่อนทั้งใบ)
+const WHOAMI_PLAYERS_LABEL = '3–10 คน'; // server/src/game/constants.js MIN_PLAYERS · MAX_PLAYERS_WHOAMI (มีเทสต์เทียบ)
 export const MODE_CARDS: readonly Card[] = [
   { value: 'blacksheep', label: 'แกะดำ', desc: 'ใบ้คำ แล้วจับคนที่ไม่เหมือนใคร', meta: PLAYERS_LABEL, picture: 'sheep' },
   { value: 'quiz', label: 'ทายคำถามฟุตบอล', desc: 'ตอบเร็วและถูก ได้แต้มเยอะ', meta: PLAYERS_LABEL, picture: 'question' },
   { value: 'headsup', label: 'ทายนักเตะบนหัว', desc: 'แปะมือถือที่หน้าผาก ให้เพื่อนใบ้', meta: 'เครื่องเดียว', picture: 'forehead', feature: 'headsup' },
-  { value: 'whoami', label: 'ใครคือใคร', desc: 'ทุกคนเห็นตัวตนคุณ ยกเว้นคุณ', meta: PLAYERS_LABEL, picture: null, feature: 'whoami' },
+  { value: 'whoami', label: 'ใครคือใคร', desc: 'ทุกคนเห็นชื่อของคุณ ยกเว้นคุณ', meta: WHOAMI_PLAYERS_LABEL, picture: 'circle', feature: WHOAMI_FEATURE },
 ];
 const CLUE_ROUNDS = [3, 5, 7] as const;
 

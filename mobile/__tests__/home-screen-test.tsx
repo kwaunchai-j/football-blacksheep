@@ -130,6 +130,13 @@ describe('<HomeScreen> (T-2101 · T-2107)', () => {
       expect(screen.getByTestId('mode-quiz')).toBeTruthy();
     });
 
+    // GAME_MODE_WHOAMI=web: server ส่ง whoami=false · whoamiWeb=true — แอป (jest รันเป็น ios) ต้องไม่แสดงการ์ด
+    it('open on the web only → the app does not show the card', async () => {
+      await open({ config: { ...FULL_CONFIG, features: { ...FULL_CONFIG.features, whoami: false, whoamiWeb: true } } });
+      expect(await screen.findByTestId('mode-headsup')).toBeTruthy();
+      expect(screen.queryByTestId('mode-whoami')).toBeNull();
+    });
+
     it('true → the card is shown and creates a whoami room', async () => {
       const h = await open({ config: withWhoami(true) });
       await fireEvent.press(await screen.findByTestId('mode-whoami'));

@@ -4,7 +4,7 @@ const blacksheepFlow = require('./blacksheepFlow');
 const quizFlow = require('./quizFlow');
 const whoamiFlow = require('./whoamiFlow');
 const { clearReadyTimer } = require('./readyFlow');
-const { MIN_PLAYERS, RECONNECT_GRACE_MS } = require('../../game/constants');
+const { MIN_PLAYERS, RECONNECT_GRACE_MS, ROOM_STATUS, WHOAMI_SEAT_HOLD_MS } = require('../../game/constants');
 
 // flow ที่ใช้ร่วมกันทุกโหมด: เริ่มรอบ, กระจายรายชื่อผู้เล่น, และจัดการผลกระทบตอนมีคนออกจากห้อง
 
@@ -26,8 +26,24 @@ function scheduleDisconnectTimer(ctx, code, pid) {
 // เรียกเมื่อผู้เล่นหลุดการเชื่อมต่อเกิน RECONNECT_GRACE_MS โดยไม่กลับมาทัน — ตัดออกจากห้องจริง
 async function finalizeDisconnect(ctx, code, pid) {
   // ที่นั่งนี้มี socket ต่ออยู่ตอนนี้ = ผู้เล่นกลับมาแล้ว (ตัวจับเวลาของการหลุดครั้งก่อนหลงเหลือ) — ห้ามตัดออก (review.md #121)
-  if (ctx.rooms.getRoom(code)?.connections.has(pid)) return;
+  const room = ctx.rooms.getRoom(code);
+  if (room?.connections.has(pid)) return;
+  // ใครคือใครเล่นกันต่อหน้า จอดับ/วางเครื่องไม่ได้แปลว่าเลิกเล่น — ระหว่างรอบเก็บที่นั่งไว้อีกช่วงหนึ่งก่อนตัดจริง
+  if (room?.has(pid) && room.mode === 'whoami' && room.status !== ROOM_STATUS.LOBBY && !room.heldSeats.has(pid)) {
+    room.heldSeats.add(pid);
+    ctx.rooms.passHostFromHeldSeat(room);
+    broadcastPlayers(ctx, room);
+    ctx.timers.schedule(TIMER.DISCONNECT, code, WHOAMI_SEAT_HOLD_MS, () => finalizeDisconnect(ctx, code, pid), pid);
+    return;
+  }
   await applyRemovalOutcome(ctx, code, ctx.rooms.removePlayer(code, pid));
+}
+
+// กลับถึงห้องรอแล้ว ที่นั่งที่เก็บไว้ใช้เวลารอปกติเหมือนทุกโหมด (ไม่งั้นมีคนที่ไม่อยู่ค้างในห้องรอและถูกแจกชื่อรอบถัดไป)
+function releaseHeldSeats(ctx, room) {
+  for (const pid of room.playerIds()) {
+    if (room.mode === 'whoami' && !room.connections.has(pid)) scheduleDisconnectTimer(ctx, room.code, pid);
+  }
 }
 
 // ใช้ร่วมกันระหว่างหลุดการเชื่อมต่อเกิน grace period และผู้เล่นกดออกเอง
@@ -50,8 +66,7 @@ async function applyRemovalOutcome(ctx, code, outcome) {
     votingNowComplete,
     readyNowComplete,
     quizQuestionNowComplete,
-    whoamiTurnUpdated,
-    whoamiRoundFinished,
+    whoamiUpdated,
   } = outcome;
 
   if (roundAborted) {
@@ -59,6 +74,7 @@ async function applyRemovalOutcome(ctx, code, outcome) {
     ctx.io.to(code).emit(SERVER_EVENTS.ROUND_ABORTED, {
       message: abortMessage || `ผู้เล่นออกจากห้องจนเหลือน้อยกว่า ${MIN_PLAYERS} คน รอบนี้ถูกยกเลิก`,
     });
+    releaseHeldSeats(ctx, room);
   } else if (cluePhaseUpdate) {
     blacksheepFlow.broadcastAfterClueTurn(ctx, room, false);
   } else if (cluePhaseJustEnded) {
@@ -92,9 +108,7 @@ async function applyRemovalOutcome(ctx, code, outcome) {
     quizFlow.resolveAndBroadcastQuestion(ctx, code);
   }
 
-  if (whoamiRoundFinished || whoamiTurnUpdated) {
-    await whoamiFlow.broadcastAfterTurn(ctx, room, whoamiRoundFinished, { type: 'player_left' });
-  }
+  if (whoamiUpdated) whoamiFlow.broadcastUpdate(ctx, room);
 
   broadcastPlayers(ctx, room);
 }
@@ -103,5 +117,6 @@ module.exports = {
   broadcastPlayers,
   broadcastRoundStart,
   scheduleDisconnectTimer,
+  releaseHeldSeats,
   applyRemovalOutcome,
 };

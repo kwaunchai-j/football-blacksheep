@@ -23,8 +23,7 @@ export type Screen =
   | 'question'
   | 'quizReveal'
   | 'quizFinished'
-  | 'whoamiTurn'
-  | 'whoamiReveal';
+  | 'whoami';
 
 export const MIN_PLAYERS = 3;
 export const MAX_PLAYERS = 12;
@@ -103,8 +102,8 @@ export type RoundState = {
   quizReveal: Payload | null;
   /** คะแนนของเกมนี้ + ผู้ชนะที่ server ตัดสิน (เสมอ = หลายแถว · ไม่มีใครได้แต้ม = []) · server เก่าไม่ส่ง winners = undefined */
   quizFinal: { scoreboard: ScoreRow[]; winners?: ScoreRow[] } | null;
+  /** ใครคือใคร: others = ชื่อที่เพื่อนแต่ละคนได้ · mine = ชื่อของเรา (null จนกว่าจะกดดู — server ไม่ส่งมาก่อน) */
   whoami: Payload | null;
-  whoamiReveal: (Payload & ReadyState) | null;
 };
 
 export type GameState = RoundState & BlockState & {
@@ -146,7 +145,6 @@ const CLEARED_ROUND: RoundState = {
   quizReveal: null,
   quizFinal: null,
   whoami: null,
-  whoamiReveal: null,
 };
 
 export const initialGameState: GameState = {
@@ -172,7 +170,7 @@ export const initialGameState: GameState = {
 };
 
 /** จอผลของเกมห้องที่แสดงแถบได้ (UX-59: `result` ของแกะดำ · `quiz-finished` ของทายคำถาม) */
-export const BETA_BANNER_SCREENS: readonly Screen[] = ['result', 'quizFinished'];
+export const BETA_BANNER_SCREENS: readonly Screen[] = ['result', 'quizFinished', 'whoami'];
 
 // ---------- reducer ----------
 
@@ -213,9 +211,8 @@ type Action =
   | { type: 'ANSWER_LOCAL'; choice: string }
   | { type: 'QUIZ_REVEAL'; data: Payload }
   | { type: 'QUIZ_FINISHED'; scoreboard: ScoreRow[]; winners?: ScoreRow[] }
-  | { type: 'WHOAMI_STARTED'; data: Payload; at: number }
-  | { type: 'WHOAMI_TURN_UPDATE'; data: Payload; at: number }
-  | { type: 'WHOAMI_REVEAL'; data: Payload; at: number };
+  | { type: 'WHOAMI_STARTED'; data: Payload }
+  | { type: 'WHOAMI_UPDATE'; data: Payload };
 
 function clueTurn(data: Payload, at: number, turnTimeoutMs: number, pid: string | null): Partial<ClueState> {
   return {
@@ -229,16 +226,7 @@ function clueTurn(data: Payload, at: number, turnTimeoutMs: number, pid: string 
   };
 }
 
-const whoamiBase = (d: Payload) => ({
-  currentTurnId: d.currentTurnId,
-  currentTurnNickname: d.currentTurnNickname,
-  nextTargetId: d.nextTargetId,
-  nextTargetNickname: d.nextTargetNickname,
-  pendingQuestion: d.pendingQuestion,
-  questionLog: d.questionLog,
-  finishedPids: d.finishedPids,
-  turnsTaken: d.turnsTaken,
-});
+const whoamiView = (d: Payload) => ({ others: d.others, mine: d.mine ?? null });
 
 const ready = (d: Payload, at: number, total: number): ReadyState => ({
   readyCount: d.readyCount ?? 0,
@@ -371,23 +359,8 @@ function rejoined(state: GameState, data: Payload, at: number): GameState {
       return { ...base, ...CLEARED_ROUND, screen: 'quizReveal', quizReveal: data.reveal };
     case 'quiz_over':
       return { ...base, ...CLEARED_ROUND, screen: 'quizFinished', quizFinal: { scoreboard: data.scoreboard, winners: rows(data.winners) } };
-    case 'whoami_turn':
-      return {
-        ...base,
-        ...CLEARED_ROUND,
-        screen: 'whoamiTurn',
-        whoami: {
-          others: data.others,
-          entityChoices: data.entityChoices,
-          ...whoamiBase(data),
-          maxTurns: data.maxTurns,
-          turnTimeoutMs: data.turnTimeoutMs,
-          deadline: at + remaining(data, data.turnTimeoutMs),
-          turnSeq: 1,
-        },
-      };
-    case 'whoami_reveal':
-      return { ...base, ...CLEARED_ROUND, screen: 'whoamiReveal', whoamiReveal: { ...data.result, ...ready(data, at, data.players.length) } };
+    case 'whoami_playing':
+      return { ...base, ...CLEARED_ROUND, screen: 'whoami', whoami: whoamiView(data) };
     default:
       // 'starting' หรือสถานะที่แอปไม่รู้จัก — อยู่ห้องรอไว้ก่อน แล้วรอ event ถัดไปของ server
       return { ...base, ...CLEARED_ROUND, screen: 'lobby' };
@@ -548,11 +521,9 @@ export function reduce(state: GameState, action: Action): GameState {
       return { ...state, screen: 'result', result: { ...action.data, ...ready({ readyTimeoutMs: action.data.readyTimeoutMs }, action.at, state.players.length) } };
     case 'READY_PROGRESS':
       if (state.result) return { ...state, result: { ...state.result, readyCount: action.readyCount, totalPlayers: action.totalPlayers } };
-      if (state.whoamiReveal) return { ...state, whoamiReveal: { ...state.whoamiReveal, readyCount: action.readyCount, totalPlayers: action.totalPlayers } };
       return state;
     case 'READY_LOCAL':
       if (state.result) return { ...state, result: { ...state.result, alreadyReady: true, sentHere: true } };
-      if (state.whoamiReveal) return { ...state, whoamiReveal: { ...state.whoamiReveal, alreadyReady: true, sentHere: true } };
       return state;
 
     // server ปฏิเสธคำสั่ง (gameError) → ปลดสิ่งที่จอล็อกไว้ล่วงหน้า (review.md #142) · 'unknown' = สถานะที่ server บอกตอนกลับเข้าห้อง ไม่ปลด
@@ -565,7 +536,6 @@ export function reduce(state: GameState, action: Action): GameState {
       }
       const unready = <T extends ReadyState>(r: T): T => ({ ...r, alreadyReady: false, sentHere: false });
       if (state.screen === 'result' && state.result?.sentHere) return { ...state, result: unready(state.result) };
-      if (state.screen === 'whoamiReveal' && state.whoamiReveal?.sentHere) return { ...state, whoamiReveal: unready(state.whoamiReveal) };
       return state;
     }
 
@@ -599,39 +569,10 @@ export function reduce(state: GameState, action: Action): GameState {
     case 'QUIZ_FINISHED':
       return { ...state, screen: 'quizFinished', quizFinal: { scoreboard: action.scoreboard, winners: action.winners } };
 
-    case 'WHOAMI_STARTED': {
-      const d = action.data;
-      return {
-        ...state,
-        betaGrant: null,
-        screen: 'whoamiTurn',
-        whoamiReveal: null,
-        whoami: {
-          others: d.others,
-          entityChoices: d.entityChoices,
-          ...whoamiBase(d),
-          maxTurns: d.maxTurns,
-          turnTimeoutMs: d.turnTimeoutMs,
-          deadline: action.at + d.turnTimeoutMs,
-          turnSeq: 1,
-        },
-      };
-    }
-    case 'WHOAMI_TURN_UPDATE':
-      return state.whoami
-        ? {
-            ...state,
-            // turnSeq: นับทุกครั้งที่ server ประกาศตาใหม่ — จอใช้แยก "ตานี้" ออกจาก "ตาก่อนหน้า" (deadline อาจซ้ำกันได้ถ้ามาในมิลลิวินาทีเดียวกัน)
-            whoami: { ...state.whoami, ...whoamiBase(action.data), deadline: action.at + action.data.turnTimeoutMs, turnSeq: (state.whoami.turnSeq ?? 0) + 1 },
-          }
-        : state;
-    case 'WHOAMI_REVEAL':
-      return {
-        ...state,
-        screen: 'whoamiReveal',
-        whoami: null,
-        whoamiReveal: { ...action.data, ...ready({ readyTimeoutMs: action.data.readyTimeoutMs }, action.at, state.players.length) },
-      };
+    case 'WHOAMI_STARTED':
+      return { ...state, betaGrant: null, screen: 'whoami', whoami: whoamiView(action.data) };
+    case 'WHOAMI_UPDATE':
+      return state.whoami ? { ...state, whoami: whoamiView(action.data) } : state;
   }
 }
 
@@ -660,9 +601,9 @@ export type GameActions = {
   submitAnswer(choice: string): void;
   markReady(): void;
   playAgain(): void;
-  askQuestion(targetId: string, question: string): void;
-  answerQuestion(answer: unknown): void;
-  submitGuess(entityId: unknown): void;
+  /** ใครคือใคร: ดูชื่อของตัวเอง · หัวห้องสุ่มรอบใหม่ */
+  revealMine(): void;
+  nextWhoamiRound(): void;
   /** ขอสถานะห้องจาก server ใหม่ (จอที่ข้อมูลหาย · review.md #140) — manual = ผู้ใช้กดเอง จึงบอกเมื่อยังไม่ได้เชื่อมต่อ */
   resync(manual?: boolean): void;
 };
@@ -922,10 +863,9 @@ export function createGameStore({
     // ---- ใครคือใคร ----
     whoamiRoundStarted: (data) => {
       clearStartGuard();
-      advance({ type: 'WHOAMI_STARTED', data, at: now() });
+      advance({ type: 'WHOAMI_STARTED', data });
     },
-    whoamiTurnUpdate: (data) => advance({ type: 'WHOAMI_TURN_UPDATE', data, at: now() }),
-    whoamiReveal: (data) => advance({ type: 'WHOAMI_REVEAL', data, at: now() }),
+    whoamiUpdate: (data) => advance({ type: 'WHOAMI_UPDATE', data }),
   };
 
   // ส่ง event ได้เมื่อ socket ต่ออยู่เท่านั้น — ไม่คิวไว้ (event เก่าที่ไปถึงทีหลังตอนต่อใหม่ทำให้สร้างห้องซ้อน/เข้าคิวโดยไม่รู้ตัว)
@@ -958,7 +898,7 @@ export function createGameStore({
       setPending('join');
       void getPid().then((pid) => {
         if (state.pending !== 'join') return;
-        socket.emit('joinRoom', { code, pid });
+        socket.emit('joinRoom', { code, pid, ...CREATE_ROOM_OPTIONS });
       });
     },
     leaveRoom() {
@@ -1014,13 +954,12 @@ export function createGameStore({
       dispatch({ type: 'ANSWER_LOCAL', choice });
     },
     markReady() {
-      if (state.result?.alreadyReady || state.whoamiReveal?.alreadyReady || !sendOrWarn('readyForNextRound')) return;
+      if (state.result?.alreadyReady || !sendOrWarn('readyForNextRound')) return;
       dispatch({ type: 'READY_LOCAL' });
     },
     playAgain: () => void sendOnce('playAgain', 'playAgain'),
-    askQuestion: (targetId, question) => void sendOnce('whoamiAskQuestion', 'whoamiAskQuestion', { targetId, question }),
-    answerQuestion: (answer) => void sendOnce('whoamiAnswerQuestion', 'whoamiAnswerQuestion', answer),
-    submitGuess: (entityId) => void sendOnce('whoamiSubmitGuess', 'whoamiSubmitGuess', entityId),
+    revealMine: () => void sendOnce('whoamiRevealMine', 'whoamiRevealMine'),
+    nextWhoamiRound: () => void sendOnce('whoamiNextRound', 'whoamiNextRound'),
     resync(manual = false) {
       if (!socket.isConnected()) {
         // ต่อใหม่ติดเมื่อไร handler 'connect' ส่ง rejoinRoom ให้เอง

@@ -7,7 +7,7 @@ import { createLoginActions, type LoginActions, type LoginAttempt } from '../src
 import { createSessionStore } from '../src/auth/session';
 import { createMemoryStore } from '../src/auth/storage';
 import { SLOW_AFTER_MS } from '../src/components/BootOverlay';
-import { REQUEST_TIMEOUT_MS, START_ROUND_GUARD_MS, createGameStore } from '../src/game/gameStore';
+import { START_ROUND_GUARD_MS, createGameStore } from '../src/game/gameStore';
 import { createRoomSessionStore } from '../src/game/roomSession';
 import LobbyScreen from '../src/screens/LobbyScreen';
 import LoginScreen from '../src/screens/LoginScreen';
@@ -19,7 +19,6 @@ import {
   gameStartedPayload,
   quizQuestionPayload,
   roomPayload,
-  whoamiStartedPayload,
 } from '../test-utils/fakeSocket';
 import { renderGameScreen, setupGame } from '../test-utils/gameHarness';
 import { flush, makeServices, makeUser, renderWithSafeArea } from '../test-utils/harness';
@@ -216,15 +215,15 @@ describe('#133 / #134 a fast double tap sends one command, and a failure can be 
     expect(fake.count('submitVote')).toBe(2);
   });
 
-  it('whoami ask: one event until the server announces the next turn', async () => {
+  it('whoami: a double press sends one event until the server answers', async () => {
     jest.useFakeTimers();
     const { fake, store } = await bootStore();
-    store.actions.askQuestion('P2', 'เป็นกองหน้าไหม');
-    store.actions.askQuestion('P2', 'เป็นกองหน้าไหม');
-    expect(fake.count('whoamiAskQuestion')).toBe(1);
-    await jest.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS + 1);
-    store.actions.askQuestion('P2', 'เป็นกองหน้าไหม');
-    expect(fake.count('whoamiAskQuestion')).toBe(2);
+    store.actions.nextWhoamiRound();
+    store.actions.nextWhoamiRound();
+    expect(fake.count('whoamiNextRound')).toBe(1);
+    fake.fire('whoamiRoundStarted', { others: [], mine: null });
+    store.actions.nextWhoamiRound();
+    expect(fake.count('whoamiNextRound')).toBe(2);
   });
 });
 
@@ -233,26 +232,22 @@ describe('#135 after a rejoin the countdown starts from `remainingMs`', () => {
   const room = { ...roomPayload(), players: [PLAYERS.me, PLAYERS.a, PLAYERS.b] };
   const clue = { ...room, status: 'clue', ...gameStartedPayload() };
   const question = { ...room, status: 'question', ...quizQuestionPayload(), hasAnswered: false };
-  const whoami = { ...room, status: 'whoami_turn', ...whoamiStartedPayload() };
   const reveal = { ...room, status: 'reveal', result: { outcome: 'x' }, readyTimeoutMs: 30000 };
-  const whoamiReveal = { ...room, status: 'whoami_reveal', result: { reveals: [] }, readyTimeoutMs: 30000 };
 
-  type Case = [string, Record<string, unknown>, 'clue' | 'quiz' | 'whoami' | 'result' | 'whoamiReveal', number];
+  type Case = [string, Record<string, unknown>, 'clue' | 'quiz' | 'result', number];
   const cases: Case[] = [
     ['clue', clue, 'clue', 30000],
     ['question', question, 'quiz', 15000],
-    ['whoami turn', whoami, 'whoami', 30000],
     ['ready (blacksheep result)', reveal, 'result', 30000],
-    ['ready (whoami reveal)', whoamiReveal, 'whoamiReveal', 30000],
   ];
 
   it.each(cases)('%s: deadline = now + remainingMs, the ring keeps the full length', async (_name, payload, slice, full) => {
     const { fake, store } = await bootStore();
     fake.fire('rejoined', { ...payload, remainingMs: 4000 });
-    const state = store.get()[slice] as { deadline: number; readyTimeoutMs?: number; timeoutMs?: number; turnTimeoutMs?: number };
+    const state = store.get()[slice] as { deadline: number; readyTimeoutMs?: number; timeoutMs?: number };
     expect(state.deadline).toBe(NOW + 4000);
     if (slice === 'clue') expect(store.get().turnTimeoutMs).toBe(full);
-    else expect(state.readyTimeoutMs ?? state.timeoutMs ?? state.turnTimeoutMs).toBe(full);
+    else expect(state.readyTimeoutMs ?? state.timeoutMs).toBe(full);
   });
 
   it.each(cases)('%s: no remainingMs (older server) keeps the full time', async (_name, payload, slice, full) => {

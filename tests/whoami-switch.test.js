@@ -68,6 +68,16 @@ if (PROBE) {
     b.emit('joinRoom', { code: 'ZZWHO1', pid: 'probe-b1' });
     const joined = await race(b, ['roomJoined', 'gameError']);
     out.join = { event: joined.event, message: joined.payload?.message, playersAfter: stale.players.size };
+    // คำขอจากเว็บ (webRoom: true) — GAME_MODE_WHOAMI=web เปิดเฉพาะทางนี้
+    const d = await connect(3);
+    d.emit('joinRoom', { code: 'ZZWHO1', pid: 'probe-d1', webRoom: true });
+    const webJoined = await race(d, ['roomJoined', 'gameError']);
+    d.emit('leaveRoom');
+    await new Promise((r) => setTimeout(r, 150));
+    d.emit('createRoom', { pid: 'probe-d2', mode: 'whoami', clueRounds: 1, webRoom: true });
+    const webCreated = await race(d, ['roomCreated', 'gameError']);
+    out.web = { join: webJoined.event, create: webCreated.event, message: webCreated.payload?.message, maxPlayers: webCreated.payload?.maxPlayers };
+    d.close();
     c.emit('rejoinRoom', { code: 'ZZWHO1', pid: 'h1', rejoinToken: HOST_REJOIN });
     const rejoined = await race(c, ['rejoined', 'rejoinFailed', 'gameError']);
     out.rejoin = { event: rejoined.event, message: rejoined.payload?.message };
@@ -102,7 +112,7 @@ if (PROBE) {
     const r = spawnSync(process.execPath, args, { cwd: ROOT, env, encoding: 'utf8', timeout: 60000 });
     return { status: r.status, out: `${r.stdout || ''}${r.stderr || ''}` };
   }
-  const loadFeatures = "const f = require('./server/src/config/features'); console.log('RESULT ' + JSON.stringify({ whoami: f.features.whoami, frozen: Object.isFrozen(f.features), keys: Object.keys(f.features).length, byMode: [f.FEATURES_BY_MODE.beta.whoami, f.FEATURES_BY_MODE.full.whoami] }));";
+  const loadFeatures = "const f = require('./server/src/config/features'); console.log('RESULT ' + JSON.stringify({ whoami: f.features.whoami, web: f.features.whoamiWeb, frozen: Object.isFrozen(f.features), keys: Object.keys(f.features).length, byMode: [f.FEATURES_BY_MODE.beta.whoami, f.FEATURES_BY_MODE.full.whoami] }));";
   const parse = (r) => { const m = /RESULT (.*)/.exec(r.out); return m ? JSON.parse(m[1]) : null; };
 
   // ── 1) TP-RM18 ข้อ 1: GAME_MODE_WHOAMI × RELEASE_MODE ──
@@ -113,18 +123,19 @@ if (PROBE) {
     ['on + beta (ทับเปิด)', 'beta', 'on', true], ['on + full', 'full', 'on', true],
     ['off + beta', 'beta', 'off', false], ['off + full (ทับปิด)', 'full', 'off', false],
     ['ไม่ตั้ง RELEASE_MODE (= beta) + ไม่ตั้ง', undefined, undefined, false],
+    ['web + beta (เปิดเฉพาะเว็บ)', 'beta', 'web', false, true], ['web + full (เปิดเฉพาะเว็บ)', 'full', 'web', false, true],
   ];
-  for (const [why, release, whoami, expected] of MATRIX) {
+  for (const [why, release, whoami, expected, web = expected] of MATRIX) {
     const r = run(['-e', loadFeatures], { release, whoami });
     const p = r.status === 0 ? parse(r) : null;
-    check(`${why} → features.whoami = ${expected}`, p && p.whoami === expected && p.frozen === true, `${r.status} ${r.out.slice(0, 200)}`);
+    check(`${why} → features.whoami = ${expected} · whoamiWeb = ${web}`, p && p.whoami === expected && p.web === web && p.frozen === true, `${r.status} ${r.out.slice(0, 200)}`);
   }
   const base = parse(run(['-e', loadFeatures], { release: 'full' }));
-  check('features มี 13 คีย์ · ตารางโหมดเดิม beta=false / full=true (ค่าของ auto)', base && base.keys === 13 && base.byMode[0] === false && base.byMode[1] === true, JSON.stringify(base));
+  check('features มี 14 คีย์ · ตารางโหมดเดิม beta=false / full=true (ค่าของ auto)', base && base.keys === 14 && base.byMode[0] === false && base.byMode[1] === true, JSON.stringify(base));
 
   // ── 2) TP-RM18 ข้อ 2: ค่าอื่นไม่บูต ──
   section('2. ค่าที่ไม่ใช่ auto / on / off ตรงตัว → ไม่บูตทุกทางเข้า (โหลด env/features · server)');
-  const BAD = [['On', 'On'], ['ON', 'ON'], ['yes', 'yes'], ['"off " (ช่องว่างท้าย)', 'off '], ['" on" (ช่องว่างหน้า)', ' on'], ['Auto', 'Auto'], ['true', 'true'], ['1', '1'], ['สตริงว่าง ("")', ''], ['off\\n', 'off\n']];
+  const BAD = [['On', 'On'], ['ON', 'ON'], ['yes', 'yes'], ['"off " (ช่องว่างท้าย)', 'off '], ['" on" (ช่องว่างหน้า)', ' on'], ['Auto', 'Auto'], ['true', 'true'], ['1', '1'], ['Web', 'Web'], ['สตริงว่าง ("")', ''], ['off\\n', 'off\n']];
   for (const [why, value] of BAD) {
     for (const release of ['beta', 'full']) {
       const r = run(['-e', loadFeatures], { release, whoami: value });
@@ -140,7 +151,7 @@ if (PROBE) {
   section('5. MATCH_MODE=whoami ขณะที่ whoami ปิด → ไม่บูต · เปิดอยู่ → บูตได้');
   const MM = /MATCH_MODE=whoami/;
   for (const [why, opts, boots] of [
-    ['beta + auto (ปิด)', { release: 'beta' }, false], ['beta + off', { release: 'beta', whoami: 'off' }, false], ['full + off', { release: 'full', whoami: 'off' }, false],
+    ['beta + auto (ปิด)', { release: 'beta' }, false], ['beta + off', { release: 'beta', whoami: 'off' }, false], ['full + off', { release: 'full', whoami: 'off' }, false], ['beta + web (คิวมีทั้งแอปและเว็บ)', { release: 'beta', whoami: 'web' }, false],
     ['full + auto (เปิด)', { release: 'full' }, true], ['beta + on (เปิด)', { release: 'beta', whoami: 'on' }, true],
   ]) {
     const r = run(['-e', loadFeatures], { ...opts, matchMode: 'whoami' });
@@ -168,8 +179,9 @@ if (PROBE) {
     check(`joinRoom เข้าห้อง whoami ค้าง → gameError "${CLOSED}" · ไม่มีใครถูกเพิ่มในห้อง`, p.join.event === 'gameError' && p.join.message === CLOSED && p.join.playersAfter === 1, JSON.stringify(p.join));
     check(`rejoinRoom (token ถูก) เข้าห้อง whoami → rejoinFailed "${CLOSED}"`, p.rejoin.event === 'rejoinFailed' && p.rejoin.message === CLOSED, JSON.stringify(p.rejoin));
     check('rejoinRoom (token ผิด) ยังได้ข้อความทั่วไป ไม่เปิดเผยว่าเป็นห้องโหมดอะไร', p.rejoinWrongToken.event === 'rejoinFailed' && p.rejoinWrongToken.message !== CLOSED, JSON.stringify(p.rejoinWrongToken));
+    check('คำขอจากเว็บก็ถูกปฏิเสธเหมือนกัน', p.web.create === 'gameError' && p.web.join === 'gameError' && p.web.message === CLOSED, JSON.stringify(p.web));
     const f = p.config.body?.features || {};
-    check('GET /api/app/config → 200 · features 13 คีย์ รวม whoami=false (RM-8)', p.config.status === 200 && Object.keys(f).length === 13 && f.whoami === false, JSON.stringify(p.config));
+    check('GET /api/app/config → 200 · features 14 คีย์ รวม whoami=false · whoamiWeb=false (RM-8)', p.config.status === 200 && Object.keys(f).length === 14 && f.whoami === false && f.whoamiWeb === false, JSON.stringify(p.config));
   }
   for (const [label, opts] of [['full + auto', { release: 'full' }], ['beta + on', { release: 'beta', whoami: 'on' }]]) {
     section(`3/4/7. เปิดอยู่ (${label}) — เล่นได้เหมือนเดิม`);
@@ -178,7 +190,19 @@ if (PROBE) {
     check("createRoom {mode:'whoami'} → roomCreated mode=whoami (ไม่ตกเป็นแกะดำ)", p.create.event === 'roomCreated' && p.create.mode === 'whoami' && p.create.modes.join() === 'whoami', JSON.stringify(p.create));
     check('joinRoom เข้าห้อง whoami → roomJoined · rejoinRoom (token ถูก) → rejoined', p.join.event === 'roomJoined' && p.rejoin.event === 'rejoined', JSON.stringify([p.join, p.rejoin]));
     const f = p.config.body?.features || {};
-    check('GET /api/app/config → features 13 คีย์ รวม whoami=true', p.config.status === 200 && Object.keys(f).length === 13 && f.whoami === true, JSON.stringify(p.config));
+    check('GET /api/app/config → features 14 คีย์ รวม whoami=true · whoamiWeb=true', p.config.status === 200 && Object.keys(f).length === 14 && f.whoami === true && f.whoamiWeb === true, JSON.stringify(p.config));
+  }
+  {
+    section('8. เปิดเฉพาะเว็บ (beta + web) — คำขอจากเว็บผ่าน · แอปถูกปฏิเสธ');
+    const { parsed: p, raw } = probe({ release: 'beta', whoami: 'web' });
+    check('probe รันได้', Boolean(p), raw);
+    if (p) {
+      check(`แอป (ไม่มี webRoom): สร้างและเข้าไม่ได้ "${CLOSED}"`, p.create.event === 'gameError' && p.create.message === CLOSED && p.join.event === 'gameError' && p.join.message === CLOSED && p.join.playersAfter === 1, JSON.stringify([p.create, p.join]));
+      check('เว็บ: สร้างและเข้าได้ · เพดานห้อง 10 คน', p.web.create === 'roomCreated' && p.web.join === 'roomJoined' && p.web.maxPlayers === 10, JSON.stringify(p.web));
+      check('คนที่มีที่นั่งอยู่แล้วกลับเข้าห้องได้', p.rejoin.event === 'rejoined', JSON.stringify(p.rejoin));
+      const f = p.config.body?.features || {};
+      check('/api/app/config: whoami=false (แอปซ่อนการ์ด) · whoamiWeb=true', f.whoami === false && f.whoamiWeb === true, JSON.stringify(f));
+    }
   }
 
   console.log(`\nรวม: ${pass} ผ่าน / ${fail} ไม่ผ่าน`);

@@ -148,18 +148,17 @@ async function cleanup() {
     check('ไม่มีใครชนะเมื่อคะแนน 0 ทุกคน (ไม่ใช่ "ทุกคนชนะร่วมกันที่ 0")', (await gamesWonOf(F.id, season.id)).games_won === 0 && (await gamesWonOf(G.id, season.id)).games_won === 0 && (await gamesWonOf(H.id, season.id)).games_won === 0);
     check('แต่สถิติยังบันทึกครบทุกคน (เล่นจบ ≠ ต้องชนะ)', (await gamesWonOf(F.id, season.id)).games_played === 1 && (await gamesWonOf(G.id, season.id)).games_played === 1 && (await gamesWonOf(H.id, season.id)).games_played === 1);
 
-    // ── 4) whoamiMode.persistOutcome — คนที่ใช้คำถามน้อยกว่าจนทายถูก = คะแนนสูงกว่า = ชนะ ──
-    console.log('\n[4] whoami — คะแนนสูงสุดชนะ (guest ถูกข้าม)');
+    // ── 4) whoamiMode.persistOutcome — เล่นปากเปล่า ระบบไม่รู้ผู้ชนะ จึงนับแค่ว่าได้เล่น ──
+    console.log('\n[4] whoami — นับว่าเล่น ไม่มีผู้ชนะ (guest ถูกข้าม)');
     const I = await member('i'), J = await member('j');
     const room4 = fakeRoom('WM001', [I.id, J.id]);
     room4.players.set('p2', { nickname: 'guest', rejoinToken: 't2', userId: null, avatar: null }); // guest ไม่มีบัญชี
     room4.gameId = await gameRepository.createGame(room4.code);
-    room4.scores.set('p0', 900); // I ทายถูกไวกว่า
-    room4.scores.set('p1', 600);
-    // p2 (guest) ไม่มีคะแนน — ไม่ควรพังอะไรแม้ userId เป็น null
     await whoamiMode.persistOutcome(room4);
-    check('I (คะแนนสูงสุด) ชนะ', (await gamesWonOf(I.id, season.id)).games_won === 1);
-    check('J แพ้', (await gamesWonOf(J.id, season.id)).games_won === 0);
+    for (const u of [I, J]) {
+      const s = await gamesWonOf(u.id, season.id);
+      check('นับว่าเล่น 1 เกม · ไม่นับว่าชนะ', s.games_played === 1 && s.games_won === 0, JSON.stringify(s));
+    }
     check('guest ถูกข้าม ไม่มีสถิติ (บันทึกแค่ 2 คนที่เป็นสมาชิก)', (await query('select count(*)::int c from season_game_results where game_id = $1', [room4.gameId])).rows[0].c === 2);
 
     // ── 5) เกมที่ 2 ในห้องเดิม — คนที่นำคะแนนสะสมจากเกม 1 แพ้เกม 2 ต้องถูกบันทึกว่า "แพ้เกมนี้" (Open Issue #31) ──
@@ -197,7 +196,7 @@ async function cleanup() {
     );
 
     // ── 6) เกมใครคือใครจริงผ่าน socket 1 รอบ — พิสูจน์การเดินสายจริงของ whoamiFlow.js ──
-    console.log('\n[6] whoami เกมจริงผ่าน socket — จบรอบด้วยการใช้ครบ WHOAMI_MAX_TURNS (ไม่มีใครทายถูกเลย)');
+    console.log('\n[6] whoami เกมจริงผ่าน socket — ดูชื่อตัวเองแล้วหัวห้องสุ่มรอบใหม่');
     const K = await member('k'), L = await member('l'), M = await member('m');
     const [sK, sL, sM] = await Promise.all([K, L, M].map(async (u) => open(await connect(port, signAuthToken(u)))));
     sK.emit('createRoom', { pid: `qa-mr-k-${rid}`, mode: 'whoami', clueRounds: 1 });
@@ -211,48 +210,16 @@ async function cleanup() {
     const joinedM = await race(sM, ['roomJoined', 'gameError']);
     check('M เข้าห้องได้', joinedM.event === 'roomJoined', JSON.stringify(joinedM));
 
-    // ฟัง whoamiRoundStarted ทั้งสามคนพร้อมกัน (แต่ละคนได้ entityChoices ของตัวเอง ใช้เดา guess ได้เลย
-    // โดยไม่ต้องรู้ตัวตนจริงของตัวเอง — ทายผิดก็ได้ จุดประสงค์แค่ให้ตาเดินไปจนจบเกม ไม่ใช่ทดสอบความแม่นของการทาย)
-    const bySock = new Map([[`qa-mr-k-${rid}`, sK], [`qa-mr-l-${rid}`, sL], [`qa-mr-m-${rid}`, sM]]);
     const startedPromises = [sK, sL, sM].map((s) => race(s, ['whoamiRoundStarted'], 4000));
     sK.emit('startRound');
     const [startedK] = await Promise.all(startedPromises);
     check('เกมใครคือใครเริ่มได้', startedK.event === 'whoamiRoundStarted', JSON.stringify(startedK));
-    const guessChoiceIdOf = new Map();
-    for (const s of [sK, sL, sM]) guessChoiceIdOf.set(s, startedK.payload.entityChoices[0]?.id);
-
-    // whoamiTurnUpdate เป็น broadcast ทั้งห้อง — ทุก socket เห็นทุกตา ไม่ใช่แค่คนที่เพิ่งกระทำ ถ้าฟังจาก
-    // "คนล่าสุดที่กระทำ" แต่ละรอบ อาจไปเจอสำเนา broadcast เก่าของตาก่อนหน้าที่ยังมาไม่ถึง socket นั้น (race
-    // ข้ามการเชื่อมต่อจริง) จึงฟังจาก sK ตัวเดียวตลอด (อยู่ในห้องตั้งแต่ต้นจนจบ) แล้วกรองด้วย meta.pid ให้ตรง
-    // กับคนที่เพิ่งสั่งไปจริง ๆ ทิ้ง event ที่ไม่ตรง (เป็นแค่การแจ้งเตือนตาของคนอื่นที่มาไม่ตรงจังหวะ)
-    function waitForOwnTurnUpdate(actorPid, timeoutMs = 4000) {
-      return new Promise((resolve) => {
-        const deadline = Date.now() + timeoutMs;
-        const onUpdate = (payload) => { if (payload?.meta?.pid === actorPid) settle({ event: 'whoamiTurnUpdate', payload }); };
-        const onReveal = (payload) => settle({ event: 'whoamiReveal', payload });
-        const onError = (payload) => settle({ event: 'gameError', payload });
-        let t;
-        const settle = (result) => { clearTimeout(t); sK.off('whoamiTurnUpdate', onUpdate); sK.off('whoamiReveal', onReveal); sK.off('gameError', onError); resolve(result); };
-        const arm = () => { t = setTimeout(() => settle({ event: '__timeout' }), Math.max(0, deadline - Date.now())); };
-        sK.on('whoamiTurnUpdate', onUpdate); sK.on('whoamiReveal', onReveal); sK.on('gameError', onError);
-        arm();
-      });
-    }
-
-    // ทุกตาถึงใครก็ให้คนนั้น "ทาย" ทันที (ผิดก็ได้ — ไม่ต้องรอ timer จริง เพราะ submitGuess เดินตาเองไม่ต้องรอคนอื่นตอบ)
-    // จบรอบได้สองทาง: ทายถูกครบทุกคน หรือใช้ครบ WHOAMI_MAX_TURNS (15) — ทางไหนก็พิสูจน์ได้ว่า wiring ทำงานจริง
-    let turnInfo = startedK.payload;
-    let revealPayload = null;
-    for (let i = 0; i < 20 && !revealPayload; i++) {
-      const actorPid = turnInfo.currentTurnId;
-      const askerSock = bySock.get(actorPid);
-      askerSock.emit('whoamiSubmitGuess', guessChoiceIdOf.get(askerSock));
-      const afterGuess = await waitForOwnTurnUpdate(actorPid);
-      if (afterGuess.event === 'whoamiReveal') { revealPayload = afterGuess.payload; break; }
-      if (afterGuess.event !== 'whoamiTurnUpdate') break;
-      turnInfo = afterGuess.payload;
-    }
-    check('รอบจบด้วย whoamiReveal จริง (ครบ WHOAMI_MAX_TURNS)', revealPayload !== null, JSON.stringify(revealPayload));
+    const revealed = race(sL, ['whoamiUpdate', 'gameError'], 4000);
+    sL.emit('whoamiRevealMine');
+    check('L ดูชื่อของตัวเองได้', typeof (await revealed).payload?.mine === 'string');
+    const again = race(sK, ['whoamiRoundStarted', 'gameError'], 4000);
+    sK.emit('whoamiNextRound');
+    check('หัวห้องสุ่มรอบใหม่ได้', (await again).event === 'whoamiRoundStarted');
 
     // รอสักครู่ให้ persistOutcome (async) เขียนฐานเสร็จ — และพิสูจน์ว่าไม่มี event เหรียญยิงออกมา
     const coinsK = await race(sK, ['coinsEarned'], 1500);

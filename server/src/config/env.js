@@ -93,7 +93,7 @@ function resolveReleaseMode(raw) {
 // GAME_MODE_WHOAMI (design.md RM-18 · plan.md T-2719): `auto` / `on` / `off` ตรงตัว (ไม่ตัดช่องว่าง ไม่แปลงตัวพิมพ์) ·
 // ไม่ตั้ง = `auto` (ตามโหมดปล่อย: beta ปิด · full เปิด) · ค่าอื่นทุกค่า (On · yes · "off ") → ไม่บูต · ตรวจตอนโหลดจึงครอบทุกทางเข้า
 // ค่าที่ได้ไปตัดสินที่ config/features.js เท่านั้น — โค้ดอื่นอ่าน features.whoami ห้ามอ่านค่านี้ตรง
-const ALLOWED_GAME_MODE_SWITCHES = ['auto', 'on', 'off'];
+const ALLOWED_GAME_MODE_SWITCHES = ['auto', 'on', 'off', 'web']; // web = เปิดเฉพาะบนเว็บ (ผู้ใช้สั่ง 2026-12-31)
 function resolveGameModeWhoami(raw) {
   if (raw === undefined) return 'auto';
   if (!ALLOWED_GAME_MODE_SWITCHES.includes(raw)) {
@@ -114,7 +114,7 @@ const env = {
   nodeEnv,
   isProduction,
   releaseMode,
-  gameModeWhoami, // 'auto' | 'on' | 'off' — ใช้ผ่าน config/features.js เท่านั้น (RM-18)
+  gameModeWhoami, // 'auto' | 'on' | 'off' | 'web' — ใช้ผ่าน config/features.js เท่านั้น (RM-18)
   port: parseInteger(process.env.PORT, 3000),
   databaseUrl: process.env.DATABASE_URL || '',
   adminKey: process.env.ADMIN_KEY || '',

@@ -12,7 +12,8 @@
   const DAYS = 14;
   const CHART_PX = 115;
   const QUIZ_PER_GAME = 8; // game/constants.js QUIZ_QUESTION_COUNT
-  const MAX_PLAYERS = 12; // game/constants.js MAX_PLAYERS
+  const WHOAMI_TYPES = ['player', 'coach']; // game/constants.js WHOAMI_ENTITY_TYPES
+  const MAX_PLAYERS = 10; // game/constants.js MAX_PLAYERS_WHOAMI
   const SKEW_SHARE = 0.5; // เฉลยข้อเดียวเกินครึ่งของข้อที่เปิดใช้ = เตือนว่ากระจุก (สุ่มเท่ากัน = 25%)
 
   const METRIC_LABELS = {
@@ -116,7 +117,8 @@
     const s = content.summary;
     const byLevel = (list, level) => sum(list.filter((r) => r.difficulty === level), (r) => r.active);
     const quizActive = sum(s.quiz, (r) => r.active);
-    const whoActive = sum(s.whoami, (r) => r.active);
+    const whoRows = s.whoami.filter((r) => WHOAMI_TYPES.includes(r.entityType)); // เกมสุ่มเฉพาะนักเตะและโค้ช
+    const whoActive = sum(whoRows, (r) => r.active);
     const bsPlayable = sum(s.blacksheep, (r) => r.playable);
     const pairs = content.pairs; // null = ดึงรายการคู่ไม่ได้ → ไม่แยกระดับ
     const pairLevel = (level) => (pairs ? ui.fmt.num(pairs.filter((p) => Admin.pairsPlayable(p) && Admin.pairLevel(p) === level).length) : '—');
@@ -145,7 +147,7 @@
         h('tbody', null,
           row('quiz', 'ทายคำถาม', `${n(quizActive)} ข้อ`, n(byLevel(s.quiz, 'ง่าย')), n(byLevel(s.quiz, 'กลาง')), n(byLevel(s.quiz, 'ยาก')), `${QUIZ_PER_GAME} ข้อต่อเกม`, quizActive < 1 ? 'เริ่มเกมไม่ได้' : lowQuiz ? `เริ่มได้ แต่เกมจะมีแค่ ${n(quizActive)} ข้อ (เกมเต็มใช้ ${QUIZ_PER_GAME} ข้อ)` : ''),
           row('blacksheep', 'แกะดำ', `${n(bsPlayable)} คู่`, pairLevel('ง่าย'), '—', pairLevel('ยาก'), 'อย่างน้อย 1 คู่', bsPlayable < 1 ? 'เริ่มเกมไม่ได้' : ''),
-          row('whoami', 'ใครคือใคร', `${n(whoActive)} คำ`, n(byLevel(s.whoami, 'ง่าย')), '—', n(byLevel(s.whoami, 'ยาก')), `ไม่น้อยกว่าจำนวนคนในห้อง (สูงสุด ${MAX_PLAYERS})`, lowWho ? `ห้องที่มีมากกว่า ${n(whoActive)} คนเริ่มไม่ได้` : ''))),
+          row('whoami', 'ใครคือใคร', `${n(whoActive)} คำ`, n(byLevel(whoRows, 'ง่าย')), '—', n(byLevel(whoRows, 'ยาก')), `ไม่น้อยกว่าจำนวนคนในห้อง (สูงสุด ${MAX_PLAYERS})`, lowWho ? `ห้องที่มีมากกว่า ${n(whoActive)} คนเริ่มไม่ได้` : ''))),
       distText ? h('div', { class: 'sub' }, distText) : null);
   }
 

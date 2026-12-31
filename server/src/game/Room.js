@@ -78,16 +78,9 @@ class Room {
     this.quizFinalStandings = null; // ผลจบเกม quiz ที่ส่งไปแล้ว — คนที่กลับเข้ามาตอน quiz_over ได้ชุดเดียวกับคนอื่น (review.md #126)
 
     // ----- โหมดใครคือใคร -----
-    this.assignments = new Map(); // pid -> entityId (ตัวตนลับของแต่ละคน คนอื่นเห็น ตัวเองไม่เห็น)
-    this.whoamiEntities = new Map(); // entityId -> entity row เต็มๆ ของรอบนี้ (แคชไว้ไม่ต้อง query ซ้ำตอน reveal)
-    this.whoamiTurnOrder = [];
-    this.whoamiTurnIndex = 0;
-    this.whoamiTurnsUsed = new Map(); // pid -> จำนวนคำถามที่ "ตัวเอง" ถามไปแล้ว (ใช้คิดแต้มตอนทายถูก)
-    this.finishedPids = new Set(); // pid ที่ทายตัวตนตัวเองถูกแล้ว
-    this.questionLog = []; // { askerId, askerNickname, targetId, targetNickname, question, answer }
-    this.whoamiTurnsTaken = 0; // นับตารวมที่ใช้ไปในรอบนี้ (เทียบกับ WHOAMI_MAX_TURNS)
-    this.pendingQuestion = null; // { askerId, targetId, question, askedAt } รอคำตอบอยู่ (ยังไม่ advance turn)
-    this.whoamiLastResult = null; // ผลรอบล่าสุด เก็บไว้ส่งให้คนที่ reconnect ตอนอยู่เฟส whoami_reveal
+    this.assignments = new Map(); // pid -> ชื่อที่ได้ (คนอื่นเห็น · เจ้าตัวเห็นเมื่อกดดูเอง)
+    this.whoamiRevealed = new Set(); // pid ที่กดดูชื่อของตัวเองแล้ว
+    this.heldSeats = new Set(); // pid ที่หลุดเกินเวลาปกติแต่ยังเก็บที่นั่งไว้ (ดู roomFlow#finalizeDisconnect)
   }
 
   playerList() {

@@ -34,7 +34,7 @@ describe('game store — rooms (T-2101 · PN-12 · RC-1)', () => {
   it('wires listeners for the server events and connects the one app socket', async () => {
     const { fake, stop } = await boot();
     expect(fake.socket.connect).toHaveBeenCalled();
-    for (const e of ['roomCreated', 'roomJoined', 'rejoined', 'rejoinFailed', 'playerListUpdate', 'gameError', 'playerReported', 'matchFound', 'queueUpdate', 'gameStarted', 'roundResult', 'quizQuestion', 'whoamiRoundStarted', 'whoamiReveal']) {
+    for (const e of ['roomCreated', 'roomJoined', 'rejoined', 'rejoinFailed', 'playerListUpdate', 'gameError', 'playerReported', 'matchFound', 'queueUpdate', 'gameStarted', 'roundResult', 'quizQuestion', 'whoamiRoundStarted', 'whoamiUpdate']) {
       expect(fake.listenerCount(e)).toBe(1);
     }
     stop();
@@ -221,14 +221,11 @@ describe('game store — reconnect grace and rejoin (MA-6 · B-1301…B-1303)', 
     fake.fire('rejoined', { ...base, status: 'quiz_over', scoreboard: [] });
     expect(store.get().screen).toBe('quizFinished');
 
-    fake.fire('rejoined', { ...base, status: 'whoami_turn', others: [], entityChoices: [], currentTurnId: 'P2', currentTurnNickname: 'a', nextTargetId: 'ME', nextTargetNickname: 'x', pendingQuestion: null, questionLog: [], finishedPids: [], turnsTaken: 0, maxTurns: 10, turnTimeoutMs: 20000 });
-    expect(store.get()).toMatchObject({ screen: 'whoamiTurn', whoami: { deadline: 21_000 } });
-
-    fake.fire('rejoined', { ...base, status: 'whoami_reveal', result: { r: 1 }, readyCount: 0, totalPlayers: 3, readyTimeoutMs: 30000, alreadyReady: false });
-    expect(store.get().screen).toBe('whoamiReveal');
+    fake.fire('rejoined', { ...base, status: 'whoami_playing', others: [{ pid: 'P2', name: 'n' }], mine: null });
+    expect(store.get()).toMatchObject({ screen: 'whoami', whoami: { others: [{ pid: 'P2', name: 'n' }], mine: null } });
 
     fake.fire('rejoined', { ...base, status: 'lobby' });
-    expect(store.get()).toMatchObject({ screen: 'lobby', whoamiReveal: null, result: null });
+    expect(store.get()).toMatchObject({ screen: 'lobby', whoami: null, result: null });
   });
 
   it('rejoinFailed → clears the saved room, shows the server text, goes home', async () => {
@@ -328,15 +325,17 @@ describe('game store — server state → screen (the flow is wired for batch 3)
     fake.fire('quizFinished', { scoreboard: [{ id: 'ME' }] });
     expect(store.get()).toMatchObject({ screen: 'quizFinished', quizFinal: { scoreboard: [{ id: 'ME' }] } });
 
-    fake.fire('whoamiRoundStarted', { others: [], entityChoices: [], currentTurnId: 'P2', currentTurnNickname: 'a', nextTargetId: 'ME', nextTargetNickname: 'x', pendingQuestion: null, questionLog: [], finishedPids: [], turnsTaken: 0, maxTurns: 9, turnTimeoutMs: 20000 });
-    expect(store.get().screen).toBe('whoamiTurn');
-    fake.fire('whoamiTurnUpdate', { currentTurnId: 'ME', currentTurnNickname: 'x', nextTargetId: 'P2', nextTargetNickname: 'a', pendingQuestion: null, questionLog: [1], finishedPids: [], turnsTaken: 1, turnTimeoutMs: 20000 });
-    expect(store.get().whoami).toMatchObject({ currentTurnId: 'ME', turnsTaken: 1, maxTurns: 9 });
-    fake.fire('whoamiReveal', { results: [], readyTimeoutMs: 30000 });
-    expect(store.get()).toMatchObject({ screen: 'whoamiReveal', whoami: null });
+    fake.fire('whoamiUpdate', { others: [], mine: 'x' }); // มาก่อนเริ่มรอบ (ของรอบเก่า) = ไม่ทำอะไร
+    expect(store.get()).toMatchObject({ screen: 'quizFinished', whoami: null });
+    fake.fire('whoamiRoundStarted', { others: [{ pid: 'P2', name: 'n', revealed: false }], mine: null });
+    expect(store.get()).toMatchObject({ screen: 'whoami', whoami: { mine: null } });
+    fake.fire('whoamiUpdate', { others: [{ pid: 'P2', name: 'n', revealed: true }], mine: 'ของฉัน' });
+    expect(store.get().whoami).toEqual({ others: [{ pid: 'P2', name: 'n', revealed: true }], mine: 'ของฉัน' });
+    fake.fire('whoamiRoundStarted', { others: [], mine: null });
+    expect(store.get().whoami?.mine).toBeNull();
 
     fake.fire('roundAborted', { message: 'ผู้เล่นเหลือไม่พอ' });
-    expect(store.get()).toMatchObject({ screen: 'lobby', whoamiReveal: null, quiz: null, quizFinal: null, quizReveal: null });
+    expect(store.get()).toMatchObject({ screen: 'lobby', whoami: null, quiz: null, quizFinal: null, quizReveal: null });
     expect(store.get().notice).toMatchObject({ kind: 'warning', text: 'ผู้เล่นเหลือไม่พอ' });
   });
 
@@ -350,17 +349,15 @@ describe('game store — server state → screen (the flow is wired for batch 3)
     a.submitVote('P2');
     a.submitAnswer('b');
     a.playAgain();
-    a.askQuestion('P2', 'เล่นอังกฤษไหม');
-    a.answerQuestion('yes');
-    a.submitGuess(7);
+    a.revealMine();
+    a.nextWhoamiRound();
     expect(fake.sent('submitClue')).toEqual(['ยิงไกล']);
     expect(fake.count('skipTurn')).toBe(1);
     expect(fake.sent('submitVote')).toEqual(['P2']);
     expect(fake.sent('submitAnswer')).toEqual(['b']);
     expect(fake.count('playAgain')).toBe(1);
-    expect(fake.sent('whoamiAskQuestion')).toEqual([{ targetId: 'P2', question: 'เล่นอังกฤษไหม' }]);
-    expect(fake.sent('whoamiAnswerQuestion')).toEqual(['yes']);
-    expect(fake.sent('whoamiSubmitGuess')).toEqual([7]);
+    expect(fake.count('whoamiRevealMine')).toBe(1);
+    expect(fake.count('whoamiNextRound')).toBe(1);
     expect(store.get().quiz?.myAnswer).toBe('b');
   });
 });
@@ -472,17 +469,6 @@ describe('game store — extra state the in-game screens use (T-2101 batch 3)', 
     const { fake, store } = await boot();
     fake.fire('rejoined', { ...base, status: 'reveal', result: { outcome: 'villagers_win' }, readyCount: 1, totalPlayers: 3, readyTimeoutMs: 30000, alreadyReady: false });
     expect(store.get().result).toMatchObject({ readyTimeoutMs: 30000, deadline: 31_000 });
-    fake.fire('rejoined', { ...base, status: 'whoami_reveal', result: { reveals: [], scoreboard: [] }, readyCount: 0, totalPlayers: 3, readyTimeoutMs: 30000, alreadyReady: false });
-    expect(store.get().whoamiReveal).toMatchObject({ readyTimeoutMs: 30000 });
   });
 
-  it('counts whoami turns (turnSeq) so a screen can tell this turn from the last one', async () => {
-    const { fake, store } = await boot();
-    const turn = { currentTurnId: 'P2', currentTurnNickname: 'a', nextTargetId: 'P3', nextTargetNickname: 'b', pendingQuestion: null, questionLog: [], finishedPids: [], turnsTaken: 0, maxTurns: 12, turnTimeoutMs: 30000 };
-    fake.fire('whoamiRoundStarted', { others: [], entityChoices: [], ...turn });
-    expect(store.get().whoami?.turnSeq).toBe(1);
-    fake.fire('whoamiTurnUpdate', turn);
-    fake.fire('whoamiTurnUpdate', turn);
-    expect(store.get().whoami?.turnSeq).toBe(3);
-  });
 });

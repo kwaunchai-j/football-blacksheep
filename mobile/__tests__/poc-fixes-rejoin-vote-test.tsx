@@ -12,8 +12,7 @@ import QuizFinishedScreen from '../src/screens/QuizFinishedScreen';
 import QuizRevealScreen from '../src/screens/QuizRevealScreen';
 import ResultScreen from '../src/screens/ResultScreen';
 import VotingScreen from '../src/screens/VotingScreen';
-import WhoamiRevealScreen from '../src/screens/WhoamiRevealScreen';
-import WhoamiTurnScreen from '../src/screens/WhoamiTurnScreen';
+import WhoamiScreen from '../src/screens/WhoamiScreen';
 import type { Services } from '../src/services';
 import {
   PLAYERS,
@@ -23,9 +22,7 @@ import {
   roomPayload,
   roundResultPayload,
   votingClues,
-  whoamiRevealPayload,
-  whoamiStartedPayload,
-  whoamiTurnUpdatePayload,
+  whoamiPayload,
 } from '../test-utils/fakeSocket';
 import { renderGameScreen, setupGame, type GameHarness } from '../test-utils/gameHarness';
 import { flush, makeServices, renderWithSafeArea } from '../test-utils/harness';
@@ -54,8 +51,7 @@ function ByScreen({ services }: { services: Services }) {
   if (state.screen === 'question') return <QuestionScreen />;
   if (state.screen === 'quizReveal') return <QuizRevealScreen services={services} />;
   if (state.screen === 'quizFinished') return <QuizFinishedScreen services={services} />;
-  if (state.screen === 'whoamiTurn') return <WhoamiTurnScreen />;
-  if (state.screen === 'whoamiReveal') return <WhoamiRevealScreen services={services} />;
+  if (state.screen === 'whoami') return <WhoamiScreen services={services} />;
   return null;
 }
 
@@ -135,8 +131,7 @@ describe('#140 no room screen is ever left blank without buttons', () => {
     ['question', <QuestionScreen key="q" />],
     ['quizReveal', <QuizRevealScreen key="qr" services={services} />],
     ['quizFinished', <QuizFinishedScreen key="qf" services={services} />],
-    ['whoamiTurn', <WhoamiTurnScreen key="w" />],
-    ['whoamiReveal', <WhoamiRevealScreen key="wr" services={services} />],
+    ['whoami', <WhoamiScreen key="w" services={services} />],
   ];
 
   async function show(state: Screen, ui: ReactElement) {
@@ -175,8 +170,7 @@ describe('#140 rejoin at phase X, the game moves to phase Y: the new screen has 
   const question = { ...room, status: 'question', ...quizQuestionPayload(), hasAnswered: false };
   const quizReveal = { ...room, status: 'question_reveal', reveal: quizRevealPayload() };
   const result = { ...room, status: 'reveal', result: roundResultPayload(), readyTimeoutMs: 30000 };
-  const whoami = { ...room, status: 'whoami_turn', ...whoamiStartedPayload() };
-  const whoamiOver = { ...room, status: 'whoami_reveal', result: whoamiRevealPayload(), readyTimeoutMs: 30000 };
+  const whoami = { ...room, status: 'whoami_playing', ...whoamiPayload() };
 
   it.each<[string, unknown, [string, unknown]]>([
     ['clue → voting', clue, ['cluePhaseComplete', { clues: votingClues, players: PEOPLE, voteTimeoutMs: 60000 }]],
@@ -186,9 +180,8 @@ describe('#140 rejoin at phase X, the game moves to phase Y: the new screen has 
     ['question → reveal', question, ['quizQuestionReveal', quizRevealPayload()]],
     ['question reveal → next question', quizReveal, ['quizQuestion', quizQuestionPayload({ questionIndex: 1 })]],
     ['question reveal → finished', quizReveal, ['quizFinished', { scoreboard: [], winners: [] }]],
-    ['whoami turn → next turn', whoami, ['whoamiTurnUpdate', whoamiTurnUpdatePayload()]],
-    ['whoami turn → reveal', whoami, ['whoamiReveal', whoamiRevealPayload()]],
-    ['whoami reveal → next round', whoamiOver, ['whoamiRoundStarted', whoamiStartedPayload()]],
+    ['whoami → someone looked at their own', whoami, ['whoamiUpdate', whoamiPayload()]],
+    ['whoami → next round', whoami, ['whoamiRoundStarted', whoamiPayload()]],
   ])('%s', async (_name, rejoin, next) => {
     const h = await mount(['rejoined', rejoin], next);
     expect(screen.getByTestId('leave-room')).toBeTruthy();
@@ -253,7 +246,6 @@ describe('#142 the same lock on answer and ready', () => {
 
   it.each<[string, [string, unknown]]>([
     ['blacksheep result', ['roundResult', roundResultPayload()]],
-    ['whoami reveal', ['whoamiReveal', whoamiRevealPayload()]],
   ])('%s: a refused "ready" can be pressed again', async (_name, event) => {
     const h = await mount(event);
     await fireEvent.press(screen.getByTestId('ready-button'));

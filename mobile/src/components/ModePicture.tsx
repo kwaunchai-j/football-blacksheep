@@ -5,12 +5,13 @@ import { useTheme } from '../useTheme';
 
 // ภาพประจำโหมดของหน้าแรก (UX-29 · UX-50) — วาดด้วย react-native-svg ตามร่าง `pic()` ใน redesign-v2.html · ตกแต่งอย่างเดียว screen reader ข้าม
 // สีจาก token: ปกติ p1=ink p2=primary p3=bg · บนการ์ดที่เลือก (พื้น primary) p1=onPrimary p2=ink p3=primary · แกะใช้สีตายตัว (ดำ/ขาวคือความหมายของเกม)
-export type ModePictureKind = 'sheep' | 'question' | 'forehead';
+export type ModePictureKind = 'sheep' | 'question' | 'forehead' | 'circle';
 
 const VIEWBOX: Record<ModePictureKind, [number, number, number, number]> = {
   sheep: [4, 24, 154, 88],
   question: [0, 0, 160, 110],
   forehead: [0, 0, 160, 110],
+  circle: [0, 0, 160, 110],
 };
 
 const WOOL: readonly (readonly [number, number, number])[] = [
@@ -69,6 +70,20 @@ export default function ModePicture({ kind, selected, width }: { kind: ModePictu
           {q(36, 88, 72, -14, p1)}
           {q(128, 82, 64, 14, p1)}
           {q(82, 92, 108, 0, p2)}
+        </>
+      ) : kind === 'circle' ? (
+        <>
+          {[34, 126].map((x) => (
+            <G key={x}>
+              <Path d={`M${x - 30} 108c1-20 12-29 30-29s29 9 30 29z`} fill={p1} />
+              <Circle cx={x} cy={58} r={18} fill={p1} />
+            </G>
+          ))}
+          <Path d="M44 108c2-24 14-34 36-34s34 10 36 34z" fill={p2} />
+          <Circle cx={80} cy={48} r={24} fill={p2} />
+          <SvgText x={80} y={59} textAnchor="middle" fill={p3} fontFamily={fonts.displayBold} fontSize={32}>
+            ?
+          </SvgText>
         </>
       ) : (
         <>

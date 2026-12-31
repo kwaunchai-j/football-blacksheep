@@ -20,7 +20,8 @@ const FEATURES_BY_MODE = {
     betaFrame: true, // แจกกรอบ beta (source='event' · RM-17)
     leaderboard: false, // ตารางคะแนน · การปิดฤดูกาล
     seasonStats: false, // ไม่บันทึก season_game_results / player_season_stats
-    whoami: false, // โหมด "ฉันคือใคร" — ค่าของ GAME_MODE_WHOAMI=auto · on/off ทับได้ (RM-18)
+    whoami: false, // โหมด "ฉันคือใคร" — ค่าของ GAME_MODE_WHOAMI=auto · on/off/web ทับได้ (RM-18)
+    whoamiWeb: false, // โหมดเดียวกันบนเว็บ — แยกคีย์เพราะเปิดเฉพาะเว็บได้ (GAME_MODE_WHOAMI=web) แอปรุ่นเก่าไม่รู้จักคีย์นี้จึงไม่แสดงการ์ด
   },
   full: {
     economy: true,
@@ -36,14 +37,17 @@ const FEATURES_BY_MODE = {
     leaderboard: true,
     seasonStats: true,
     whoami: true,
+    whoamiWeb: true,
   },
 };
 
 // RM-18: `whoami` เป็นข้อยกเว้นข้อเดียวของ "โหมดเป็นเพดาน" — GAME_MODE_WHOAMI=on/off ทับค่าของโหมดได้ทั้ง beta และ full
 // (ไม่เกี่ยวกับเงิน/เหรียญ จึงไม่มีทิศทาง "ปลอดภัยกว่า" ที่ต้องบังคับ) · auto = ใช้ค่าตามโหมดในตารางข้างบน
 const resolved = { ...FEATURES_BY_MODE[env.releaseMode] };
-if (env.gameModeWhoami === 'on') resolved.whoami = true;
-else if (env.gameModeWhoami === 'off') resolved.whoami = false;
+if (env.gameModeWhoami !== 'auto') {
+  resolved.whoami = env.gameModeWhoami === 'on';
+  resolved.whoamiWeb = env.gameModeWhoami === 'on' || env.gameModeWhoami === 'web';
+}
 
 // ค่าตั้งผิด: คิวจับคู่ตั้งโหมด whoami ทั้งที่โหมดปิด → ไม่บูต (RM-18) · ตรวจตอนโหลดเหมือน RELEASE_MODE
 if (env.matchmaking.mode === 'whoami' && !resolved.whoami) {

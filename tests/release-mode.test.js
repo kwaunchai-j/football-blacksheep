@@ -119,9 +119,9 @@ function script(name, args = [], extraEnv = {}) {
     const countOf = async (table) => (await query(`SELECT count(*)::int c FROM ${table}`)).rows[0].c;
 
     // ── 1) ความสามารถ + GET /api/app/config ──
-    section('1. features 13 ค่า + GET /api/app/config (T-2701 · T-2705)');
-    const EXPECT_BETA = { economy: false, ads: false, iap: false, shop: false, hard: false, queueFee: false, guestUpgrade: false, seasonFrames: false, headsup: true, betaFrame: true, leaderboard: false, seasonStats: false, whoami: false };
-    check('releaseMode = beta · features ครบ 13 ค่าตาม RM-3 · RM-18 (เปิดเฉพาะ betaFrame · headsup (RM-19) · whoami ปิดตาม auto)', releaseMode === 'beta' && JSON.stringify(features) === JSON.stringify(EXPECT_BETA), JSON.stringify(features));
+    section('1. features 14 ค่า + GET /api/app/config (T-2701 · T-2705)');
+    const EXPECT_BETA = { economy: false, ads: false, iap: false, shop: false, hard: false, queueFee: false, guestUpgrade: false, seasonFrames: false, headsup: true, betaFrame: true, leaderboard: false, seasonStats: false, whoami: false, whoamiWeb: false };
+    check('releaseMode = beta · features ครบ 14 ค่าตาม RM-3 · RM-18 (เปิดเฉพาะ betaFrame · headsup (RM-19) · whoami ปิดตาม auto)', releaseMode === 'beta' && JSON.stringify(features) === JSON.stringify(EXPECT_BETA), JSON.stringify(features));
     check('features แก้ไม่ได้ขณะรัน (แช่แข็ง)', Object.isFrozen(features));
     const M = await member('cfg');
     const tokenM = signAuthToken(M);

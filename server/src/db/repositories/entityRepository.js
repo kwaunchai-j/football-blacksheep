@@ -50,17 +50,19 @@ async function categories() {
 
 // สุ่ม entity มา count ตัวสำหรับโหมด whoami (ไม่ต้อง join entity_pairs เพราะแค่ต้องการ "ตัวตน" เดี่ยวๆ ให้แต่ละคน)
 // difficulty = null → ทุกชั้น (ระดับมาตรฐาน) · 'ยาก' → โหมด hard (game/hardMode.js) รวมแถวที่ฐานเก็บเป็น 'กลาง' (§2.16)
-async function findRandomMany(count, difficulty = null) {
+// entityTypes = null → ทุกชนิด
+async function findRandomMany(count, difficulty = null, entityTypes = null) {
   const { rows } = await query(
     `SELECT id, entity_type, name_en, name_th, category, ${readDifficulty('difficulty')} AS difficulty
-     FROM entities WHERE is_active AND ($2::text IS NULL OR ${readDifficulty('difficulty')} = $2) ORDER BY random() LIMIT $1`,
-    [count, difficulty]
+     FROM entities WHERE is_active AND ($2::text IS NULL OR ${readDifficulty('difficulty')} = $2)
+       AND ($3::text[] IS NULL OR entity_type = ANY($3)) ORDER BY random() LIMIT $1`,
+    [count, difficulty, entityTypes]
   );
   return rows;
 }
 
-async function countByDifficulty(difficulty) {
-  const { rows } = await query(`SELECT count(*)::int AS n FROM entities WHERE is_active AND ${readDifficulty('difficulty')} = $1`, [difficulty]);
+async function countByDifficulty(difficulty, entityTypes = null) {
+  const { rows } = await query(`SELECT count(*)::int AS n FROM entities WHERE is_active AND ${readDifficulty('difficulty')} = $1 AND ($2::text[] IS NULL OR entity_type = ANY($2))`, [difficulty, entityTypes]);
   return rows[0].n;
 }
 

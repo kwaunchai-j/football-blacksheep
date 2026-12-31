@@ -134,8 +134,6 @@ async function main() {
   const Room = require(ROOT + '/server/src/game/Room');
   const blacksheepMode = require(ROOT + '/server/src/game/modes/blacksheepMode');
   const { TIMER, TimerRegistry } = require(ROOT + '/server/src/realtime/timers');
-  const readyFlow = require(ROOT + '/server/src/realtime/flows/readyFlow');
-  const { rejoinPayload } = require(ROOT + '/server/src/realtime/payloads');
   console.log(`  โหมดที่ทดสอบ: ${releaseMode}`);
   const beta = !features.economy;
 
@@ -541,25 +539,14 @@ async function main() {
       for (const p of g.players) p.sock.disconnect();
 
       const w = await makeRoom('whoami', [await guest(), await guest(), await guest()]);
-      const ws = race(w.players[2].sock, ['gameStarted', 'whoamiTurn', 'gameError'], 8000);
+      const ws = race(w.players[2].sock, ['whoamiRoundStarted', 'gameError'], 8000);
       w.players[0].sock.emit('startRound');
-      await ws;
-      await waitUntil(() => w.room.status === 'whoami_turn');
-      await sleep(400);
+      const wStarted = await ws;
       w.players[2].sock.disconnect();
-      const turn = await comeBack(w, 2);
-      check('rejoin ตา whoami: remainingMs เหลือจริง',
-        turn.payload?.status === 'whoami_turn' && isWhole(turn.payload.remainingMs, constants.WHOAMI_TURN_TIMEOUT_MS) && turn.payload.remainingMs <= constants.WHOAMI_TURN_TIMEOUT_MS - 300,
-        JSON.stringify([turn.payload?.status, turn.payload?.remainingMs]));
-      // ช่วงกดพร้อมของ whoami: ตั้งสถานะ+ตัวจับเวลาจริงของ readyFlow แล้วประกอบ payload
-      ctx.timers.clearRoundTimers(w.code);
-      w.room.status = 'whoami_reveal';
-      w.room.whoamiLastResult = {};
-      readyFlow.scheduleReadyTimer(ctx, w.code);
-      const whoReady = rejoinPayload(w.room, w.players[0].pid, ctx.timers);
-      check('ช่วงกดพร้อมของ whoami: มี remainingMs', isWhole(whoReady.remainingMs, constants.READY_TIMEOUT_MS) && whoReady.remainingMs > 0, String(whoReady.remainingMs));
-      ctx.timers.clearRoundTimers(w.code);
-      check('ตัวจับเวลาถูกเคลียร์แล้ว: ไม่ส่ง remainingMs', !('remainingMs' in rejoinPayload(w.room, w.players[0].pid, ctx.timers)));
+      const back = await comeBack(w, 2);
+      check('rejoin ใครคือใคร: ได้ชื่อเพื่อนชุดเดิม · ชื่อตัวเองยังเป็น null · ไม่จับเวลา (ไม่มี remainingMs)',
+        back.payload?.status === 'whoami_playing' && JSON.stringify(back.payload.others) === JSON.stringify(wStarted.payload.others) && back.payload.mine === null && !('remainingMs' in back.payload),
+        JSON.stringify(back.payload));
       for (const p of w.players) p.sock.disconnect();
 
       const t = new TimerRegistry();

@@ -28,6 +28,7 @@ const entityPairRepository = require(ROOT + '/server/src/db/repositories/entityP
 const quizQuestionRepository = require(ROOT + '/server/src/db/repositories/quizQuestionRepository');
 const Room = require(ROOT + '/server/src/game/Room');
 const { quizMode, whoamiMode } = require(ROOT + '/server/src/game/modes');
+const { WHOAMI_ENTITY_TYPES } = require(ROOT + '/server/src/game/constants');
 
 let pass = 0, fail = 0;
 const check = (name, ok, extra = '') => {
@@ -179,22 +180,23 @@ function fakeRoom(code, mode, players = 1) {
     const idsA = await activeEntityIds();
     check('[ใครคือใคร] เพิ่ม entity 2 ตัวผ่าน API → ตัวสุ่มของเกมเลือกได้ทั้งสองทันที', idsA.includes(w1.id) && idsA.includes(w2.id));
     const startWhoami = async (tag) => {
-      const n = (await activeEntityIds()).length;
+      const n = (await entityRepository.findRandomMany(ALL, null, WHOAMI_ENTITY_TYPES)).length; // เกมสุ่มเฉพาะนักเตะ/โค้ช
       const room = fakeRoom(`${P}-w-${tag}`, 'whoami', n);
       await whoamiMode.startRound(room);
       return room;
     };
+    const dealt = (room, name) => [...room.assignments.values()].includes(name);
     const roomA = await startWhoami('a');
-    check('[ใครคือใคร] startRound จริงของโหมด (ผู้เล่น = จำนวน entity ที่เปิด) แจกตัวที่เพิ่งเพิ่มอยู่ในชุด', roomA.whoamiEntities.has(w1.id) && roomA.whoamiEntities.has(w2.id));
+    check('[ใครคือใคร] startRound จริงของโหมด (ผู้เล่น = จำนวนนักเตะ/โค้ชที่เปิด) แจกตัวที่เพิ่งเพิ่มอยู่ในชุด', dealt(roomA, `${P} ไทย w1`) && dealt(roomA, `${P} ไทย w2`));
     check('[ใครคือใคร] ตัวกรองความยาก: w2 (ง่าย) ไม่อยู่ในชุด "ยาก"', !(await activeEntityIds('ยาก')).includes(w2.id));
     const renamed = await api('PUT', `/api/entities/${w1.id}`, ent('w1', { nameTh: `${P} ไทย w1 <แก้แล้ว>`, difficulty: 'ยาก' }));
     const rowAfterEdit = (await entityRepository.findRandomMany(ALL)).find((e) => e.id === w1.id);
     check('[ใครคือใคร] แก้ชื่อ + ความยากผ่าน API → ตัวสุ่มคืนชื่อใหม่ · เข้าชุด "ยาก" ทันที', renamed.status === 200 && rowAfterEdit.name_th === `${P} ไทย w1 <แก้แล้ว>` && (await activeEntityIds('ยาก')).includes(w1.id), JSON.stringify(rowAfterEdit));
     const roomB = await startWhoami('b');
-    check('[ใครคือใคร] startRound ถัดไปแจกชื่อใหม่ (ไม่ใช่ชื่อเก่า)', roomB.whoamiEntities.get(w1.id)?.name_th === `${P} ไทย w1 <แก้แล้ว>`, JSON.stringify(roomB.whoamiEntities.get(w1.id)));
+    check('[ใครคือใคร] startRound ถัดไปแจกชื่อใหม่ (ไม่ใช่ชื่อเก่า)', dealt(roomB, `${P} ไทย w1 <แก้แล้ว>`) && !dealt(roomB, `${P} ไทย w1`));
     await api('PUT', `/api/entities/${w1.id}`, { ...ent('w1', { nameTh: `${P} ไทย w1 <แก้แล้ว>`, difficulty: 'ยาก' }), isActive: false });
     const roomC = await startWhoami('c');
-    check('[ใครคือใคร] ปิด w1 ผ่าน API → ไม่ถูกเลือกอีก (ตัวสุ่ม + startRound) · w2 ที่ยังเปิดอยู่ยังถูกเลือก', !(await activeEntityIds()).includes(w1.id) && !roomC.whoamiEntities.has(w1.id) && roomC.whoamiEntities.has(w2.id));
+    check('[ใครคือใคร] ปิด w1 ผ่าน API → ไม่ถูกเลือกอีก (ตัวสุ่ม + startRound) · w2 ที่ยังเปิดอยู่ยังถูกเลือก', !(await activeEntityIds()).includes(w1.id) && !dealt(roomC, `${P} ไทย w1 <แก้แล้ว>`) && dealt(roomC, `${P} ไทย w2`));
     check('[ใครคือใคร] ลบ w2 ผ่าน API → ไม่ถูกเลือกอีก', (await api('DELETE', `/api/entities/${w2.id}`)).status === 204 && !(await activeEntityIds()).includes(w2.id));
     await api('PUT', `/api/entities/${w1.id}`, { ...ent('w1', { nameTh: `${P} ไทย w1 <แก้แล้ว>`, difficulty: 'ยาก' }), isActive: true });
     check('[ใครคือใคร] เปิด w1 กลับ → ถูกเลือกได้อีกทันที', (await activeEntityIds()).includes(w1.id));

@@ -65,7 +65,7 @@ const contentSummary = asyncHandler(async (req, res) => {
   res.json({
     ...summary,
     releaseMode,
-    modes: { blacksheep: true, quiz: true, whoami: features.whoami, headsup: features.headsup },
+    modes: { blacksheep: true, quiz: true, whoami: features.whoami || features.whoamiWeb, headsup: features.headsup },
   });
 }, 'โหลดสรุปเนื้อหาไม่สำเร็จ');
 

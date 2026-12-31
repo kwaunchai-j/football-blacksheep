@@ -117,8 +117,7 @@ describe('game flow routes on server state changes (T-2101)', () => {
     await go('quizQuestion', { questionIndex: 0, totalQuestions: 1, question: 'q', choices: {}, category: 'x', timeoutMs: 1000 }, '/question');
     await go('quizQuestionReveal', {}, '/quiz-reveal');
     await go('quizFinished', { scoreboard: [] }, '/quiz-finished');
-    await go('whoamiRoundStarted', { others: [], entityChoices: [], turnTimeoutMs: 1000 }, '/whoami-turn');
-    await go('whoamiReveal', { readyTimeoutMs: 1000 }, '/whoami-reveal');
+    await go('whoamiRoundStarted', { others: [], mine: null }, '/whoami');
     await go('backToLobby', { players: [] }, '/lobby');
   });
 

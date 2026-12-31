@@ -7,12 +7,11 @@ const TIMER = {
   READY: 'ready', // ทุกโหมด: หมดเวลารอทุกคนกดพร้อมเล่นรอบถัดไป
   QUIZ_QUESTION: 'quizQuestion', // โหมดทายคำถาม: หมดเวลาต่อข้อ
   QUIZ_REVEAL: 'quizReveal', // โหมดทายคำถาม: โชว์เฉลยแล้วไปข้อถัดไปอัตโนมัติ
-  WHOAMI_TURN: 'whoamiTurn', // โหมดใครคือใคร: หมดเวลาต่อตา (ไม่ถาม/ไม่ทาย/ไม่ตอบ)
   DISCONNECT: 'disconnect', // ทุกโหมด: grace period ก่อนตัดคนที่เน็ตหลุดออกจากห้องจริง
 };
 
 // ตัวจับเวลาที่ผูกกับ "รอบที่กำลังเล่น" — ต้องเคลียร์พร้อมกันทุกครั้งที่รอบจบ/ถูกยกเลิก
-const ROUND_TIMERS = [TIMER.CLUE, TIMER.VOTE, TIMER.READY, TIMER.QUIZ_QUESTION, TIMER.QUIZ_REVEAL, TIMER.WHOAMI_TURN];
+const ROUND_TIMERS = [TIMER.CLUE, TIMER.VOTE, TIMER.READY, TIMER.QUIZ_QUESTION, TIMER.QUIZ_REVEAL];
 
 // เก็บ setTimeout ทั้งหมดไว้ที่เดียว กัน timer ค้างซ้อนกันจนเกมเดินเองสองครั้ง
 // ทุก schedule จะเคลียร์ตัวเดิมของ key เดียวกันให้อัตโนมัติ

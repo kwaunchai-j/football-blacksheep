@@ -154,47 +154,12 @@ export const quizRevealPayload = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-export const ENTITIES = [
-  { id: 11, nameTh: 'เมสซี่', category: 'player' },
-  { id: 12, nameTh: 'โรนัลโด้', category: 'player' },
-  { id: 13, nameTh: 'เปป กวาร์ดิโอล่า', category: 'coach' },
-];
-
-export const whoamiStartedPayload = (over: Record<string, unknown> = {}) => ({
+/** มุมของ ME: เห็นชื่อของเพื่อน · ของตัวเองเป็น null จนกว่าจะกดดู (whoamiRoundStarted · whoamiUpdate · rejoined ใช้รูปเดียวกัน) */
+export const whoamiPayload = (over: Record<string, unknown> = {}) => ({
   others: [
-    { pid: 'P2', nickname: 'guest101', avatar: null, entity: ENTITIES[0] },
-    { pid: 'P3', nickname: 'มานี', avatar: PLAYERS.b.avatar, entity: ENTITIES[1] },
+    { pid: 'P2', nickname: 'guest101', avatar: null, name: 'เมสซี่', revealed: false },
+    { pid: 'P3', nickname: 'มานี', avatar: PLAYERS.b.avatar, name: 'โรนัลโด้', revealed: false },
   ],
-  entityChoices: ENTITIES,
-  currentTurnId: 'ME',
-  currentTurnNickname: 'สมชาย',
-  nextTargetId: 'P2',
-  nextTargetNickname: 'guest101',
-  pendingQuestion: null,
-  questionLog: [],
-  finishedPids: [],
-  turnsTaken: 0,
-  maxTurns: 12,
-  turnTimeoutMs: 30000,
-  ...over,
-});
-
-export const whoamiTurnUpdatePayload = (over: Record<string, unknown> = {}) => {
-  const { others: _others, entityChoices: _choices, ...turn } = whoamiStartedPayload();
-  return { ...turn, meta: { type: 'question' }, ...over };
-};
-
-export const whoamiRevealPayload = (over: Record<string, unknown> = {}) => ({
-  reveals: [
-    { pid: 'ME', nickname: 'สมชาย', avatar: PLAYERS.me.avatar, entity: ENTITIES[2], guessedCorrectly: false },
-    { pid: 'P2', nickname: 'guest101', avatar: null, entity: ENTITIES[0], guessedCorrectly: true },
-    { pid: 'P3', nickname: 'มานี', avatar: PLAYERS.b.avatar, entity: ENTITIES[1], guessedCorrectly: false },
-  ],
-  scoreboard: [
-    { nickname: 'guest101', avatar: null, points: 5 },
-    { nickname: 'สมชาย', avatar: PLAYERS.me.avatar, points: 0 },
-    { nickname: 'มานี', avatar: PLAYERS.b.avatar, points: 0 },
-  ],
-  readyTimeoutMs: 30000,
+  mine: null,
   ...over,
 });

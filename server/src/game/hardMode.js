@@ -7,6 +7,7 @@ const quizQuestionRepository = require('../db/repositories/quizQuestionRepositor
 const { generateSecretToken } = require('./random');
 const { GameError, InsufficientCoinsError } = require('../shared/errors');
 const { isMember } = require('../auth/membership');
+const { WHOAMI_ENTITY_TYPES } = require('./constants');
 
 // โหมด hard — requirement.md F-10 [เคาะ 2026-09-13] · design.md §2.4 · plan.md T-804/T-808
 //
@@ -33,7 +34,7 @@ async function assertHardContentAvailable(room) {
   let ok = true;
   if (room.mode === 'blacksheep') ok = (await entityPairRepository.countByDifficulty(HARD_TIER)) > 0;
   else if (room.mode === 'quiz') ok = (await quizQuestionRepository.countByDifficulty(HARD_TIER)) > 0;
-  else if (room.mode === 'whoami') ok = (await entityRepository.countByDifficulty(HARD_TIER)) >= room.playerCount();
+  else if (room.mode === 'whoami') ok = (await entityRepository.countByDifficulty(HARD_TIER, WHOAMI_ENTITY_TYPES)) >= room.playerCount();
   if (!ok) throw new GameError('คลังระดับยากของโหมดนี้ยังมีไม่พอ กรุณาเลือกระดับมาตรฐาน');
 }
 

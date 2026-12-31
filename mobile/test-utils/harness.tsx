@@ -52,7 +52,7 @@ export const BETA_CONFIG = {
   releaseMode: 'beta',
   features: {
     economy: false, ads: false, iap: false, shop: false, hard: false, queueFee: false,
-    guestUpgrade: false, seasonFrames: false, headsup: true, betaFrame: true, leaderboard: false, seasonStats: false, whoami: false,
+    guestUpgrade: false, seasonFrames: false, headsup: true, betaFrame: true, leaderboard: false, seasonStats: false, whoami: false, whoamiWeb: false,
   },
 } as const;
 
@@ -60,7 +60,7 @@ export const FULL_CONFIG = {
   releaseMode: 'full',
   features: {
     economy: true, ads: true, iap: true, shop: true, hard: true, queueFee: true,
-    guestUpgrade: true, seasonFrames: true, headsup: true, betaFrame: false, leaderboard: true, seasonStats: true, whoami: true,
+    guestUpgrade: true, seasonFrames: true, headsup: true, betaFrame: false, leaderboard: true, seasonStats: true, whoami: true, whoamiWeb: true,
   },
 } as const;
 

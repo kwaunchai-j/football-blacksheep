@@ -8,7 +8,7 @@ const { CLIENT_EVENTS: C, SERVER_EVENTS: S } = require('../src/realtime/events')
 //   node server/scripts/dev-bots.js <รหัสห้อง> [จำนวน]     (จำนวนเริ่มต้น 2 · สูงสุด 11)
 //
 // เล่นผ่าน API/socket เดียวกับแอปจริง ไม่แตะฐานข้อมูลตรง · ต่อได้เฉพาะ server ในเครื่องนี้
-// บัญชี guest ของบอตผูกกับเลขบอต รันกี่ครั้งก็ใช้บัญชีเดิม ไม่สร้างเพิ่ม · รองรับโหมดแกะดำและทายคำถาม
+// บัญชี guest ของบอตผูกกับเลขบอต รันกี่ครั้งก็ใช้บัญชีเดิม ไม่สร้างเพิ่ม · รองรับแกะดำ ทายคำถาม และใครคือใคร (แค่นั่งอยู่ในวง)
 
 const BASE_URL = `http://localhost:${process.env.PORT || 3000}`;
 const CLUES = ['เคยเห็นในสนาม', 'แฟนบอลรู้จักดี', 'นึกถึงยุโรป', 'เก่งมาก', 'เคยได้แชมป์', 'สีเสื้อจำง่าย', 'ดังมานานแล้ว', 'เล่นเกมรุกดี'];
@@ -62,7 +62,7 @@ async function startBot(index) {
   };
   const readySoon = () => setTimeout(() => socket.emit(C.READY_FOR_NEXT_ROUND), 4000 + Math.random() * 2000);
 
-  socket.on('connect', () => socket.emit(C.JOIN_ROOM, { code: roomCode, pid }));
+  socket.on('connect', () => socket.emit(C.JOIN_ROOM, { code: roomCode, pid, webRoom: true }));
   socket.on('connect_error', (err) => {
     logger.error(`ต่อ server ไม่ได้: ${err.message}`);
     process.exit(1);
@@ -82,6 +82,9 @@ async function startBot(index) {
     log(`server แจ้ง: ${p.message}`);
     if (!players.length) process.exit(1); // เข้าห้องไม่ได้ (รหัสผิด/ห้องเต็ม/เริ่มไปแล้ว)
   });
+
+  // ใครคือใคร — พูดกันเอง บอตจึงแค่บอกว่าเห็นชื่อของใครบ้าง
+  socket.on(S.WHOAMI_ROUND_STARTED, (p) => log(`เห็นในวง: ${p.others.map((o) => `${o.nickname} = ${o.name}`).join(' · ')}`));
 
   // แกะดำ
   for (const event of [S.GAME_STARTED, S.CLUE_SUBMITTED, S.VOTING_INCONCLUSIVE]) socket.on(event, playTurn);
